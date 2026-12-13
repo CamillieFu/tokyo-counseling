@@ -1,0 +1,357 @@
+# 05. 基本設計 (basic design)
+
+Status: **draft for review** · Previous: [04. Data flow](04-data-flow.md) · Next: [06. 詳細設計 (detailed design)](06-detailed-design.md)
+
+How Hidamari is built: architecture, stack, module boundaries, security, observability, screens and infrastructure. Requirements are in [01](01-requirements.md), entities in [02](02-core-entities.md), the API in [03](03-api.md), flows in [04](04-data-flow.md).
+
+## 1. This repo vs production
+
+Hidamari is a portfolio project with no spend (02 E10). **It's designed and built production-first**, as if it were launching. Running it locally is best-effort: not everything will work without paid services, and that's expected. Three rules:
+
+1. **Production is the target.** The Anthropic client, AWS KMS encryption, RDS, ElastiCache and the LINE / Google / Apple sign-in are the primary, fully implemented and tested code paths. Nothing is designed around the local setup.
+2. **Locally, missing pieces fall back** to something simpler instead of crashing (table below). A fallback is an adapter behind the same interface, never a "demo mode" inside the app logic. **One image runs everywhere**, so the guard can't depend on the build (`next build` always sets `NODE_ENV=production`). Instead it depends on a runtime setting that only Terraform sets: with `HIDAMARI_ENV=production`, the app **refuses to start** if any fallback is configured (mock model, local key, test sign-in, in-memory limits) or if a production value such as `KMS_KEY_ID` is missing. It fails closed: an unknown or missing `HIDAMARI_ENV` is treated as production unless `docker-compose.yml` sets `HIDAMARI_ENV=local` (§5).
+3. **Every difference from production is written down** (§3), with the choice that would be made if this were funded, and why.
+
+**What happens locally when something is missing:**
+
+| Missing locally | Fallback | What still works | What doesn't |
+|---|---|---|---|
+| `ANTHROPIC_API_KEY` | Mock Claude (scripted replies) and a mock classifier | The whole flow: streaming, crisis rules, support card, teen mode, limits | Real conversation quality |
+| AWS KMS | Local key from `.env.local` | Encryption and decryption of notes | KMS audit trail, key rotation |
+| OAuth app credentials | That provider's button is hidden; the test sign-in (`HIDAMARI_ENV=local` only) is available | All signed-in features | Real LINE / Google / Apple sign-in. Google and LINE work if you register free apps; Apple needs a paid account. |
+| Redis (Valkey) | In-memory rate limits | Rate limiting on one instance | Shared limits |
+| Postgres | **No fallback**: signed-in features are switched off and the UI hides them | Anonymous chat | Memory, next steps, accounts |
+| Web Push keys (VAPID) | Push switched off | Check-ins on the next visit | Reminders |
+
+`docker compose up` brings up Postgres and Valkey, so in practice only the first three fallbacks are used.
+
+```mermaid
+flowchart LR
+  subgraph Code["Same application code"]
+    App["Next.js app<br/>domain + use cases"]
+  end
+  subgraph Local["Local: docker compose up (free)"]
+    L1["Mock Claude"]
+    L2["Local key file"]
+    L3["Postgres container"]
+    L4["Valkey container"]
+    L5["Test sign-in"]
+  end
+  subgraph Prod["Production design: Terraform, AWS Tokyo"]
+    P1["Anthropic API"]
+    P2["AWS KMS"]
+    P3["RDS Postgres"]
+    P4["ElastiCache Valkey"]
+    P5["LINE / Google / Apple"]
+  end
+  App --> L1 & L2 & L3 & L4 & L5
+  App -.-> P1 & P2 & P3 & P4 & P5
+```
+
+---
+
+## 2. Architecture
+
+### Production (designed, not deployed)
+
+```mermaid
+flowchart TB
+  User["Phone browser"] --> CF["CloudFront + AWS WAF<br/>TLS, static assets<br/>rate rules"]
+  CF -. "origin down" .-> S3["S3 static<br/>support page"]
+  CF --> ALB["Application<br/>Load Balancer<br/>CloudFront-only"]
+  subgraph VPC["VPC, ap-northeast-1 (Tokyo), 2 AZs"]
+    ALB --> ECS["ECS Fargate<br/>Next.js app<br/>2+ tasks"]
+    ECS --> RDS[("RDS Postgres<br/>Multi-AZ<br/>encrypted")]
+    ECS --> EC[("ElastiCache<br/>Valkey")]
+    SCH["EventBridge<br/>Scheduler"] -- "RunTask" --> JOB["Job task<br/>same image"]
+    JOB --> RDS
+  end
+  subgraph AWSM["AWS managed, Tokyo"]
+    KMS["AWS KMS<br/>data-key wrapping"]
+    SM["Secrets Manager"]
+    CW["CloudWatch<br/>logs (no content)<br/>metrics, alarms"]
+  end
+  subgraph EXT["Outside AWS"]
+    ANT["Anthropic API<br/>(US)"]
+    IDP["LINE / Google<br/>/ Apple"]
+  end
+  ECS --> AWSM
+  ECS --> EXT
+```
+
+**The request path, hop by hop** (each of these would otherwise break streaming or safety):
+
+| Hop | Setting | Why |
+|---|---|---|
+| CloudFront | `/api/*`: caching off, all viewer headers forwarded (including `Origin`); `/api/internal/*` blocked | Streams pass through unbuffered; the Origin check works; internal routes aren't reachable from outside |
+| CloudFront error pages | 5xx from the origin → a static support page on S3 (generated from `support-resources.yaml` at build, no scripts) | **Hotline numbers stay reachable even when every app task is down** |
+| AWS WAF | Body-inspecting managed rules (`SizeRestrictions_BODY` blocks bodies over 8 KB, plus XSS/SQLi rules on free text) set to **count only** for `/api/chat*`. Rate rules set well above the app's own limits. Custom block response = the static support page. | A Japanese conversation passes 8 KB after a few turns; and a WAF block must never hide the support contacts (03 §11) |
+| ALB | Security group allows only CloudFront's managed prefix list; requests must carry a secret origin header set by CloudFront | Nobody can bypass the WAF by calling the ALB directly |
+| App | Client IP read only from `CloudFront-Viewer-Address` (never the client-controllable start of `X-Forwarded-For`); compression off for `/api/chat`; `Cache-Control: no-store, no-transform` on streams ⚠ verify Next.js compression doesn't buffer streamed route output | Per-network rate limits can't be spoofed; streams aren't held back by gzip |
+
+**Why containers on ECS Fargate rather than serverless functions:**
+1. **The same image runs everywhere.** Next.js builds to a standalone Node server in a Docker image; that exact image runs under `docker compose` locally and on Fargate. Only runtime settings differ (`HIDAMARI_ENV`, credentials), and the startup guard stops a production task from running with any local fallback (§5).
+2. Replies stream for several seconds while the safety classifier runs alongside; a long-lived server does this with no platform limits.
+3. Pooled database connections, without needing RDS Proxy.
+4. No cold starts delaying the first words of a reply (NFR-U3).
+
+**The trade-off: fixed cost at low traffic.** Fargate keeps tasks running, plus a load balancer and a NAT gateway, even with no users. Lambda (via OpenNext, with response streaming) would cost almost nothing when idle, but builds differently from local, needs RDS Proxy for connections, and has cold starts. Lambda is the right call if idle cost matters most; Fargate is chosen here for production parity. Ways to reduce the fixed cost:
+- **VPC endpoints** for ECR, Secrets Manager, KMS and CloudWatch Logs, plus an **S3 gateway endpoint** (container image layers are pulled from S3), so AWS traffic doesn't go through the NAT gateway (only Anthropic and the sign-in providers need it)
+- **Minimum of 2 tasks** stays (two AZs), because the CloudFront fallback page covers outages but not normal chat; dropping to 1 would be the next saving if availability mattered less
+- **Graviton (ARM) tasks**, which are cheaper per vCPU
+
+### Local
+
+```mermaid
+flowchart LR
+  B["Browser<br/>localhost:3000"] --> App["app container<br/>Next.js"]
+  App --> PG[("postgres")]
+  App --> RD[("redis")]
+  CRON["scheduler container<br/>runs jobs every 5 min"] --> PG
+  App --> MOCK["Mock Claude<br/>(in-process)"]
+```
+
+`docker compose up` starts everything, with `HIDAMARI_ENV=local`. Setting `ANTHROPIC_API_KEY` in `.env.local` switches to the real API. Nothing else changes.
+
+---
+
+## 3. If this were funded: production choices
+
+What this repo does, what production would do, and why. Costs are deliberately not guessed here. CI runs an estimate from the Terraform instead (§11), marked ⚠ until it's set up.
+
+| Concern | In this repo | In production | Why |
+|---|---|---|---|
+| **App hosting** | Docker container | ECS Fargate, 2+ tasks across 2 Tokyo AZs, autoscaling on CPU and request count | Streaming, pooled DB connections, no cold starts; two AZs survive one data-centre outage |
+| **Edge** | None | CloudFront + AWS WAF (managed rules tuned for chat bodies, rate rules per IP and /64 above the app limits), S3 static support page for errors and WAF blocks | TLS, caching static files, an outer rate limit before requests cost money, and hotlines that survive an outage |
+| **Database** | Postgres container | RDS Postgres, Multi-AZ, encrypted with KMS, point-in-time recovery (7 days) | Managed backups and failover; mental-health data deserves both |
+| **Rate-limit store** | Valkey container | ElastiCache for Valkey (AWS's default engine, cheaper than Redis OSS; encryption in transit and at rest; IAM auth) | Shared counters across tasks |
+| **Encryption keys** | A local 256-bit key from `.env.local` | **AWS KMS envelope encryption**: KMS wraps per-user data keys; the master key never leaves KMS; key rotation yearly | A stolen database dump is useless without KMS access, which is logged in CloudTrail. **Not** crypto-shredding: the wrapped keys live in the same database, so a backup holds both (see §7). True crypto-shredding would need a key store that isn't backed up, e.g. a separate table store with backups off, at the cost of losing keys on a disaster. |
+| **Secrets** | `.env.local` (gitignored) | AWS Secrets Manager, read at task start through the task's IAM role. RDS manages its own master password (`manage_master_user_password`); Valkey uses IAM auth, so neither password exists in Terraform | No secrets in images, env files or Terraform state |
+| **Claude** | Mock with scripted replies | Anthropic API: `claude-sonnet-5-5` for replies (effort `low`; every refusal treated as a crisis signal, 06 §6), `claude-haiku-5-5` for the safety classifier (effort `low`, thinking off, structured output), with a **zero-data-retention agreement** (D2) and a monthly spend limit | Quality and tone for replies; speed and cost for classification; ZDR removes the 30-day copy. Settings in 06 §5–6. |
+| **AI budget** | $0 (mock) | Set the monthly budget `B` from expected traffic. Rough scale (⚠ estimates from current prices, ~$0.01–0.02 per typical turn with caching): $500/month ≈ 800–1,600 turns a day (a small pilot); 1,000 conversations a day ≈ $6,000–12,000/month. The daily dollar budget and gradual slowdown (06 §8) keep a busy day from cutting everyone off at once. | LLM cost dominates everything else in this design |
+| **Sign-in** | Test sign-in (`HIDAMARI_ENV=local` only); Google and LINE work on localhost if registered | LINE, Google and Apple (requires the Apple Developer Program, about $99/year) | Apple sign-in is fully implemented and unit-tested, but can't run without the paid account |
+| **Scheduler** | `scheduler` container running the job command every 5 minutes | EventBridge Scheduler → **ECS RunTask** of the same image with a job command (`node jobs/run.js check-ins`) | No HTTP endpoint and no shared secret: jobs aren't reachable from the internet at all. ⚠ Scheduler targets AWS APIs, not HTTPS; confirm when writing the module |
+| **Kill switch** | Environment variable | An AWS AppConfig (or SSM Parameter Store) value the app reads every 30 s | Takes effect without a redeploy |
+| **Logs and metrics** | Console (structured JSON) | CloudWatch Logs (90-day retention, no message content), metrics and alarms to SNS → email / phone. CloudFront, ALB and WAF access logs: **off by default**; when on for an investigation, 7-day retention | §8 |
+| **Error tracking** | Console | Server-side error tracking with field allowlisting (no request bodies), e.g. self-hosted or a vendor with a Tokyo/EU region and DPA | No browser SDK, because NFR-SEC4 forbids third-party scripts |
+| **Domain and TLS** | `localhost` | Route 53 domain, ACM certificate, HSTS preload | |
+| **Deploys** | None | GitHub Actions → ECR → ECS, using GitHub OIDC (no long-lived AWS keys), blue/green with automatic rollback on alarm. Both task sets count toward the spending ceiling's task maximum (03 §11). | The deploy job exists in CI but is disabled (§11) |
+| **People and process** | — | A 弁護士 review before launch (legal checklist); quarterly hotline re-verification; an incident runbook (legal L4); a penetration test before launch; an on-call rota for alarms | The safety of the product depends on these as much as on the code |
+
+---
+
+## 4. Tech stack
+
+| Layer | Choice | Rejected | Why |
+|---|---|---|---|
+| Framework | **Next.js (App Router), TypeScript strict** | Remix, separate SPA + API | One deployable; streaming route handlers; server components keep secrets server-side |
+| Styling | **CSS Modules** (built into Next.js) plus design tokens as CSS custom properties in `src/ui/tokens.css` (colour, spacing, type, radius; light and dark) | Tailwind, CSS-in-JS, component libraries | **No third-party CSS libraries** (owner's rule). Zero dependencies, scoped styles, clean markup, works with a strict CSP (no injected style tags). Tokens give the consistency a utility framework would. |
+| Validation | **zod** at every boundary | Hand-written checks | One schema shared by route, client and tests |
+| Database access | **Drizzle ORM + drizzle-kit migrations** | Prisma | Thin, SQL-shaped, no separate engine binary; quick cold starts |
+| Database | **Postgres 16** | DynamoDB, Firestore | Relational data and transactional delete (02 E9) |
+| Rate limits | **Valkey** (Redis-compatible; "Redis" elsewhere in the docs means this store), sliding window | Postgres counters | Fast per-request checks with expiry |
+| LLM SDK | **`@anthropic-ai/sdk`** | Raw HTTP | Streaming helpers, typed errors, retries |
+| OAuth | **`arctic`** (small OAuth 2.0 / OIDC client) plus our own sessions | Auth.js | Consent before account creation, `openid`-only scopes and no stored profile data are awkward in Auth.js (decided) |
+| Unit and integration tests | **Vitest**, Testing Library | Jest | Fast, ESM-native |
+| End-to-end tests | **Playwright** (mobile viewports) | Cypress | WebKit coverage matters: many users are on iPhone |
+| Lint and format | ESLint (typescript-eslint strict), Prettier | | |
+| Package manager | **pnpm** | npm | Strict dependency resolution |
+| Infrastructure | **Terraform** (AWS provider) | CDK, Pulumi | The most widely used; plain, reviewable plans |
+| Hosting compute | **ECS Fargate** | Lambda, App Runner | §2. App Runner was simpler but is not recommended for new projects in every region and has less control over networking ⚠ check status |
+
+---
+
+## 5. Module boundaries (ports and adapters)
+
+The domain and use cases never import a vendor SDK. They depend on **ports** (interfaces). Adapters implement them, and one composition root picks adapters from configuration.
+
+| Port | Production adapter | Local / test adapter |
+|---|---|---|
+| `ChatModel` (stream a reply) | `AnthropicChatModel` | `MockChatModel` (scripted by input patterns, deterministic) |
+| `SafetyClassifier` | `AnthropicSafetyClassifier` (Haiku, effort `low`, thinking off, structured output, no SDK retries, 2 s hard abort) | `MockSafetyClassifier`; `NullSafetyClassifier` (rules only, used when the classifier fails) |
+| `CrisisRules` | `PatternCrisisRules` (ja/en patterns from the principles library) | same |
+| `KeyProvider` (wrap and unwrap data keys) | `KmsKeyProvider` | `LocalKeyProvider` (key from env) |
+| `RateLimitStore` | `RedisRateLimitStore` (ElastiCache for Valkey, Redis-compatible) | `RedisRateLimitStore` (Valkey container); `MemoryRateLimitStore` (fallback, tests) |
+| `AnthropicGate` | Wraps **every** Anthropic HTTP attempt (reply, classifier, wrap-up, any retry) in the per-instance cap (03 §11 layer 3) and passes the request's abort signal through, so a disconnected user's reply is cancelled | same |
+| `RuntimeFlags` (kill switch) | AppConfig / SSM, read every 30 s | environment variable |
+| `UserRepository`, `MemoryNoteRepository`, `NextStepRepository`, `ConsentRepository`, `FeedbackRepository` | Drizzle + Postgres | same, against the Postgres container; in-memory fakes for unit tests |
+| `IdentityProvider` | `LineProvider`, `GoogleProvider`, `AppleProvider` | `DevIdentityProvider` (see §7) |
+| `PushSender` | Web Push (VAPID) | Web Push to localhost; fake in tests |
+| `Clock`, `IdGenerator` | system | fixed, for tests |
+
+**The composition root refuses unsafe combinations at startup.** Unless `HIDAMARI_ENV=local` is set explicitly, it treats the environment as production and throws if the mock model, the local key provider, the test sign-in or the memory rate-limit store is configured, or if `KMS_KEY_ID`, `DATABASE_URL` or `REDIS_URL` is missing. Only `docker-compose.yml` sets `HIDAMARI_ENV=local`; Terraform sets `production`. The same image therefore can't run in production with a fallback, even if a task definition is wrong.
+
+---
+
+## 6. Repository layout
+
+```
+tokyo-counseling/
+├─ app/                         # Next.js routes and pages (thin: parse → use case → respond)
+│  ├─ (chat)/page.tsx
+│  ├─ api/chat/route.ts
+│  ├─ api/chat/wrap-up/route.ts
+│  ├─ api/auth/[provider]/…
+│  ├─ api/memory/…  api/next-steps/…  api/account/…  api/feedback/…  api/events/…
+├─ jobs/run.ts                  # scheduled jobs (check-ins, purges), run as one-off containers; no HTTP route
+├─ src/
+│  ├─ domain/                   # entities, value objects, rules (no I/O)
+│  │  ├─ safety/                # flags, categories, resource mapping, teen detection rules
+│  │  ├─ conversation/          # state token, reply signatures
+│  │  ├─ memory/                # MemoryNote, relevance, E6 filter
+│  │  └─ next-step/
+│  ├─ application/              # use cases: SendMessage, WrapUp, SaveNotes, DeleteEverything…
+│  ├─ ports/                    # interfaces from §5
+│  ├─ adapters/                 # anthropic/, mock/, kms/, local-key/, drizzle/, redis/, oauth/, push/
+│  ├─ composition/              # picks adapters from config; startup safety checks
+│  ├─ principles/               # the principles library (FR0) + system-prompt builder
+│  └─ ui/                       # React components (chat, support card, sheets)
+├─ content/
+│  ├─ principles/*.yaml         # Principle records (02 §B)
+│  ├─ references.yaml
+│  └─ support-resources.yaml    # verified hotlines with last_verified
+├─ db/migrations/               # drizzle-kit
+├─ tests/
+│  ├─ unit/  integration/  e2e/
+│  └─ safety-script/            # NFR-S4 conversations, run against the mock in CI
+├─ infra/terraform/             # §10
+├─ scripts/legal-review/        # existing CI check
+├─ docker-compose.yml  Dockerfile  .env.example
+└─ docs/
+```
+
+---
+
+## 7. Security design
+
+| Area | Design |
+|---|---|
+| **Secrets** | Read once at startup through a typed config module (zod). Missing or malformed values stop startup. Never logged, never sent to the browser (`server-only` imports). |
+| **Encryption at rest** | Note text, step plans and reflections use AES-256-GCM with a random 96-bit IV per value and the record ID as associated data, so a ciphertext can't be moved to another row. Each user has a data key, wrapped by the `KeyProvider` (KMS in production); the unwrapped key is cached in memory per user for 5 minutes, so a signed-in chat doesn't call KMS on every message. **This protects against a stolen database dump** (useless without KMS). **It is not crypto-shredding:** the wrapped keys are in the same database, so a backup or point-in-time restore contains both, and the KMS key is still live. Deleted users' data can remain readable in backups for up to the 7-day recovery window; the deletion screen says so (02 User). |
+| **Sessions** | Random 256-bit session ID in an `HttpOnly; Secure; SameSite=Lax` cookie; only its SHA-256 hash is stored. 30-day maximum, 7-day idle (03 §1). Rotated on sign-in. |
+| **OAuth** | Authorization code flow with PKCE, `state` and `nonce`; ID-token signature, issuer, audience and expiry verified. Only the stable subject is kept. |
+| **Test sign-in** | A `DevIdentityProvider` that signs in as a fixed test user, for demos. Enabled only when `HIDAMARI_ENV=local` **and** `HIDAMARI_DEV_LOGIN=1`. Anywhere else the composition root throws at startup (§5), and the database rejects the `dev` provider in production (a check tied to a setting written by the migration in production, 06 §1). Unit tests assert each. |
+| **CSRF** | `SameSite` cookies + Origin check on mutating requests; Apple's callback is protected by `state` and `nonce` instead (03 §1). |
+| **Headers** | Strict CSP with per-request nonces (`script-src 'nonce-…' 'strict-dynamic'`, `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'none'`), HSTS, `Referrer-Policy: no-referrer`, `Permissions-Policy` denying camera, microphone and location, `X-Content-Type-Options: nosniff`. No third-party scripts. Nonces mean every HTML page is rendered per request (no static caching of pages), which is fine for one screen; the S3 fallback page has no scripts at all, so it needs no nonce. |
+| **Edge** | ALB reachable only from CloudFront; client IP only from `CloudFront-Viewer-Address`; `/api/internal/*` doesn't exist (jobs run as containers) and is blocked at CloudFront anyway (§2). |
+| **Input** | zod schemas at every route; plain-string messages only (no images or files); grapheme-based length limits (03 §4). |
+| **Dependencies** | Lockfile committed; Dependabot; `pnpm audit` and a container image scan in CI. |
+| **Abuse** | Rate limits and budgets (03 §11), WAF in front in production. |
+
+---
+
+## 8. Observability without content
+
+- **Structured logs with an allowlist.** The logger only accepts known fields (route, status, duration, error code, mode, flag categories, classifier latency). Anything else is dropped, so message text can't leak into logs by accident.
+- **Everything else that writes to stdout goes through the same filter.** Next.js, Node and libraries print uncaught errors, stack traces and `console.*` straight to stdout, which the ECS log driver ships to CloudWatch. At startup (`instrumentation.ts`) `console.*` and the uncaught-error handlers are replaced with versions that log only the error class, a fingerprint and the route, never error messages or arguments (which can echo input).
+- **Edge access logs** (CloudFront, ALB, WAF) record client IPs, so they're **off by default** and turned on only for an investigation, with 7-day retention.
+- **Test:** a sentinel message is sent through every route, including paths that throw, and must never appear in any log line.
+- **Metrics:** reply latency (first token, p50 and p95), classifier latency and failure rate, support-card shows by category, rate-limit hits (should be near zero for real people), daily-budget level per instance and slowdown activations, 5xx rate, Anthropic spend per day.
+- **Alarms (production):** classifier failure rate above 5% (the safety net is weakened), refusal rate by category for the reply model and the classifier (each refusal shows crisis contacts, so a spike means many people in distress or a prompt problem), spend-slot lease failures, 5xx above 1%, spend approaching the monthly limit (alerts at 50%, 80% and 95%), Valkey unreachable (the app is on fallback limits), per-instance Claude cap being hit, database failover.
+- **Spend is measured by us.** AWS Budgets can't see direct Anthropic API spend, so the spend metric sums the token counts in every Anthropic response (`usage`) priced at the current rates. Anthropic's own console limit is the backstop (⚠ confirm whether the console offers spend notifications, or poll the Admin API cost report).
+- **Spending ceiling:** the eight layers in 03 §11 (A14). The ECS service's maximum task count (including the extra task set during a blue/green deploy) is part of that ceiling, so it's set in Terraform, not left to autoscaling defaults.
+- **Tracing:** OpenTelemetry spans around the reply, the classifier and DB calls, without content attributes. Auto-instrumentation's default client-address and URL attributes are removed.
+
+---
+
+## 9. Screens
+
+One screen, with sheets that slide over it.
+
+```
+┌──────────────────────────────┐
+│ 陽だまり        [話せる場所] [×]│  ← support link always visible; [×] = quick exit
+│ AI・内容は保存されません  ⓘ    │  ← first-visit notice (FR3)
+├──────────────────────────────┤
+│                              │
+│  ひだまり: こんにちは。…         │
+│                              │
+│           最近よく眠れなくて   │
+│                              │
+│  ひだまり: そうなんだ、…        │
+│                              │
+│  ┌ 話せる場所 ───────────────┐ │  ← support card, inline when flagged
+│  │ いのちの電話  [電話する]     │ │
+│  └──────────────────────────┘ │
+├──────────────────────────────┤
+│ [今日はここまで]    [はじめから] │
+│ ┌──────────────────────┐ [送信]│  ← composer, IME-safe, safe-area padding
+│ └──────────────────────┘       │
+└──────────────────────────────┘
+```
+
+| Sheet | Opens from | Contents |
+|---|---|---|
+| 話せる場所 / Talk to someone | Header link, support card | All verified contacts for the current flags, tap-to-call or tap-to-chat; "for someone else" section (FR5.1) |
+| Wrap-up | 今日はここまで | Teen: the feelings note to copy. Signed in: proposed notes and next step, each approvable. Anonymous: optional sign-in offer. |
+| 覚えていること | Menu (signed in) | Notes with edit, pin, delete; "not used for a while" hints; delete everything |
+| Consent | After first sign-in | 18+ checkbox, four consents, nickname (03 §5) |
+| Check-in buttons | Inline during a check-in | できた / 少しできた / まだ / やめておく (03 §7) |
+
+Accessibility (NFR-U2): every sheet traps focus and closes with Esc; new replies are announced through a polite live region; contrast meets WCAG 2.2 AA; motion respects `prefers-reduced-motion`; text scales to 200%.
+
+---
+
+## 10. Infrastructure as code
+
+```
+infra/terraform/
+├─ modules/
+│  ├─ network/        # VPC, 2 AZs, private subnets, NAT, interface endpoints (ECR, Secrets Manager, KMS, logs) + S3 gateway endpoint
+│  ├─ edge/           # CloudFront (/api/* uncached, all headers forwarded, /api/internal/* blocked, secret origin header),
+│  │                  #   WAF (body rules count-only on /api/chat*, rate rules above app limits, custom block page),
+│  │                  #   S3 static support page for 5xx and WAF blocks, ACM, Route 53
+│  ├─ app/            # ECR, ECS cluster, Fargate service (min 2, max T), ALB (CloudFront prefix list only), task IAM role,
+│  │                  #   AppConfig kill switch
+│  ├─ data/           # RDS Postgres (Multi-AZ, KMS, PITR 7 days, manage_master_user_password), ElastiCache for Valkey (IAM auth)
+│  ├─ secrets/        # KMS keys (data, logs), Secrets Manager entries (values set outside Terraform)
+│  ├─ scheduler/      # EventBridge Scheduler → ECS RunTask (same image, job command) for each job in 06 §1
+│  └─ observability/  # log groups (90 days), edge access logs off by default (7 days when on), metric filters, alarms, SNS topic
+├─ envs/prod/         # composes the modules; backend: S3 + DynamoDB lock (declared, never initialised)
+└─ .tflint.hcl
+```
+
+Principles: least-privilege IAM per task; no public database or Valkey; all data stores encrypted with customer-managed KMS keys; **secret values never pass through Terraform**: Secrets Manager entries are created empty, RDS manages its own master password, and Valkey uses IAM auth, so no password appears in variables or state. The one exception is the CloudFront → ALB origin header, generated outside Terraform and passed in as a sensitive variable from Secrets Manager (⚠ check this keeps it out of state; otherwise rotate it as an operational task).
+
+---
+
+## 11. CI
+
+| Job | What it checks | Needs money or credentials? |
+|---|---|---|
+| `lint` | ESLint, Prettier, `tsc --noEmit` | No |
+| `unit` | Vitest, coverage gate | No |
+| `integration` | Vitest against Postgres and Valkey service containers, including a streaming test with compression on | No |
+| `safety-script` | NFR-S4 conversations against the mock model and the real crisis rules: support card, flags, teen mode, limits | No |
+| `e2e` | Playwright, mobile Chrome and WebKit, full docker-compose stack with mock Claude | No |
+| `legal-review` | Existing 6-month review check | No |
+| `secret-scan` | Existing gitleaks job | No |
+| `terraform` | `fmt -check`, `validate` (with `-backend=false`), `tflint`, a security scan (trivy config) | No |
+| `cost-estimate` | ⚠ Infracost estimate from the Terraform, posted to the PR. Needs a free Infracost API key; skipped when absent. | Free key |
+| `image` | Build the Docker image, scan it | No |
+| `deploy` | **Defined but disabled:** GitHub OIDC → ECR push → ECS deploy, behind a protected `production` environment | Would need AWS |
+
+---
+
+## 12. Open questions carried into 05, answered
+
+| From | Question | Proposal |
+|---|---|---|
+| 01 FR13.10, 02 User | How does an adult wrongly marked as a teen clear `teen_detected_at`? | 「覚えていること」 shows a gentle note with "this was a mistake": re-confirming 「18歳以上です」 clears it. A teen could also tap it, but that only re-enables memory, which they could get by making a new account anyway; teen *safety* behaviour in chats still comes from detection each conversation. Logged as a counter only. |
+| 01 §8 | How long is anonymous feedback kept? | 2 years, as daily aggregates per library version; enough to compare versions (§D in 02). |
+| 03 §9 | Scheduling | Scheduler container locally; EventBridge Scheduler → ECS RunTask in production. No HTTP endpoint for jobs. |
+
+## 13. Decisions
+
+| # | Decision | Outcome |
+|---|---|---|
+| B1 | Repo vs production | **Production-first.** One codebase; local running is best-effort, with fallback adapters for missing credentials (§1); every difference documented (§3) |
+| B2 | Compute | ECS Fargate in Tokyo, 2+ tasks in 2 AZs (not Lambda) |
+| B3 | Code structure | Ports and adapters; one image; the composition root refuses fallback adapters unless `HIDAMARI_ENV=local` (fails closed) |
+| B4 | Encryption | App-level AES-256-GCM with per-user data keys wrapped by KMS; protects against a stolen dump; **not** crypto-shredding (backups hold the wrapped keys), stated honestly |
+| B5 | Sign-in | Our own flows with `arctic`; a test sign-in for demos, only with `HIDAMARI_ENV=local` |
+| B8 | Edge (third review) | CloudFront-only ALB; WAF tuned for chat bodies and set above app limits; S3 support page for outages and WAF blocks; client IP from `CloudFront-Viewer-Address` |
+| B9 | Jobs (third review) | EventBridge Scheduler → ECS RunTask; no HTTP endpoint for jobs |
+| B10 | Model settings (third review) | Classifier: Haiku, effort low, thinking off, structured output, no retries, 2 s abort. Reply: Sonnet, effort low; any refusal (its server-side fallback doesn't cover `general_harms`) shows the support card, with no retry on another model. Every attempt goes through the per-instance cap. |
+| B6 | Observability | Allowlisted structured logs, metrics and alarms, no content anywhere |
+| B7 | IaC | Terraform modules for AWS Tokyo, validated and scanned in CI, never applied; deploy job disabled |

@@ -1,0 +1,25 @@
+name: Legal review
+
+on:
+  push:
+  pull_request:
+  # Runs weekly so an overdue review fails CI even when nobody is pushing.
+  schedule:
+    - cron: "0 0 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  legal-review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test the review checker
+        run: node --test "scripts/legal-review/*.test.mjs"
+      - name: Check legal documents are reviewed on time
+        run: node scripts/legal-review/check.mjs
