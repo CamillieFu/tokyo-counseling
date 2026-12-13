@@ -1,7 +1,64 @@
 # Hidamari 陽だまり
 
-A counseling and reflection chatbot built with Next.js.
+A quiet place to think out loud: a bilingual (Japanese / English) chat companion for people in Japan who rarely ask for help.
 
-*Hidamari* (陽だまり) is a warm patch of sunlight: a calm, safe place to sit for a while.
+*Hidamari* (陽だまり) is a warm patch of sunlight, a calm place to sit for a while. Asking for help is ordinary, not a weakness. Hidamari makes it feel that way, with Japan's cultural context (遠慮, 我慢, 迷惑をかけたくない) built into how it listens rather than spelled out. It's an AI, not a therapist: it never diagnoses, and when someone may be at risk it puts verified human support in front of them.
 
-Asking for help is normal, not a weakness. Hidamari makes it feel that way, with Japan's cultural context built in quietly rather than spelled out.
+> **Status:** the design is complete and has been through five adversarial reviews; phase 1 (anonymous chat) is being built. This is a portfolio project: it's designed and built production-first for AWS Tokyo, but **not deployed**. The infrastructure is Terraform that CI validates and never applies, and it runs locally with `docker compose up` and a mock model.
+
+## What it does
+
+- **Anonymous chat** in the browser: nothing stored by Hidamari, wiped after 30 minutes idle, a quick-exit button for anyone whose phone may be checked.
+- **Crisis support that doesn't depend on the AI:** server-side rules and a parallel safety classifier can each open a card of hand-verified hotlines; nothing can close it, and the model never writes a phone number.
+- **A teen mode** (12–17, anonymous): helps put feelings into words and coaches the words to ask a trusted adult, with abuse disclosures routed to 189 and 110.
+- **Optional sign-in for adults** (LINE, Google, Apple): memory as short notes the user approves, and small next steps with gentle check-ins.
+
+## Architecture
+
+A **modular monolith**: one Next.js app and one container image, with a pure TypeScript core behind ports and adapters ([ADR 0001](docs/adr/0001-modular-monolith.md)).
+
+```mermaid
+flowchart TB
+  U["Phone browser"] --> CF["CloudFront + WAF"]
+  CF -. "app down" .-> S3["Static support page<br/>(every hotline)"]
+  CF --> APP
+  subgraph APP["Next.js on ECS Fargate (Tokyo)"]
+    R["app/ routes"] --> UC["src/application<br/>use cases"]
+    UC --> CORE["src/core<br/>safety · conversation · memory<br/>account · spend policy"]
+    UC --> P["src/ports"]
+    P --> AD["src/adapters"]
+  end
+  AD --> CL["Claude<br/>reply + safety classifier"]
+  AD --> PG[("Postgres<br/>encrypted notes, spend slots")]
+  AD --> VK[("Valkey<br/>rate limits")]
+  AD --> KMS["AWS KMS"]
+  JOBS["Jobs (same image)<br/>check-ins, purges, migrate"] --> PG
+```
+
+The dependency rule: `core` imports only zod; `application` imports `core` and `ports`; only the composition root wires adapters. A CI job enforces it.
+
+## Where to start reading
+
+1. **[Requirements](docs/01-requirements.md):** the problem in Japan, the principles, and every requirement with its research basis.
+2. **[Basic design](docs/05-basic-design.md):** architecture, the production-vs-local story, security and observability.
+3. **[Detailed design](docs/06-detailed-design.md):** schema, crisis rules, model settings, the spending ceiling, the test plan.
+4. **[Decision records](docs/adr/):** the eight decisions that shape the system, each with its trade-offs.
+5. **[Review logs](docs/reviews/):** what each adversarial review found and how it was resolved.
+
+Once the code lands, read it in this order: the `SendMessage` use case → `src/core/safety` → `src/composition` (the fail-closed guard) → `src/adapters/anthropic` (the spend gate).
+
+## Design highlights
+
+- **Safety first, by construction:** two independent ways to open the support card ([ADR 0003](docs/adr/0003-crisis-detection-rules-plus-classifier.md)); every model refusal is treated as a crisis signal.
+- **A provable spending ceiling:** daily budget slots leased in Postgres bound the worst day to about 5% of the monthly budget, whatever else fails ([ADR 0004](docs/adr/0004-spending-ceiling-with-leased-slots.md)).
+- **Fail-closed configuration:** the same image refuses to run in production with any local fallback, backed by a database trigger ([ADR 0008](docs/adr/0008-fail-closed-environment-guard.md)).
+- **Privacy by default:** no chat content in logs, per-user envelope encryption, honest limits on deletion ([ADR 0005](docs/adr/0005-envelope-encryption-not-crypto-shredding.md)).
+- **Law as a CI gate:** a legal checklist for Japanese law (APPI, 児童虐待防止法 and more) that fails CI once its 6-monthly review is overdue ([legal review](docs/legal/legal-review.md)).
+
+## Running locally
+
+Coming with phase 1: `pnpm setup:local`, then `docker compose up`. Without an Anthropic API key, a mock model with scripted replies (including crisis, teen and abuse cases) is used.
+
+## Stack
+
+Next.js (App Router) · TypeScript (strict) · CSS Modules (no CSS frameworks) · zod · Drizzle + Postgres · Valkey · Anthropic Claude (Sonnet for replies, Haiku for safety classification) · Vitest · Playwright · Terraform (AWS) · GitHub Actions

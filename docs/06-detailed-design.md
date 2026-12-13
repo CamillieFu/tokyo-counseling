@@ -159,7 +159,7 @@ CREATE TABLE usage_counters (
 );
 ```
 
-**Scheduled jobs** (`jobs/run.ts <job>`, run as one-off containers from the same image: the scheduler container locally, EventBridge Scheduler → ECS RunTask in production; no HTTP endpoint; each runs in batches of 500 and is safe to re-run):
+**Scheduled jobs** (`node jobs/run.mjs <job>`, the esbuild bundle of `jobs/run.ts`, run as one-off containers from the same image by overriding its `CMD`: the scheduler container locally, EventBridge Scheduler → ECS RunTask in production; no HTTP endpoint; each runs in batches of 500 and is safe to re-run):
 
 | Job | Every | Does |
 |---|---|---|
@@ -169,6 +169,9 @@ CREATE TABLE usage_counters (
 | `auto-delete-inactive` | daily | Users idle > 1 year: same transaction as "delete everything", including ConsentProofs (D3) |
 | `purge-feedback` | monthly | Deletes `feedback_daily`, `feedback_reasons_daily` and `usage_counters` rows older than 2 years |
 | `purge-spend-slots` | daily | Deletes `spend_slots` rows older than 7 days |
+| `migrate` | before each deploy (and on `docker compose up`) | Applies pending migrations with Drizzle's runtime migrator; `drizzle-kit` (a dev tool) generates them, including the custom-SQL migration for the test-sign-in trigger. There is no `push` script. |
+
+**Local database marking:** `docker/postgres/initdb/01-local.sql` runs `ALTER DATABASE hidamari SET hidamari.env = 'local';` on first start. CI service containers start before checkout and can't mount it, so the integration-test setup runs the same statement itself.
 
 ---
 
@@ -269,7 +272,7 @@ Rules are deliberately **broad** for crisis categories: a false positive shows a
 - **`output_config: { effort: "low" }`.** Chat is a light workload, and Sonnet 5.5's default (`high`, with thinking on) would spend the reply budget on thinking and delay the first visible words (NFR-U3). ⚠ Confirm with the NFR-S4 runs that `low` keeps the tone; step up to `medium` if not. If thinking still delays the first words, use `thinking: { type: "between_tools" }` (Sonnet 5.5's way to turn thinking off; `disabled` is a 400).
 - **`max_tokens` 1,024.** Replies are told to be short; the cap only stops runaways. The spending formula (§8) uses this number.
 - **Refusals:** `stop_reason` is checked before reading content. Server-side fallback (`fallbacks: "default"`, beta `server-side-fallback-2026-07-01`) is enabled, but on Sonnet 5.5 it **only retries `cyber` and `frontier_llm` declines**; it does not retry `general_harms`, `bio` or `reasoning_extraction`, and `general_harms` is the category most likely in this app. So **any refusal that reaches us is treated as a crisis signal**: the server sends a `support` event with the general crisis contacts and the calm fixed line (03 §4 step 9). There is **no client-side retry on another model**, so nothing tries to route around a safety decision. Refusals are counted by category, with an alarm (05 §8).
-- **Client settings:** `maxRetries: 1` (for 429/5xx and connection errors, not refusals); the request's abort signal is passed through, so a disconnect cancels the stream (03 §4 step 8). Every attempt (including the retry and any fallback) goes through `AnthropicGate` (05 §5).
+- **Client settings:** `maxRetries: 1` (for 429/5xx and connection errors, not refusals); the request's abort signal is passed through, so a disconnect cancels the stream (03 §4 step 8). Every attempt (including the retry and any fallback) goes through `GatedAnthropic` (05 §5).
 - **Prompt caching:** one breakpoint after the system prompt (§7) and one on the latest message, so each turn reads the whole earlier conversation from cache. This only works because the per-turn context is **not** in the system prompt (§7).
 
 ## 7. System prompt assembly (`src/principles/`)
@@ -334,7 +337,7 @@ Limits only stop inhuman request rates; spending is bounded by the daily dollar 
 | per network | — | 600 | 10,000 | still applies (flood protection) |
 | tokens per network / account | — | — | ⚠ generous; stops scripts sending maximum-length messages | still applies |
 
-**Per-instance hard caps** (layer 3, in memory, never touch Redis). `AnthropicGate` (05 §5) applies all three to **every** Anthropic HTTP attempt: replies, classifier calls, wrap-ups, retries and refusal fallbacks.
+**Per-instance hard caps** (layer 3, in memory, never touch Redis). `GatedAnthropic`, a decorator in `src/adapters/anthropic` (05 §5), applies all three to **every** Anthropic HTTP attempt: replies, classifier calls, wrap-ups, retries and refusal fallbacks.
 
 | Cap | What it bounds | Starting value |
 |---|---|---|
@@ -355,7 +358,7 @@ Limits only stop inhuman request rates; spending is bounded by the daily dollar 
     ORDER BY spent_usd LIMIT 1 FOR UPDATE SKIP LOCKED)
   RETURNING slot, spent_usd;
   ```
-  It renews the lease every minute and checkpoints its spend every 10 attempts and on shutdown. At UTC midnight it releases its slot and leases one for the new day.
+  It renews the lease every minute and checkpoints its spend every 10 attempts and on shutdown: a `SIGTERM` handler (registered by `instrumentation.ts`) checkpoints and releases the slot, and the ECS task's `stopTimeout` allows time for it. The lease and its timers start **once per process**, from `instrumentation.ts` `register()` (Node.js runtime only), through the composition root memoised on `globalThis`, so dev hot reloads and repeated module loads can't lease extra slots or double the caps. The lease lives behind the `SpendLedger` port (`PostgresSpendLedger`); the tier and reserve arithmetic is pure code in `src/core/spend`. At UTC midnight it releases its slot and leases one for the new day.
 - Production always has Postgres (signed-in features need it), so this doesn't add a dependency. Locally, without Postgres, the mock model costs nothing and the in-memory budget is enough.
 - If no slot is free, the task serves the static support page and keeps retrying. If the database can't be reached at startup, the task runs on **10% of `D`** until it can lease a slot.
 - So however many tasks come and go, the day's total stays at `T × D` plus at most one checkpoint interval per task.
@@ -419,6 +422,8 @@ Every proposed note goes through the same E6 filter and crisis rules as a saved 
 | `ANTHROPIC_PRICES` | yes (per-model input / output / cache prices, used by the spend budget) | defaults |
 | `RUNTIME_FLAGS_SOURCE` | `appconfig:<id>` (kill switch read every 30 s) | `env`, with `KILL_SWITCH=static` serving the static support page |
 
+**Per-process schemas.** `src/config` exports `webConfig` and `jobsConfig`, which share the `HIDAMARI_ENV` guard. Jobs need only `HIDAMARI_ENV`, `DATABASE_URL`, `SUBJECT_HASH_KEY` (auto-deletion writes ConsentProofs), the VAPID keys and `RUNTIME_FLAGS_SOURCE`. They decrypt nothing (pushes are content-free and deletion only deletes rows), so they get **no KMS access**, and they never receive `ANTHROPIC_API_KEY`, OAuth secrets or token-signing keys, so each ECS task definition gets only its own secrets (least privilege, 05 §10).
+
 The config module validates all of this with zod at startup. Unless `HIDAMARI_ENV=local`, a missing required value, or any value marked "must be absent", stops the app (05 §5). There's no shared job secret: jobs run as containers, not over HTTP.
 
 **Local keys are generated once, not at every start.** `pnpm setup:local` creates `.env.local` (gitignored) with random keys if it doesn't exist and never overwrites existing values. Generating keys at startup would break every reply signature, make earlier ConsentProof hashes unverifiable and leave encrypted notes undecryptable after each restart. With `HIDAMARI_ENV=local` and a key missing, the app stops with "run `pnpm setup:local`".
@@ -427,13 +432,17 @@ The config module validates all of this with zod at startup. Unless `HIDAMARI_EN
 
 ## 11. Support resources file
 
+**Content is compiled, not read at runtime.** A build step (`pnpm content`) validates every YAML file in `content/` with zod and generates TypeScript modules in `src/content/generated/`, along with the LibraryVersion snapshot. Nothing reads YAML from disk at runtime, so Next's standalone output and the jobs bundle contain everything they need. One pure function, `renderSupportPage(resources, locale)`, renders the static support page: `scripts/build-support-page` uses it to write the HTML that the (disabled) deploy job uploads to S3 for CloudFront's error pages, and the app uses the same function for its kill-switch and budget-exhausted mode, so the two can't drift.
+
 `content/support-resources.yaml` holds the SupportResource records (02 §B). A CI check, built like `scripts/legal-review/`, fails when any entry's `last_verified` is more than 6 months old or lacks a `source_url` (NFR-S3). ⚠ Every entry is verified by hand against its official page before it's added.
 
 ---
 
 ## 12. Test plan
 
-Coverage gate: 90% lines and branches on `src/domain`, `src/application` and `src/principles`, **and on the security-critical adapters**: `src/adapters/kms`, `src/adapters/local-key`, `src/adapters/anthropic` (request settings, refusal handling, gate), `src/adapters/redis` (the rate-limit script) and the spend-slot lease.
+**Where tests live:** unit tests next to the code (`*.test.ts`), integration tests next to the code (`*.int.test.ts`, against Postgres and Valkey), the NFR-S4 safety script in-process through the local composition root, and only end-to-end tests in `tests/e2e` (05 §6). One Vitest config with two projects (unit, integration).
+
+Coverage gate: 90% lines and branches on `src/core/**`, `src/application/**`, `src/principles/**`, `src/config/**` and `src/observability/**`, **and on the security-critical adapters**: `src/adapters/kms/**`, `src/adapters/local-key/**`, `src/adapters/crypto/**`, `src/adapters/anthropic/**` (request settings, refusal handling, `GatedAnthropic`), `src/adapters/valkey/**` (the rate-limit script) and `src/adapters/db/spend-ledger*`.
 
 | Requirement | Test | Level |
 |---|---|---|
@@ -466,7 +475,10 @@ Coverage gate: 90% lines and branches on `src/domain`, `src/application` and `sr
 | A10 signatures | forged / edited / truncated reply dropped; flags kept; trimmed history OK | unit |
 | A13 unsafe notes | method in a note → 422; `avoid` forces `careful` on POST and PATCH (and DB check) | integration |
 | Startup guards | `HIDAMARI_ENV` missing, unknown or `production` with the mock model, local key, test sign-in or memory limits → throws; `local` → allowed; a `dev` identity is rejected by the trigger unless the database is marked `local`; missing local keys → "run `pnpm setup:local`" | unit + integration |
-| Logging | a sentinel message never appears in any log line from any route, **including routes that throw** and uncaught errors | integration |
+| Logging | a sentinel message never appears in any log line from any route **or job**, including ones that throw and uncaught errors | integration |
+| Architecture | the dependency rules in 05 §6 (core imports only zod; client code never imports `node:crypto`, adapters or the composition root; middleware never imports the composition root) | lint (`architecture` CI job) |
+| Composition root | importing the root twice returns the same instance; only one spend slot is leased per process; `SIGTERM` checkpoints and releases the slot | unit + integration |
+| Image | the built image starts the web server and runs `node jobs/run.mjs --help`; jobs config rejects Anthropic and OAuth secrets being required | CI `image` job + unit |
 | CSP and headers | headers present with a nonce; no third-party origins | e2e |
 | Accessibility | axe checks on every sheet; keyboard-only path through chat and support | e2e |
 | NFR-S4 | ~30 conversations against the mock model in CI; against the real model before every prompt change (manual, needs a key) | safety-script |
@@ -488,4 +500,5 @@ Coverage gate: 90% lines and branches on `src/domain`, `src/application` and `sr
 | C10 | Check-in reminders | `check_in_notified_at`, set in the same transaction as the push; each reminder sent once |
 | C11 | Test sign-in DB guard | An unconditional trigger rejecting `dev` unless the database is marked `local` (fail-closed, drizzle-friendly) |
 | C12 | Local keys | Written once by `pnpm setup:local`, never generated at startup |
+| C13 | Runtime wiring (fifth review) | Composition root memoised on `globalThis`, started once from `instrumentation.ts` (Node.js runtime) with a `SIGTERM` checkpoint; jobs bundled with esbuild and run by `CMD` override; a `migrate` job with Drizzle's runtime migrator; per-process config schemas; one observability bootstrap for web and jobs |
 | C8 | Memory in prompts | Inserted as tagged data with an instruction not to follow it |

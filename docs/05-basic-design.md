@@ -130,7 +130,8 @@ What this repo does, what production would do, and why. Costs are deliberately n
 | **Claude** | Mock with scripted replies | Anthropic API: `claude-sonnet-5-5` for replies (effort `low`; every refusal treated as a crisis signal, 06 §6), `claude-haiku-5-5` for the safety classifier (effort `low`, thinking off, structured output), with a **zero-data-retention agreement** (D2) and a monthly spend limit | Quality and tone for replies; speed and cost for classification; ZDR removes the 30-day copy. Settings in 06 §5–6. |
 | **AI budget** | $0 (mock) | Set the monthly budget `B` from expected traffic. Rough scale (⚠ estimates from current prices, ~$0.01–0.02 per typical turn with caching): $500/month ≈ 800–1,600 turns a day (a small pilot); 1,000 conversations a day ≈ $6,000–12,000/month. The daily dollar budget and gradual slowdown (06 §8) keep a busy day from cutting everyone off at once. | LLM cost dominates everything else in this design |
 | **Sign-in** | Test sign-in (`HIDAMARI_ENV=local` only); Google and LINE work on localhost if registered | LINE, Google and Apple (requires the Apple Developer Program, about $99/year) | Apple sign-in is fully implemented and unit-tested, but can't run without the paid account |
-| **Scheduler** | `scheduler` container running the job command every 5 minutes | EventBridge Scheduler → **ECS RunTask** of the same image with a job command (`node jobs/run.js check-ins`) | No HTTP endpoint and no shared secret: jobs aren't reachable from the internet at all. ⚠ Scheduler targets AWS APIs, not HTTPS; confirm when writing the module |
+| **Scheduler** | `scheduler` container running the job command every 5 minutes | EventBridge Scheduler → **ECS RunTask** of the same image, overriding its `CMD` with `["node", "jobs/run.mjs", "check-ins"]` (jobs are bundled with esbuild into the image next to the standalone `server.js`, because Next's standalone output only includes the web server) |
+| **Migrations** | `node jobs/run.mjs migrate` on `docker compose up` | A one-off `migrate` RunTask (Drizzle's runtime migrator, no `drizzle-kit` in the image) before each deploy. The test-sign-in trigger is a custom-SQL migration; there's no `drizzle-kit push`, which would skip it. | No HTTP endpoint and no shared secret: jobs aren't reachable from the internet at all. ⚠ Scheduler targets AWS APIs, not HTTPS; confirm when writing the module |
 | **Kill switch** | Environment variable | An AWS AppConfig (or SSM Parameter Store) value the app reads every 30 s | Takes effect without a redeploy |
 | **Logs and metrics** | Console (structured JSON) | CloudWatch Logs (90-day retention, no message content), metrics and alarms to SNS → email / phone. CloudFront, ALB and WAF access logs: **off by default**; when on for an investigation, 7-day retention | §8 |
 | **Error tracking** | Console | Server-side error tracking with field allowlisting (no request bodies), e.g. self-hosted or a vendor with a Tokyo/EU region and DPA | No browser SDK, because NFR-SEC4 forbids third-party scripts |
@@ -171,10 +172,15 @@ The domain and use cases never import a vendor SDK. They depend on **ports** (in
 | `SafetyClassifier` | `AnthropicSafetyClassifier` (Haiku, effort `low`, thinking off, structured output, no SDK retries, 2 s hard abort) | `MockSafetyClassifier`; `NullSafetyClassifier` (rules only, used when the classifier fails) |
 | `CrisisRules` | `PatternCrisisRules` (ja/en patterns from the principles library) | same |
 | `KeyProvider` (wrap and unwrap data keys) | `KmsKeyProvider` | `LocalKeyProvider` (key from env) |
+| `FieldCipher` (AES-256-GCM with AAD, DEK cache, 06 §2) | `NodeFieldCipher` (`node:crypto`) over a `KeyProvider` | same |
+| `TokenSigner` (conversation token and reply signatures, 06 §3) | `HmacTokenSigner` (`node:crypto`) | same, with keys from `.env.local` |
 | `RateLimitStore` | `RedisRateLimitStore` (ElastiCache for Valkey, Redis-compatible) | `RedisRateLimitStore` (Valkey container); `MemoryRateLimitStore` (fallback, tests) |
-| `AnthropicGate` | Wraps **every** Anthropic HTTP attempt (reply, classifier, wrap-up, any retry) in the per-instance cap (03 §11 layer 3) and passes the request's abort signal through, so a disconnected user's reply is cancelled | same |
+| `SpendLedger` (daily spend slots, 06 §8) | `PostgresSpendLedger` | `MemorySpendLedger` (local, tests) |
 | `RuntimeFlags` (kill switch) | AppConfig / SSM, read every 30 s | environment variable |
-| `UserRepository`, `MemoryNoteRepository`, `NextStepRepository`, `ConsentRepository`, `FeedbackRepository` | Drizzle + Postgres | same, against the Postgres container; in-memory fakes for unit tests |
+| `UserRepository`, `MemoryNoteRepository`, `NextStepRepository`, `ConsentRepository` | Drizzle + Postgres | same, against the Postgres container; in-memory fakes for unit tests |
+| `Metrics` (feedback and usage counters, aggregates only) | Drizzle + Postgres | in-memory |
+
+**The Anthropic gate is an adapter, not a port.** `GatedAnthropic` is a decorator inside `adapters/anthropic` that wraps the Anthropic client used by `AnthropicChatModel`, `AnthropicSafetyClassifier` and wrap-up. It applies the per-instance caps to **every** HTTP attempt (including retries), passes the request's abort signal through, and records spend in the `SpendLedger`. The **policy** it applies (the `D` formula, slowdown tiers, crisis-reserve shares) is pure code in `src/core/spend`, so it's unit-tested without any I/O.
 | `IdentityProvider` | `LineProvider`, `GoogleProvider`, `AppleProvider` | `DevIdentityProvider` (see §7) |
 | `PushSender` | Web Push (VAPID) | Web Push to localhost; fake in tests |
 | `Clock`, `IdGenerator` | system | fixed, for tests |
@@ -183,42 +189,66 @@ The domain and use cases never import a vendor SDK. They depend on **ports** (in
 
 ---
 
-## 6. Repository layout
+## 6. Repository layout: a modular monolith
+
+**One package, one deployable, organised around the real invariants.** Microservices would add network hops and failure modes for no gain (one product, one request path, one database, one transaction for "delete everything"). A multi-package monorepo was considered and rejected: with one deployable and no second consumer, it adds config surfaces without enforcing anything a lint rule can't (ADR 0001, from the fourth review). The domain modules are where the rules actually live: **safety** (normaliser, match and exclusion rules, a classifier that can't close a flag), **memory** (`avoid` ⇒ `careful`, one open step, the E6 filter) and the **spend** policy.
 
 ```
 tokyo-counseling/
-├─ app/                         # Next.js routes and pages (thin: parse → use case → respond)
-│  ├─ (chat)/page.tsx
-│  ├─ api/chat/route.ts
-│  ├─ api/chat/wrap-up/route.ts
-│  ├─ api/auth/[provider]/…
-│  ├─ api/memory/…  api/next-steps/…  api/account/…  api/feedback/…  api/events/…
-├─ jobs/run.ts                  # scheduled jobs (check-ins, purges), run as one-off containers; no HTTP route
+├─ app/                        Next.js routes and pages (thin: parse → use case → respond)
+├─ middleware.ts               CSP nonce, Origin check; imports no composition root (edge-safe)
+├─ instrumentation.ts          starts the root once (nodejs runtime): log filter, spend-slot lease,
+│                              runtime-flag poll, SIGTERM checkpoint
+├─ jobs/run.ts                 job entry: check-ins, purges, migrate; bundled with esbuild into the image
+├─ public/                     sw.js (push service worker, first-party) and the web app manifest
 ├─ src/
-│  ├─ domain/                   # entities, value objects, rules (no I/O)
-│  │  ├─ safety/                # flags, categories, resource mapping, teen detection rules
-│  │  ├─ conversation/          # state token, reply signatures
-│  │  ├─ memory/                # MemoryNote, relevance, E6 filter
-│  │  └─ next-step/
-│  ├─ application/              # use cases: SendMessage, WrapUp, SaveNotes, DeleteEverything…
-│  ├─ ports/                    # interfaces from §5
-│  ├─ adapters/                 # anthropic/, mock/, kms/, local-key/, drizzle/, redis/, oauth/, push/
-│  ├─ composition/              # picks adapters from config; startup safety checks
-│  ├─ principles/               # the principles library (FR0) + system-prompt builder
-│  └─ ui/                       # React components (chat, support card, sheets)
-├─ content/
-│  ├─ principles/*.yaml         # Principle records (02 §B)
-│  ├─ references.yaml
-│  └─ support-resources.yaml    # verified hotlines with last_verified
-├─ db/migrations/               # drizzle-kit
-├─ tests/
-│  ├─ unit/  integration/  e2e/
-│  └─ safety-script/            # NFR-S4 conversations, run against the mock in CI
-├─ infra/terraform/             # §10
-├─ scripts/legal-review/        # existing CI check
-├─ docker-compose.yml  Dockerfile  .env.example
-└─ docs/
+│  ├─ core/                    pure TypeScript + zod only: no I/O, no node:crypto, no Next.js
+│  │  ├─ safety/               normaliser, match + exclusion rules, teen detection, flags → contacts (a leaf)
+│  │  ├─ conversation/         message rules, token payload, the "ongoing" definition
+│  │  ├─ memory/               notes, relevance, E6 filter, next-step rules
+│  │  ├─ account/              consent rules, teen marker, deletion rules
+│  │  ├─ spend/                pure policy: D formula, slowdown tiers, crisis-reserve shares
+│  │  └─ contracts/            zod schemas shared by routes, the browser and tests (browser-safe)
+│  ├─ application/             use cases that orchestrate core through ports:
+│  │                           SendMessage, WrapUp, SaveNotes, CloseNextStep, DeleteEverything…
+│  ├─ ports/                   ChatModel, SafetyClassifier, TokenSigner, FieldCipher, KeyProvider,
+│  │                           SpendLedger, RateLimitStore, RuntimeFlags, repositories, Metrics…
+│  ├─ adapters/                anthropic (+ GatedAnthropic), mock, crypto, kms, local-key,
+│  │                           db (Drizzle schema, migrations, spend ledger, metrics), valkey, oauth, push, flags
+│  ├─ principles/              system-prompt builder (FR0)
+│  ├─ content/                 generated, validated TS from the YAML (build step); renderSupportPage()
+│  ├─ config/                  webConfig / jobsConfig + the shared fail-closed HIDAMARI_ENV guard
+│  ├─ observability/           allowlist logger + console patch; the first call in web and in jobs
+│  ├─ composition/             builds the root once, memoised on globalThis (survives HMR and repeat imports)
+│  ├─ i18n/                    ja / en UI strings
+│  └─ ui/                      primitives/ (Button, Sheet, VisuallyHidden, tokens.css)
+│                              + feature folders: chat/ support/ memory/ consent/
+├─ content/                    YAML, reviewed like code: principles/, crisis-patterns.yaml,
+│                              support-resources.yaml, references.yaml
+├─ docker/postgres/initdb/     01-local.sql: marks the local database (test sign-in allowed)
+├─ infra/terraform/            §10
+├─ scripts/                    legal-review/, check-support-resources, build-support-page, setup-local
+├─ tests/e2e/                  full docker-compose stack only
+├─ docs/  docs/adr/            design docs, review logs, architecture decision records
+├─ Dockerfile                  one image: Next.js standalone server + bundled jobs/run.mjs + migrations
+└─ docker-compose.yml
 ```
+
+**Dependency rules** (enforced by ESLint import rules in a visible `architecture` CI job):
+
+| Module | May import |
+|---|---|
+| `src/core/**` | zod, and other `core` modules; `safety` imports nothing else in core |
+| `src/application/**` | `core`, `ports` |
+| `src/adapters/**` | `ports`, `core/contracts`, vendor SDKs |
+| `src/composition/**`, `instrumentation.ts`, `jobs/run.ts` | anything (the only place adapters are wired) |
+| `app/**` | `application`, `contracts`, `ui`, `composition` (server files only) |
+| `src/ui/**`, client components | `contracts`, `i18n`, `ui`; **never** `node:crypto`, adapters or `composition` |
+| `middleware.ts` | `config` guard values only; never `composition` (edge runtime) |
+
+**Tests sit next to the code:** `*.test.ts` (unit) and `*.int.test.ts` (integration, against Postgres and Valkey). The NFR-S4 safety script runs **in-process** through the local composition root (mock model, real rules), and can be pointed at the real model for manual runs. Only `tests/e2e` needs the full stack.
+
+**`server-only` is imported only in Next.js server modules** (`app/**` server files and `src/composition`). Shared code stays runtime-neutral, because the `server-only` package throws when loaded outside the React server environment, which is exactly how `jobs/run.mjs` and Vitest load code. Vitest aliases it to an empty module.
 
 ---
 
@@ -226,7 +256,7 @@ tokyo-counseling/
 
 | Area | Design |
 |---|---|
-| **Secrets** | Read once at startup through a typed config module (zod). Missing or malformed values stop startup. Never logged, never sent to the browser (`server-only` imports). |
+| **Secrets** | Read once at startup through typed, **per-process** config schemas (`webConfig`, `jobsConfig`, zod) sharing one fail-closed guard. Jobs get only what they need (database, KMS, VAPID), not the Anthropic or OAuth secrets, matching least-privilege IAM per task. Missing or malformed values stop startup. Never logged; never sent to the browser (`server-only` in Next.js server modules, §6). |
 | **Encryption at rest** | Note text, step plans and reflections use AES-256-GCM with a random 96-bit IV per value and the record ID as associated data, so a ciphertext can't be moved to another row. Each user has a data key, wrapped by the `KeyProvider` (KMS in production); the unwrapped key is cached in memory per user for 5 minutes, so a signed-in chat doesn't call KMS on every message. **This protects against a stolen database dump** (useless without KMS). **It is not crypto-shredding:** the wrapped keys are in the same database, so a backup or point-in-time restore contains both, and the KMS key is still live. Deleted users' data can remain readable in backups for up to the 7-day recovery window; the deletion screen says so (02 User). |
 | **Sessions** | Random 256-bit session ID in an `HttpOnly; Secure; SameSite=Lax` cookie; only its SHA-256 hash is stored. 30-day maximum, 7-day idle (03 §1). Rotated on sign-in. |
 | **OAuth** | Authorization code flow with PKCE, `state` and `nonce`; ID-token signature, issuer, audience and expiry verified. Only the stable subject is kept. |
@@ -243,7 +273,7 @@ tokyo-counseling/
 ## 8. Observability without content
 
 - **Structured logs with an allowlist.** The logger only accepts known fields (route, status, duration, error code, mode, flag categories, classifier latency). Anything else is dropped, so message text can't leak into logs by accident.
-- **Everything else that writes to stdout goes through the same filter.** Next.js, Node and libraries print uncaught errors, stack traces and `console.*` straight to stdout, which the ECS log driver ships to CloudWatch. At startup (`instrumentation.ts`) `console.*` and the uncaught-error handlers are replaced with versions that log only the error class, a fingerprint and the route, never error messages or arguments (which can echo input).
+- **Everything else that writes to stdout goes through the same filter.** Next.js, Node and libraries print uncaught errors, stack traces and `console.*` straight to stdout, which the ECS log driver ships to CloudWatch. At startup, `src/observability` is the **first call in both entry points** (`instrumentation.ts` for web, `jobs/run.ts` for jobs): `console.*` and the uncaught-error handlers are replaced with versions that log only the error class, a fingerprint and the route, never error messages or arguments (which can echo input).
 - **Edge access logs** (CloudFront, ALB, WAF) record client IPs, so they're **off by default** and turned on only for an investigation, with 7-day retention.
 - **Test:** a sentinel message is sent through every route, including paths that throw, and must never appear in any log line.
 - **Metrics:** reply latency (first token, p50 and p95), classifier latency and failure rate, support-card shows by category, rate-limit hits (should be near zero for real people), daily-budget level per instance and slowdown activations, 5xx rate, Anthropic spend per day.
@@ -320,15 +350,17 @@ Principles: least-privilege IAM per task; no public database or Valkey; all data
 | Job | What it checks | Needs money or credentials? |
 |---|---|---|
 | `lint` | ESLint, Prettier, `tsc --noEmit` | No |
+| `architecture` | The dependency rules from §6 (ESLint boundary rules), as a separately named job with its own README badge, so a violation is visible on the PR | No |
+| `content` | Generates TS from the YAML; runs every crisis-pattern example through the real normaliser and rules; support-resources `last_verified` check | No |
 | `unit` | Vitest, coverage gate | No |
 | `integration` | Vitest against Postgres and Valkey service containers, including a streaming test with compression on | No |
-| `safety-script` | NFR-S4 conversations against the mock model and the real crisis rules: support card, flags, teen mode, limits | No |
+| `safety-script` | NFR-S4 conversations, in-process through the local composition root (mock model, real crisis rules): support card, flags, teen mode, limits | No |
 | `e2e` | Playwright, mobile Chrome and WebKit, full docker-compose stack with mock Claude | No |
 | `legal-review` | Existing 6-month review check | No |
 | `secret-scan` | Existing gitleaks job | No |
 | `terraform` | `fmt -check`, `validate` (with `-backend=false`), `tflint`, a security scan (trivy config) | No |
 | `cost-estimate` | ⚠ Infracost estimate from the Terraform, posted to the PR. Needs a free Infracost API key; skipped when absent. | Free key |
-| `image` | Build the Docker image, scan it | No |
+| `image` | Build the Docker image, scan it, and smoke-test it: start the web server, and run `node jobs/run.mjs --help` inside it to prove jobs are in the image | No |
 | `deploy` | **Defined but disabled:** GitHub OIDC → ECR push → ECS deploy, behind a protected `production` environment | Would need AWS |
 
 ---
@@ -347,7 +379,7 @@ Principles: least-privilege IAM per task; no public database or Valkey; all data
 |---|---|---|
 | B1 | Repo vs production | **Production-first.** One codebase; local running is best-effort, with fallback adapters for missing credentials (§1); every difference documented (§3) |
 | B2 | Compute | ECS Fargate in Tokyo, 2+ tasks in 2 AZs (not Lambda) |
-| B3 | Code structure | Ports and adapters; one image; the composition root refuses fallback adapters unless `HIDAMARI_ENV=local` (fails closed) |
+| B3 | Code structure (revised, fifth review) | **Modular monolith in one package**: `src/core` (zod-only domain modules: safety, conversation, memory, account, spend policy, contracts), one `application` use-case layer, ports and adapters, one composition root memoised on `globalThis` and started from `instrumentation.ts`. Boundaries enforced by ESLint in a visible CI job. One image runs web and the esbuild-bundled jobs. The root refuses fallback adapters unless `HIDAMARI_ENV=local` (fails closed). |
 | B4 | Encryption | App-level AES-256-GCM with per-user data keys wrapped by KMS; protects against a stolen dump; **not** crypto-shredding (backups hold the wrapped keys), stated honestly |
 | B5 | Sign-in | Our own flows with `arctic`; a test sign-in for demos, only with `HIDAMARI_ENV=local` |
 | B8 | Edge (third review) | CloudFront-only ALB; WAF tuned for chat bodies and set above app limits; S3 support page for outages and WAF blocks; client IP from `CloudFront-Viewer-Address` |
