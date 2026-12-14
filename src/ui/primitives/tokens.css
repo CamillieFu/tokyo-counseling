@@ -1,0 +1,76 @@
+/* Design tokens: the only place colours, spacing and type sizes are defined (05 §4). */
+:root {
+  color-scheme: light dark;
+
+  --color-bg: #fbf7f0;
+  --color-surface: #ffffff;
+  --color-text: #2d2a26;
+  --color-text-muted: #6b645b;
+  --color-accent: #c47f2c;
+  --color-accent-text: #ffffff;
+  --color-support-bg: #fff4e3;
+  --color-border: #e8dfd2;
+  --color-focus: #8a5a1c;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+
+  --font-body: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --leading-body: 1.8;
+
+  --radius-sm: 0.5rem;
+  --radius-lg: 1.25rem;
+
+  --tap-target: 44px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg: #1d1b18;
+    --color-surface: #26231f;
+    --color-text: #f1ebe2;
+    --color-text-muted: #b5ab9e;
+    --color-accent: #e0a35a;
+    --color-accent-text: #1d1b18;
+    --color-support-bg: #33291b;
+    --color-border: #3a352e;
+    --color-focus: #f0c389;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family: var(--font-body);
+  font-size: var(--text-base);
+  line-height: var(--leading-body);
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

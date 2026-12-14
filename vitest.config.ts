@@ -1,0 +1,51 @@
+import { fileURLToPath } from "node:url";
+import { defineConfig } from "vitest/config";
+
+const src = fileURLToPath(new URL("./src", import.meta.url));
+// `server-only` throws outside the React server environment; tests load code as plain Node (05 §6).
+const serverOnlyStub = fileURLToPath(new URL("./test-support/empty-module.ts", import.meta.url));
+
+export default defineConfig({
+  resolve: {
+    alias: { "@": src, "server-only": serverOnlyStub },
+  },
+  test: {
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: "unit",
+          include: ["src/**/*.test.ts", "scripts/**/*.test.ts", "*.test.ts"],
+          exclude: ["**/*.int.test.ts", "node_modules/**"],
+          environment: "node",
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: "integration",
+          include: ["src/**/*.int.test.ts"],
+          environment: "node",
+        },
+      },
+    ],
+    coverage: {
+      provider: "v8",
+      include: [
+        "src/core/**",
+        "src/application/**",
+        "src/principles/**",
+        "src/config/**",
+        "src/observability/**",
+        "src/adapters/kms/**",
+        "src/adapters/local-key/**",
+        "src/adapters/crypto/**",
+        "src/adapters/anthropic/**",
+        "src/adapters/valkey/**",
+        "src/adapters/db/spend-ledger*",
+      ],
+      exclude: ["**/*.test.ts", "**/*.int.test.ts"],
+      thresholds: { lines: 90, branches: 90, functions: 90, statements: 90 },
+    },
+  },
+});

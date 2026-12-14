@@ -1,0 +1,52 @@
+/** Where the process runs. Only an explicit `local` allows fallback adapters (ADR 0008). */
+export type HidamariEnv = "local" | "production";
+
+/** Which adapter the composition root has chosen for each fallback-capable port. */
+export interface AdapterSelection {
+  chatModel: "anthropic" | "mock";
+  keyProvider: "kms" | "local";
+  devSignIn: boolean;
+  rateLimitStore: "valkey" | "memory";
+}
+
+/** Whether each production-only setting is present (values themselves never reach this module). */
+export interface RequiredValues {
+  kmsKeyId: boolean;
+  databaseUrl: boolean;
+  redisUrl: boolean;
+}
+
+export class ConfigurationError extends Error {
+  constructor(readonly problems: readonly string[]) {
+    super(`Refusing to start in production:\n- ${problems.join("\n- ")}`);
+    this.name = "ConfigurationError";
+  }
+}
+
+/** Fails closed: anything other than exactly "local", including a missing value, is production. */
+export function resolveEnvironment(value: string | undefined): HidamariEnv {
+  return value === "local" ? "local" : "production";
+}
+
+/**
+ * Throws a ConfigurationError listing every problem when a production process is configured
+ * with a local fallback or is missing a production value. Local processes are never blocked.
+ */
+export function assertSafeForEnvironment(
+  env: HidamariEnv,
+  adapters: AdapterSelection,
+  required: RequiredValues,
+): void {
+  if (env === "local") return;
+
+  const problems: string[] = [];
+  if (adapters.chatModel === "mock") problems.push("the mock chat model is configured");
+  if (adapters.keyProvider === "local") problems.push("the local key provider is configured");
+  if (adapters.devSignIn) problems.push("the test sign-in is enabled (HIDAMARI_DEV_LOGIN)");
+  if (adapters.rateLimitStore === "memory") problems.push("rate limits would be counted in memory");
+  if (!required.kmsKeyId) problems.push("KMS_KEY_ID is missing");
+  if (!required.databaseUrl) problems.push("DATABASE_URL is missing");
+  if (!required.redisUrl) problems.push("REDIS_URL is missing");
+
+  if (problems.length > 0) throw new ConfigurationError(problems);
+}
