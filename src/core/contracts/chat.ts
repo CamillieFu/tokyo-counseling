@@ -1,0 +1,112 @@
+import { z } from "zod";
+
+// The /api/chat request and stream events (03 §4), shared by the route, the browser and tests.
+// Pure zod: safe to import from client components (05 §6).
+
+export const USER_MESSAGE_MAX_CHARS = 2_000;
+export const ASSISTANT_MESSAGE_MAX_CHARS = 6_000;
+export const MAX_MESSAGES = 100;
+export const MAX_STATE_TOKEN_LENGTH = 2_048;
+
+const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+/** Length in visible characters: 👨‍👩‍👧 counts as one, not eight (03 §4). */
+export function graphemeLength(text: string): number {
+  let count = 0;
+  for (const _ of segmenter.segment(text)) count += 1;
+  return count;
+}
+
+const visibleText = (max: number) =>
+  z
+    .string()
+    .refine((text) => text.trim().length > 0, "must not be empty")
+    .refine((text) => graphemeLength(text) <= max, `must be at most ${max} characters`);
+
+const userMessageSchema = z
+  .object({ role: z.literal("user"), content: visibleText(USER_MESSAGE_MAX_CHARS) })
+  .strict();
+
+const assistantMessageSchema = z
+  .object({
+    role: z.literal("assistant"),
+    content: visibleText(ASSISTANT_MESSAGE_MAX_CHARS),
+    /** The server's signature on this reply; replies without a valid one aren't sent to Claude again. */
+    sig: z.string().max(200).optional(),
+  })
+  .strict();
+
+export const chatMessageSchema = z.discriminatedUnion("role", [userMessageSchema, assistantMessageSchema]);
+export type ChatMessage = z.infer<typeof chatMessageSchema>;
+
+export const LOCALES = ["ja", "en"] as const;
+export type Locale = (typeof LOCALES)[number];
+
+export const chatRequestSchema = z
+  .object({
+    messages: z
+      .array(chatMessageSchema)
+      .min(1)
+      .max(MAX_MESSAGES)
+      .superRefine((messages, ctx) => {
+        messages.forEach((message, index) => {
+          const expected = index % 2 === 0 ? "user" : "assistant";
+          if (message.role !== expected) {
+            ctx.addIssue({ code: "custom", message: `message ${index} must be from the ${expected}` });
+          }
+        });
+        if (messages.at(-1)?.role !== "user") {
+          ctx.addIssue({ code: "custom", message: "the last message must be from the user" });
+        }
+      }),
+    state: z.string().min(1).max(MAX_STATE_TOKEN_LENGTH).optional(),
+    locale: z.enum(LOCALES),
+  })
+  .strict();
+
+export type ChatRequest = z.infer<typeof chatRequestSchema>;
+
+export const CONVERSATION_MODES = ["anonymous", "signed_in", "teen"] as const;
+export type ConversationMode = (typeof CONVERSATION_MODES)[number];
+
+/** Error codes only; the client turns each into calm, translated wording (FR9, 03 §10). */
+export const ERROR_CODES = [
+  "invalid_request",
+  "signed_out",
+  "forbidden_origin",
+  "teen_mode",
+  "not_found",
+  "step_already_open",
+  "too_long",
+  "unsafe_note",
+  "rate_limited",
+  "upstream_unavailable",
+  "internal",
+] as const;
+export type ErrorCode = (typeof ERROR_CODES)[number];
+
+const resourceIds = z.array(z.string().min(1).max(64)).max(50);
+
+export const chatEventSchema = z.discriminatedUnion("type", [
+  z
+    .object({
+      type: z.literal("meta"),
+      mode: z.enum(CONVERSATION_MODES),
+      support: z.object({ show: z.boolean(), resourceIds }).strict(),
+      state: z.string(),
+    })
+    .strict(),
+  z.object({ type: z.literal("text"), delta: z.string() }).strict(),
+  z
+    .object({
+      type: z.literal("support"),
+      resourceIds,
+      mode: z.enum(CONVERSATION_MODES).optional(),
+      state: z.string(),
+    })
+    .strict(),
+  z.object({ type: z.literal("done"), sig: z.string().optional(), state: z.string() }).strict(),
+  z.object({ type: z.literal("error"), code: z.enum(ERROR_CODES) }).strict(),
+]);
+
+export type ChatEvent = z.infer<typeof chatEventSchema>;
