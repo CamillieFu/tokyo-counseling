@@ -191,10 +191,10 @@ CREATE TABLE usage_counters (
 
 ## 3. Conversation token and reply signatures
 
-**Token:** `base64url(payload) "." base64url(HMAC-SHA256(key[kid], payload))`, where `payload` is JSON:
+**Token:** `kid "." base64url(payload) "." base64url(HMAC-SHA256(key[kid], "token:v1:" + base64url(payload)))`. The key ID sits in its own segment, so a token signed with an unknown key is rejected before anything is parsed, and the payload is exactly the validated state. `payload` is JSON:
 
 ```json
-{ "v": 1, "kid": "k2", "cid": "01J…", "teen": false, "flags": ["self_harm"],
+{ "v": 1, "cid": "01J…", "teen": false, "flags": ["self_harm"],
   "resourceIds": ["inochi","yorisoi"], "libraryVersion": "2026.12.1",
   "startedAt": 1765399000, "signedReplies": 7, "iat": 1765400000 }
 ```
@@ -208,7 +208,7 @@ CREATE TABLE usage_counters (
 - Size limit 2 KB; anything larger is ignored.
 - Constant-time comparison.
 
-**Reply signature:** `sig = base64url(HMAC-SHA256(key[kid], "reply:v1:" + cid + ":" + sha256(text)))`, prefixed by `kid`, where `text` is **exactly the concatenation of the `text` deltas the server sent**, byte for byte (the client stores what it received; no trimming or normalisation on either side). Verified per assistant message; an invalid one drops that message from what's sent to Claude (03 A10).
+**Reply signature:** `sig = kid "." base64url(HMAC-SHA256(key[kid], "reply:v1:" + cid + ":" + hex(sha256(text))))`. The distinct `token:v1:` / `reply:v1:` prefixes mean one kind of signature can never be replayed as the other. `text` is **exactly the concatenation of the `text` deltas the server sent**, byte for byte (the client stores what it received; no trimming or normalisation on either side). It is verified per assistant message; an invalid one drops that message from what's sent to Claude (03 A10).
 
 **Replies that get no signature** (so they're never sent back to Claude, the same as an `error`): a reply cut off by `max_tokens` (`stop_reason: "max_tokens"`), and a reply interrupted by a refusal after some text was sent. The client shows what arrived; the next turn carries on without it. Tests cover both.
 
