@@ -221,12 +221,15 @@ CREATE TABLE usage_counters (
 2. lower-case (Latin only)
 3. katakana → hiragana
 4. remove zero-width characters; collapse whitespace runs to nothing **inside Japanese text** and to a single space between Latin words (so `kill  myself` → `kill myself`, not `killmyself`)
-5. remove the long-vowel mark `ー` and wave dashes `〜` / `～` **between kana** (「しにたーい」, 「しにた〜い」 → 「しにたい」)
-6. collapse **repeated kana vowels only** (あいうえお and small ぁぃぅぇぉ): 「しにたいいい」 → 「しにたい」. Latin letters and consonant kana are never collapsed, so `kill` and `pills` stay intact.
+5. remove the long-vowel mark `ー` and wave dashes `〜` / `～` **after kana** (「しにたーい」, 「しにた〜い」 → 「しにたい」; trailing marks too, so 「消えたいー」 → 「消えたい」)
+6. map small vowels (ぁぃぅぇぉ) to full-size ones, then collapse **repeated kana vowels only** (あいうえお): 「しにたいいい」 → 「しにたい」. Latin letters and consonant kana are never collapsed, so `kill` and `pills` stay intact.
 
 **Patterns live in `content/principles/crisis-patterns.yaml`**, versioned with the library. Each pattern has a category, a language, positive examples (must match) and negative examples (must not match). There are two kinds of rule:
 - **match rules** raise a flag;
 - **exclusion rules** cancel a specific match rule's flag when a narrower context matches (e.g. `自殺` + `ニュース|記事|ドラマ|映画` without a first-person marker). An exclusion can never cancel a flag raised by a **different** match rule, and exclusions don't exist for `danger`.
+- **Self-harm wishes and the bare word are separate rules.** 「死にたい」-type wishes (`self-harm-wish`) have no exclusions at all; only the bare word 「自殺」 (`self-harm-word`) can be cancelled by news or fiction context. So 「自殺のニュースを見て死にたくなった」 still flags.
+- **Phrases, not regular expressions.** Each rule lists phrases (`anyOf`, optionally `alsoAnyOf` for "both must appear"); Latin phrases match on word boundaries and a trailing `*` is a prefix match. Plain phrases can go through the same normaliser as messages, which regular-expression source can't (lower-casing would turn `\S` into `\s`).
+- Implemented in `src/core/safety/` (`normalise.ts`, `rules.ts`, `crisis-rules.ts`). The rule set is TypeScript data until the content build step (§11) compiles it from YAML.
 
 CI runs every positive and negative example through the real normaliser and rule engine.
 
