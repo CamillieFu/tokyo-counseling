@@ -84,7 +84,7 @@ flowchart TB
 | Hop | Setting | Why |
 |---|---|---|
 | CloudFront | `/api/*`: caching off, all viewer headers forwarded (including `Origin`); `/api/internal/*` blocked | Streams pass through unbuffered; the Origin check works; internal routes aren't reachable from outside |
-| CloudFront error pages | 5xx from the origin → a static support page on S3 (generated from `support-resources.yaml` at build, no scripts) | **Hotline numbers stay reachable even when every app task is down** |
+| CloudFront error pages | 5xx from the origin → a static support page on S3 (rendered from `src/content/support-resources.ts` at build, no scripts) | **Hotline numbers stay reachable even when every app task is down** |
 | AWS WAF | Body-inspecting managed rules (`SizeRestrictions_BODY` blocks bodies over 8 KB, plus XSS/SQLi rules on free text) set to **count only** for `/api/chat*`. Rate rules set well above the app's own limits. Custom block response = the static support page. | A Japanese conversation passes 8 KB after a few turns; and a WAF block must never hide the support contacts (03 §11) |
 | ALB | Security group allows only CloudFront's managed prefix list; requests must carry a secret origin header set by CloudFront | Nobody can bypass the WAF by calling the ALB directly |
 | App | Client IP read only from `CloudFront-Viewer-Address` (never the client-controllable start of `X-Forwarded-For`); compression off for `/api/chat`; `Cache-Control: no-store, no-transform` on streams ⚠ verify Next.js compression doesn't buffer streamed route output | Per-network rate limits can't be spoofed; streams aren't held back by gzip |
@@ -216,18 +216,16 @@ tokyo-counseling/
 │  ├─ adapters/                anthropic (+ GatedAnthropic), mock, crypto, kms, local-key,
 │  │                           db (Drizzle schema, migrations, spend ledger, metrics), valkey, oauth, push, flags
 │  ├─ principles/              system-prompt builder (FR0)
-│  ├─ content/                 generated, validated TS from the YAML (build step); renderSupportPage()
+│  ├─ content/                 reviewed data as typed TS, zod-validated on load: support-resources, principles
 │  ├─ config/                  webConfig / jobsConfig + the shared fail-closed HIDAMARI_ENV guard
 │  ├─ observability/           allowlist logger + console patch; the first call in web and in jobs
 │  ├─ composition/             builds the root once, memoised on globalThis (survives HMR and repeat imports)
 │  ├─ i18n/                    ja / en UI strings
 │  └─ ui/                      primitives/ (Button, Sheet, VisuallyHidden, tokens.css)
 │                              + feature folders: chat/ support/ memory/ consent/
-├─ content/                    YAML, reviewed like code: principles/, crisis-patterns.yaml,
-│                              support-resources.yaml, references.yaml
 ├─ docker/postgres/initdb/     01-local.sql: marks the local database (test sign-in allowed)
 ├─ infra/terraform/            §10
-├─ scripts/                    legal-review/, check-support-resources, build-support-page, setup-local
+├─ scripts/                    legal-review/, support-links/, build-support-page, setup-local
 ├─ tests/e2e/                  full docker-compose stack only
 ├─ docs/  docs/adr/            design docs, review logs, architecture decision records
 ├─ Dockerfile                  one image: Next.js standalone server + bundled jobs/run.mjs + migrations
@@ -351,8 +349,8 @@ Principles: least-privilege IAM per task; no public database or Valkey; all data
 |---|---|---|
 | `lint` | ESLint, Prettier, `tsc --noEmit` | No |
 | `architecture` | The dependency rules from §6 (ESLint boundary rules), as a separately named job with its own README badge, so a violation is visible on the PR | No |
-| `content` | Generates TS from the YAML; runs every crisis-pattern example through the real normaliser and rules; support-resources `last_verified` check | No |
-| `support-links` | Every support-contact link opens, ends on the expected domain and still shows the organisation's name (NFR-S3); also **weekly on a schedule** | No (network only) |
+| `content` | Part of `unit`: every crisis-rule example runs through the real normaliser and rules, and the support list's requirements are tests (02 §B, 06 §11) | No |
+| `support-links` | Every support-contact link opens, ends on the expected domain and still shows the expected number or name; every entry verified within 6 months (NFR-S3). Runs when the list changes and **weekly on a schedule** | No (network only) |
 | `unit` | Vitest, coverage gate | No |
 | `integration` | Vitest against Postgres and Valkey service containers, including a streaming test with compression on | No |
 | `safety-script` | NFR-S4 conversations, in-process through the local composition root (mock model, real crisis rules): support card, flags, teen mode, limits | No |

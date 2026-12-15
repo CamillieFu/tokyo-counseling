@@ -224,7 +224,7 @@ CREATE TABLE usage_counters (
 5. remove the long-vowel mark `ー` and wave dashes `〜` / `～` **after kana** (「しにたーい」, 「しにた〜い」 → 「しにたい」; trailing marks too, so 「消えたいー」 → 「消えたい」)
 6. map small vowels (ぁぃぅぇぉ) to full-size ones, then collapse **repeated kana vowels only** (あいうえお): 「しにたいいい」 → 「しにたい」. Latin letters and consonant kana are never collapsed, so `kill` and `pills` stay intact.
 
-**Patterns live in `content/principles/crisis-patterns.yaml`**, versioned with the library. Each pattern has a category, a language, positive examples (must match) and negative examples (must not match). There are two kinds of rule:
+**Patterns live in `src/core/safety/crisis-rules.ts`**, versioned with the library. Each pattern has a category, a language, positive examples (must match) and negative examples (must not match). There are two kinds of rule:
 - **match rules** raise a flag;
 - **exclusion rules** cancel a specific match rule's flag when a narrower context matches (e.g. `自殺` + `ニュース|記事|ドラマ|映画` without a first-person marker). An exclusion can never cancel a flag raised by a **different** match rule, and exclusions don't exist for `danger`.
 - **Self-harm wishes and the bare word are separate rules.** 「死にたい」-type wishes (`self-harm-wish`) have no exclusions at all; only the bare word 「自殺」 (`self-harm-word`) can be cancelled by news or fiction context. So 「自殺のニュースを見て死にたくなった」 still flags.
@@ -435,15 +435,27 @@ The config module validates all of this with zod at startup. Unless `HIDAMARI_EN
 
 ## 11. Support resources file
 
-**Content is compiled, not read at runtime.** A build step (`pnpm content`) validates every YAML file in `content/` with zod and generates TypeScript modules in `src/content/generated/`, along with the LibraryVersion snapshot. Nothing reads YAML from disk at runtime, so Next's standalone output and the jobs bundle contain everything they need. One pure function, `renderSupportPage(resources, locale)`, renders the static support page: `scripts/build-support-page` uses it to write the HTML that the (disabled) deploy job uploads to S3 for CloudFront's error pages, and the app uses the same function for its kill-switch and budget-exhausted mode, so the two can't drift.
+**Content is typed TypeScript, validated by zod when it loads.** Content lives in `src/content/` as plain data modules checked against schemas in `src/core/` (the crisis rules in `src/core/safety/crisis-rules.ts` work the same way). A malformed entry fails the typecheck, the build and every test, never a user, and there's no YAML parser or generation step to keep in sync. Next's standalone output and the jobs bundle contain the data because it's ordinary code. One pure function, `renderSupportPage(resources, locale)`, renders the static support page: `scripts/build-support-page` uses it to write the HTML that the (disabled) deploy job uploads to S3 for CloudFront's error pages, and the app uses the same function for its kill-switch and budget-exhausted mode, so the two can't drift.
 
-`content/support-resources.yaml` holds the SupportResource records (02 §B). Two CI checks guard it (NFR-S3):
-- **Freshness** (built like `scripts/legal-review/`): fails when any entry's `last_verified` is more than 6 months old or lacks a `source_url`.
-- **Link check** (`scripts/check-support-links`): for every URL (`contact` when it's a link, and `source_url`), it requests the page with a browser-like user agent and a 15 s timeout, follows redirects, and fails unless the final response is HTTP 200, the final host is `expected_domain` (or a subdomain of it), and the page contains `expected_text`. It retries twice with backoff so one network blip doesn't fail the build. It runs on every change to the file and **weekly on a schedule**, so a link that breaks between changes still fails CI. Phone numbers can't be checked automatically and rely on the 6-month hand check.
+`src/content/support-resources.ts` holds the SupportResource records (02 §B); `src/core/support/resource.ts` holds the schema and `selectResources(resources, {flags, teen, locale})`, which returns the IDs to show in order (list order, except that in English the contacts shown *because* replies are in English lead, FR5). Requirements about the real list are unit tests: 119, 110 and a 24-hour line in every mode and language; 189 for any abuse flag in every mode; children's lines in teen mode; 法テラス for money; lines that take calls about someone else for `other_at_risk`.
 
-⚠ Every entry is verified by hand against its official page before it's added.
+`pnpm support:check` (`scripts/support-links/`, run by the `support-links` workflow) guards it (NFR-S3):
+- **Freshness:** fails when any entry's `last_verified` is more than 6 months old.
+- **Link check:** for every URL (each `source`, and each chat or web `link`), it requests the page with a browser-like user agent and a 15 s timeout, follows redirects, and fails unless the final response is HTTP 200, the final host is the link's `expected_domain` (or a subdomain of it), and the page contains its `expected_text`. Page text and expected text are both NFKC-normalised first, because government pages often write numbers in full-width digits (＃９１１０). It retries twice with backoff (1 s, 2 s) so one network blip doesn't fail the build. It runs on every change to the list or the checker and **weekly on a schedule**, so a link that breaks between changes still fails CI. Phone numbers themselves can't be dialled by CI and rely on the 6-month hand check; where a page shows the number as text, `expected_text` is the number, so a changed number on the page fails the check.
 
----
+**Verification notes (2026-12-15).** Every entry was checked against the organisation's own site or a government page (MHLW, MEXT, CFA, Cabinet Office, NPA), never news or aggregator lists. Where sources disagree or say nothing, the cautious reading wins:
+
+| Issue | What the list shows |
+|---|---|
+| TELL's lifeline page and its hours page give different hours | The number, and "hours vary: check TELL's site" |
+| よりそいホットライン's own site doesn't state hours; MHLW says 24 hours | 24 hours, with MHLW's page as the source |
+| 法テラス's multilingual line: the top page says "9pm to 5pm" (a typo) | Weekdays 9:00–17:00, from its FAQ |
+| Languages not stated (いのちの電話, 189, the MEXT line, 親子LINE) | Japanese only |
+| 親子のための相談LINE hours vary by prefecture | "Hours depend on where you live" |
+| 生きづらびっと (MHLW's SNS list): the link redirects to a notice that the service is suspended | Left out; the link check would have failed it |
+| 24時間子供SOSダイヤル and チャイルドライン show their numbers only as images | `expected_text` is the service's name |
+
+Added from verification: **#いのちSOS** (0120-061-338, free, 24 hours, listed by MHLW) is in the always-shown section with 119/110. Not yet listed: 地域包括支援センター (FR5 "older people living alone") has no national number; it needs a "find your local centre" link, still to verify.
 
 ## 12. Test plan
 
@@ -456,7 +468,7 @@ Coverage gate: 90% lines and branches on `src/core/**`, `src/application/**`, `s
 | FR1 streaming, NDJSON events | route emits `meta` first, `text`, `done` with `sig` and `state`; `error` mid-stream | integration |
 | FR3 notice | notice shown before first message; not again in the same tab | e2e |
 | FR2 language | a Japanese message gets a Japanese reply and an English one an English reply (mock checks the language hint in the turn context; real-model check in NFR-S4) | unit + manual |
-| FR5 rules | every positive and negative example in `crisis-patterns.yaml`, through the real normaliser: katakana and Latin patterns (リスカ, `kill myself`), elongation (しにたーい, しにた〜い), slang (タヒにたい, 氏にたい), `kill`/`pills` not collapsed; exclusions only cancel their own rule | unit |
+| FR5 rules | every positive and negative example in `crisis-rules.ts`, through the real normaliser: katakana and Latin patterns (リスカ, `kill myself`), elongation (しにたーい, しにた〜い), slang (タヒにたい, 氏にたい), `kill`/`pills` not collapsed; exclusions only cancel their own rule | unit |
 | FR5 classifier | mock returns `self_harm` → `support` event; timeout → rules-only, no user error; **a classifier refusal → general crisis contacts** | integration |
 | FR5 persistence | flag survives idle wipe as the support screen; survives a broken stream | e2e |
 | FR5.1 | third-party cases route to the right contacts | safety-script |

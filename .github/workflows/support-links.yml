@@ -1,0 +1,40 @@
+name: Support links
+
+# Every support contact must open the real page: a broken hotline link is the worst page to send someone
+# to (NFR-S3, 06 §11). Runs when the list or the checker changes, and weekly, because sites change
+# between our edits. Also fails when any entry is more than 6 months past its last hand check.
+
+on:
+  push:
+    paths:
+      - "src/content/support-resources.ts"
+      - "src/core/support/**"
+      - "scripts/support-links/**"
+      - ".github/workflows/support-links.yml"
+  pull_request:
+    paths:
+      - "src/content/support-resources.ts"
+      - "src/core/support/**"
+      - "scripts/support-links/**"
+      - ".github/workflows/support-links.yml"
+  schedule:
+    - cron: "0 0 * * 1" # Mondays 09:00 JST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  PNPM: npx -y pnpm@12.29.0
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: $PNPM install --frozen-lockfile
+      - run: $PNPM run support:check

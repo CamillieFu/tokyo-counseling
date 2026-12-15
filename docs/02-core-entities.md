@@ -175,15 +175,16 @@ The single source of truth for references. The table in 01 should eventually be 
 | Field | Type | Notes |
 |---|---|---|
 | id | text | e.g. `childline` |
-| name, hours | text (ja/en) | |
+| name, hours, note | text (ja/en) | `note` is optional (cost, age limit, "press 2") |
 | channel | `phone` \| `chat` \| `web` | |
-| contact | text | Number or URL |
-| languages | text[] | |
-| audiences | `all` \| `teen` \| `older` \| `money` \| `foreign_resident` … | Decides when it's shown (FR5, FR13.7) |
-| source_url | text | The organisation's official page |
+| phone | text, `phone` only | Digits and hyphens, or a short dial code such as `#8008` |
+| link | CheckedLink, `chat` / `web` only | The chat or web page |
+| languages | text[] | ISO 639-1 codes; a service that doesn't state its languages is listed as `ja` only |
+| shown_when | trigger[][] | When it's shown (FR5, FR5.1, FR13.7): any clause whose triggers all hold. Triggers: `always`, `english` (replies in English), `teen` (teen mode), or a crisis category. E.g. `[["money"]]`, `[["teen","abuse"]]` |
+| source | CheckedLink | The organisation's or government's official page the details were checked against |
 | last_verified | date | Gets the same 6-month CI check as the legal docs (NFR-S3) |
-| expected_domain | text | The domain a link must end on after redirects (link check, NFR-S3) |
-| expected_text | text | A phrase that must appear on the linked page, e.g. the organisation's name; catches parked or taken-over domains |
+
+**CheckedLink** = `url` (https) + `expected_domain` (where the link must end after redirects) + `expected_text` (a phrase that must appear on the page: the number where the page shows it as text, otherwise the service's name; catches parked, taken-over or suspended services). Each link carries its own expectations because a chat page and the organisation's page can differ.
 
 ### LibraryVersion
 | Field | Type | Notes |
