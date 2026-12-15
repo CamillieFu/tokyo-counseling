@@ -17,6 +17,8 @@ describe("architecture boundaries (05 §6, ADR 0001)", () => {
     ["src/adapters/anthropic/chat-model.ts", 'import Anthropic from "@anthropic-ai/sdk";'],
     ["src/ui/chat/composer.tsx", 'import { messageSchema } from "@/core/contracts/chat";'],
     ["app/api/chat/route.ts", 'import { getRoot } from "@/composition/root";'],
+    ["src/core/safety/rules.test.ts", 'import { describe } from "vitest";'],
+    ["src/application/send-message.int.test.ts", 'import { describe } from "vitest";'],
   ])("allows %s to import %s", async (file, code) => {
     expect(await violations(file, code)).toEqual([]);
   });
@@ -36,6 +38,8 @@ describe("architecture boundaries (05 §6, ADR 0001)", () => {
     ["app/api/chat/route.ts", 'import { db } from "@/adapters/db/client";', "Routes call use cases"],
     ["middleware.ts", 'import { getRoot } from "@/composition/root";', "edge runtime"],
     ["src/core/memory/note.ts", 'import { x } from "../safety/x";', "@/ alias"],
+    ["src/core/safety/rules.ts", 'import { describe } from "vitest";', "is a leaf"],
+    ["src/core/safety/rules.test.ts", 'import { noteSchema } from "@/core/memory/note";', "is a leaf"],
   ])("blocks %s from importing %s", async (file, code, expected) => {
     const messages = await violations(file, code);
     expect(messages.join("\n")).toContain(expected);
