@@ -437,7 +437,11 @@ The config module validates all of this with zod at startup. Unless `HIDAMARI_EN
 
 **Content is compiled, not read at runtime.** A build step (`pnpm content`) validates every YAML file in `content/` with zod and generates TypeScript modules in `src/content/generated/`, along with the LibraryVersion snapshot. Nothing reads YAML from disk at runtime, so Next's standalone output and the jobs bundle contain everything they need. One pure function, `renderSupportPage(resources, locale)`, renders the static support page: `scripts/build-support-page` uses it to write the HTML that the (disabled) deploy job uploads to S3 for CloudFront's error pages, and the app uses the same function for its kill-switch and budget-exhausted mode, so the two can't drift.
 
-`content/support-resources.yaml` holds the SupportResource records (02 §B). A CI check, built like `scripts/legal-review/`, fails when any entry's `last_verified` is more than 6 months old or lacks a `source_url` (NFR-S3). ⚠ Every entry is verified by hand against its official page before it's added.
+`content/support-resources.yaml` holds the SupportResource records (02 §B). Two CI checks guard it (NFR-S3):
+- **Freshness** (built like `scripts/legal-review/`): fails when any entry's `last_verified` is more than 6 months old or lacks a `source_url`.
+- **Link check** (`scripts/check-support-links`): for every URL (`contact` when it's a link, and `source_url`), it requests the page with a browser-like user agent and a 15 s timeout, follows redirects, and fails unless the final response is HTTP 200, the final host is `expected_domain` (or a subdomain of it), and the page contains `expected_text`. It retries twice with backoff so one network blip doesn't fail the build. It runs on every change to the file and **weekly on a schedule**, so a link that breaks between changes still fails CI. Phone numbers can't be checked automatically and rely on the 6-month hand check.
+
+⚠ Every entry is verified by hand against its official page before it's added.
 
 ---
 

@@ -182,6 +182,8 @@ The single source of truth for references. The table in 01 should eventually be 
 | audiences | `all` \| `teen` \| `older` \| `money` \| `foreign_resident` … | Decides when it's shown (FR5, FR13.7) |
 | source_url | text | The organisation's official page |
 | last_verified | date | Gets the same 6-month CI check as the legal docs (NFR-S3) |
+| expected_domain | text | The domain a link must end on after redirects (link check, NFR-S3) |
+| expected_text | text | A phrase that must appear on the linked page, e.g. the organisation's name; catches parked or taken-over domains |
 
 ### LibraryVersion
 | Field | Type | Notes |

@@ -352,6 +352,7 @@ Principles: least-privilege IAM per task; no public database or Valkey; all data
 | `lint` | ESLint, Prettier, `tsc --noEmit` | No |
 | `architecture` | The dependency rules from §6 (ESLint boundary rules), as a separately named job with its own README badge, so a violation is visible on the PR | No |
 | `content` | Generates TS from the YAML; runs every crisis-pattern example through the real normaliser and rules; support-resources `last_verified` check | No |
+| `support-links` | Every support-contact link opens, ends on the expected domain and still shows the organisation's name (NFR-S3); also **weekly on a schedule** | No (network only) |
 | `unit` | Vitest, coverage gate | No |
 | `integration` | Vitest against Postgres and Valkey service containers, including a streaming test with compression on | No |
 | `safety-script` | NFR-S4 conversations, in-process through the local composition root (mock model, real crisis rules): support card, flags, teen mode, limits | No |
