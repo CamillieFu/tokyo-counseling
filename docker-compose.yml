@@ -1,0 +1,35 @@
+# Local development only. Production runs on AWS (infra/terraform), never from this file.
+name: hidamari
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: hidamari
+      POSTGRES_USER: hidamari
+      # A throwaway password for a database bound to localhost; real credentials never live here.
+      POSTGRES_PASSWORD: ${LOCAL_POSTGRES_PASSWORD:-local-only}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      # Marks this database as local, which the test-sign-in trigger requires (ADR 0008).
+      - ./docker/postgres/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hidamari -d hidamari"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  postgres-data:

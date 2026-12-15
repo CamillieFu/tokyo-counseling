@@ -75,7 +75,9 @@ export function checkLegalDocument(content, today) {
 
   const interval = Number(fields.review_interval_months);
   if (!Number.isInteger(interval) || interval < 1 || interval > MAX_INTERVAL_MONTHS) {
-    errors.push(`review_interval_months must be a whole number from 1 to ${MAX_INTERVAL_MONTHS} (got "${fields.review_interval_months}")`);
+    errors.push(
+      `review_interval_months must be a whole number from 1 to ${MAX_INTERVAL_MONTHS} (got "${fields.review_interval_months}")`,
+    );
   }
 
   if (lastReviewed && !hasAuditLogRow(content, fields.last_reviewed)) {
@@ -112,7 +114,10 @@ async function main() {
   let failed = false;
   for (const name of files) {
     const relativePath = `docs/legal/${name}`;
-    const { errors, warnings, dueDate } = checkLegalDocument(await readFile(path.join(legalDir, name), "utf8"), today);
+    const { errors, warnings, dueDate } = checkLegalDocument(
+      await readFile(path.join(legalDir, name), "utf8"),
+      today,
+    );
     for (const message of warnings) console.log(`::warning file=${relativePath}::${message}`);
     for (const message of errors) console.log(`::error file=${relativePath}::${message}`);
     if (errors.length > 0) failed = true;

@@ -2,7 +2,7 @@
 
 A quiet place to think out loud: a bilingual (Japanese / English) chat companion for people in Japan who rarely ask for help.
 
-*Hidamari* (陽だまり) is a warm patch of sunlight, a calm place to sit for a while. Asking for help is ordinary, not a weakness. Hidamari makes it feel that way, with Japan's cultural context (遠慮, 我慢, 迷惑をかけたくない) built into how it listens rather than spelled out. It's an AI, not a therapist: it never diagnoses, and when someone may be at risk it puts verified human support in front of them.
+_Hidamari_ (陽だまり) is a warm patch of sunlight, a calm place to sit for a while. Asking for help is ordinary, not a weakness. Hidamari makes it feel that way, with Japan's cultural context (遠慮, 我慢, 迷惑をかけたくない) built into how it listens rather than spelled out. It's an AI, not a therapist: it never diagnoses, and when someone may be at risk it puts verified human support in front of them.
 
 > **Status:** the design is complete and has been through five adversarial reviews; phase 1 (anonymous chat) is being built. This is a portfolio project: it's designed and built production-first for AWS Tokyo, but **not deployed**. The infrastructure is Terraform that CI validates and never applies, and it runs locally with `docker compose up` and a mock model.
 
@@ -57,8 +57,19 @@ Once the code lands, read it in this order: the `SendMessage` use case → `src/
 
 ## Running locally
 
-Coming with phase 1: `pnpm setup:local`, then `docker compose up`. Without an Anthropic API key, a mock model with scripted replies (including crisis, teen and abuse cases) is used.
+Requires Node 24 and Docker. pnpm 12 is run through `npx` (corepack can't launch it yet).
+
+```sh
+npx pnpm@12.29.0 install
+npx pnpm@12.29.0 setup:local     # writes .env.local with local keys, once
+docker compose up -d             # Postgres and Valkey, bound to localhost
+npx pnpm@12.29.0 dev             # http://localhost:3000
+```
+
+Checks: `test` (unit), `lint`, `lint:architecture` (the dependency rules), `typecheck`, `build`. Without an Anthropic API key, a mock model with scripted replies (including crisis, teen and abuse cases) is used; the chat itself is still being built.
 
 ## Stack
 
-Next.js (App Router) · TypeScript (strict) · CSS Modules (no CSS frameworks) · zod · Drizzle + Postgres · Valkey · Anthropic Claude (Sonnet for replies, Haiku for safety classification) · Vitest · Playwright · Terraform (AWS) · GitHub Actions
+Next.js 16 (App Router) · TypeScript 6 (strict) · CSS Modules (no CSS frameworks) · zod 4 · Drizzle + Postgres · Valkey · Anthropic Claude (Sonnet for replies, Haiku for safety classification) · Vitest · Playwright · Terraform (AWS) · GitHub Actions
+
+Pinned deliberately behind the latest: TypeScript 6 and ESLint 9, because `typescript-eslint` and Next's bundled ESLint plugins don't support TypeScript 7 or ESLint 10 yet.

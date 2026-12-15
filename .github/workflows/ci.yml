@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # corepack can't launch pnpm 12 yet, so CI runs the pinned version through npx (same as locally).
+  PNPM: npx -y pnpm@12.29.0
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: $PNPM install --frozen-lockfile
+      - run: $PNPM run lint
+      - run: $PNPM run format:check
+
+  architecture:
+    # The dependency rules of the modular monolith (05 §6, ADR 0001), as their own visible check.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: $PNPM install --frozen-lockfile
+      - run: $PNPM run lint:architecture
+
+  typecheck:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: $PNPM install --frozen-lockfile
+      - run: $PNPM run typecheck
+
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: $PNPM install --frozen-lockfile
+      - run: $PNPM run test
+      - name: Script tests (node:test)
+        run: node --test "scripts/**/*.test.mjs"
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: $PNPM install --frozen-lockfile
+      - run: $PNPM run build
