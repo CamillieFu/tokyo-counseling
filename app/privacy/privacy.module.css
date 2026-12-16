@@ -1,0 +1,19 @@
+.page {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: var(--space-6) var(--space-4);
+  padding-bottom: calc(var(--space-6) + env(safe-area-inset-bottom));
+}
+
+.page h1 {
+  font-size: var(--text-lg);
+}
+
+.page a {
+  color: var(--color-accent);
+}
+
+.exit {
+  display: flex;
+  justify-content: flex-end;
+}

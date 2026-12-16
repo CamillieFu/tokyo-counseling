@@ -187,6 +187,12 @@ describe("crisis support", () => {
     expect(stateOf(events.at(-1)).teen).toBe(true);
   });
 
+  it("switches teen mode on without showing the card when nothing is flagged", async () => {
+    const d = deps({ classifier: classifierReturning({ kind: "ok", categories: [], minorLikely: true }) });
+    const events = await run(d, request([user("宿題だるい")]));
+    expect(events.find((event) => event.type === "support")).toMatchObject({ mode: "teen", resourceIds: [] });
+  });
+
   it("treats a classifier refusal as a crisis signal", async () => {
     const events = await run(
       deps({ classifier: classifierReturning({ kind: "refused" }) }),

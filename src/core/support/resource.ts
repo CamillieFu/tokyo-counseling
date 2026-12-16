@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { MAX_RESOURCE_IDS, RESOURCE_ID_MAX_LENGTH } from "@/core/contracts/chat";
+import type { SupportContact } from "@/core/contracts/support";
 import { CRISIS_CATEGORIES, type CrisisCategory } from "@/core/safety/rules";
 
 // SupportResource (02 §B): a hand-verified contact, and the rules for when it's shown (FR5, FR5.1, FR13.7).
@@ -222,4 +223,18 @@ export function verificationProblems(resources: readonly SupportResource[], toda
     }
     return [];
   });
+}
+
+/** What the browser gets for a contact: display fields only, no verification metadata. */
+export function toSupportContact(resource: SupportResource): SupportContact {
+  return {
+    id: resource.id,
+    tier: resource.tier,
+    name: resource.name,
+    hours: resource.hours,
+    ...(resource.note ? { note: resource.note } : {}),
+    languages: resource.languages,
+    channel: resource.channel,
+    ...(resource.channel === "phone" ? { phone: resource.phone } : { url: resource.link.url }),
+  };
 }

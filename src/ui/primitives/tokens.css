@@ -6,10 +6,12 @@
   --color-surface: #ffffff;
   --color-text: #2d2a26;
   --color-text-muted: #6b645b;
-  --color-accent: #c47f2c;
+  /* 5.4:1 with white text, 5.0:1 as text on the background and the support card (WCAG AA). */
+  --color-accent: #9a5b14;
   --color-accent-text: #ffffff;
   --color-support-bg: #fff4e3;
   --color-border: #e8dfd2;
+  --color-bubble-user: #f1e4d0;
   --color-focus: #8a5a1c;
 
   --space-1: 0.25rem;
@@ -41,6 +43,7 @@
     --color-accent-text: #1d1b18;
     --color-support-bg: #33291b;
     --color-border: #3a352e;
+    --color-bubble-user: #3a3127;
     --color-focus: #f0c389;
   }
 }
