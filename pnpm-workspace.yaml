@@ -1,0 +1,3 @@
+# esbuild (via tsx) ships per-platform binaries as optional dependencies; its install script is not needed.
+allowBuilds:
+  esbuild: false

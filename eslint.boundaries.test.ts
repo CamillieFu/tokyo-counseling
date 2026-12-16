@@ -13,6 +13,10 @@ describe("architecture boundaries (05 §6, ADR 0001)", () => {
     ["src/core/memory/note.ts", 'import { z } from "zod";'],
     ["src/core/memory/note.ts", 'import { normalise } from "@/core/safety/normalise";'],
     ["src/core/safety/rules.ts", 'import { normalise } from "./normalise";'],
+    [
+      "src/content/support-resources.ts",
+      'import { supportResourceListSchema } from "@/core/support/resource";',
+    ],
     ["src/application/send-message.ts", 'import type { ChatModel } from "@/ports/chat-model";'],
     ["src/adapters/anthropic/chat-model.ts", 'import Anthropic from "@anthropic-ai/sdk";'],
     ["src/ui/chat/composer.tsx", 'import { messageSchema } from "@/core/contracts/chat";'],
@@ -37,6 +41,7 @@ describe("architecture boundaries (05 §6, ADR 0001)", () => {
     ["src/ui/chat/composer.tsx", 'import { getRoot } from "@/composition/root";', "UI runs in the browser"],
     ["app/api/chat/route.ts", 'import { db } from "@/adapters/db/client";', "Routes call use cases"],
     ["middleware.ts", 'import { getRoot } from "@/composition/root";', "edge runtime"],
+    ["src/content/support-resources.ts", 'import { db } from "@/adapters/db/client";', "reviewed data"],
     ["src/core/memory/note.ts", 'import { x } from "../safety/x";', "@/ alias"],
     ["src/core/safety/rules.ts", 'import { describe } from "vitest";', "is a leaf"],
     ["src/core/safety/rules.test.ts", 'import { noteSchema } from "@/core/memory/note";', "is a leaf"],

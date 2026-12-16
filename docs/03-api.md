@@ -93,7 +93,7 @@ This defines every HTTP endpoint between the browser and Hidamari's server, and 
 
 **Conversation state token.** The server stays stateless but still has to remember that teen mode is on and which support contacts have been shown, even after old messages are trimmed. It does this with a small token signed by the server (HMAC):
 ```json
-{ "cid": "<random conversation ID>", "teen": true, "flags": ["self_harm"], "resourceIds": ["inochi", "childline"], "libraryVersion": "2026.12.1", "iat": 1765400000 }
+{ "cid": "<random conversation ID>", "teen": true, "flags": ["self_harm"], "resourceIds": ["inochi-sos", "childline"], "libraryVersion": "2026.12.1", "iat": 1765400000 }
 ```
 - **Each reply is signed separately.** With the `done` event, the server returns `sig` = HMAC(`cid` + the reply text). The client stores it on that assistant message and sends it back. The server checks every assistant message it receives:
   - a reply with no valid signature (forged, edited, or cut off by an error) is **dropped from what's sent to Claude**, and the turn carries on
@@ -108,7 +108,7 @@ This defines every HTTP endpoint between the browser and Hidamari's server, and 
 
 **Response:** `200`, `Content-Type: application/x-ndjson`, one JSON event per line:
 ```
-{"type":"meta","mode":"teen","support":{"show":true,"resourceIds":["childline","kodomo-sos","189"]},"state":"<token>"}
+{"type":"meta","mode":"teen","support":{"show":true,"resourceIds":["emergency-119","police-110","jidou-189","kodomo-sos","childline"]},"state":"<token>"}
 {"type":"text","delta":"そうなんだ、"}
 {"type":"text","delta":"眠れないの、しんどいね。"}
 {"type":"done","sig":"<reply signature>","state":"<token>"}

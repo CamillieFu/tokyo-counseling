@@ -5,7 +5,14 @@ import {
   parseSigningKeys,
   SigningKeyError,
 } from "@/adapters/crypto/hmac-token-signer";
-import { startConversation, type ConversationState } from "@/core/conversation/state";
+import { SUPPORT_RESOURCES } from "@/content/support-resources";
+import { MAX_RESOURCE_IDS, MAX_STATE_TOKEN_LENGTH, RESOURCE_ID_MAX_LENGTH } from "@/core/contracts/chat";
+import {
+  conversationStateSchema,
+  startConversation,
+  type ConversationState,
+} from "@/core/conversation/state";
+import { CRISIS_CATEGORIES } from "@/core/safety/rules";
 
 const key = (byte: number) => Buffer.alloc(32, byte).toString("base64");
 const KEYS = `k1:${key(1)},k2:${key(2)}`;
@@ -22,6 +29,27 @@ const mac = (byte: number, input: string) =>
   createHmac("sha256", Buffer.alloc(32, byte)).update(input).digest("base64url");
 
 describe("conversation token", () => {
+  it("fits within the request limit in the worst case the schemas allow", () => {
+    const worst: ConversationState = {
+      ...startConversation({ cid: "c".repeat(64), now: 1_765_400_000, libraryVersion: "v".repeat(32) }),
+      teen: true,
+      flags: [...CRISIS_CATEGORIES],
+      resourceIds: Array.from({ length: MAX_RESOURCE_IDS }, (_, i) =>
+        `${i}`.padStart(RESOURCE_ID_MAX_LENGTH, "x"),
+      ),
+      signedReplies: 1_000_000,
+    };
+    expect(conversationStateSchema.safeParse(worst).success).toBe(true);
+    const token = signer.issue(worst);
+    expect(token.length).toBeLessThanOrEqual(MAX_STATE_TOKEN_LENGTH);
+    expect(signer.read(token)).toEqual(worst);
+  });
+
+  it("carries every contact in the real list", () => {
+    const all = { ...state, resourceIds: SUPPORT_RESOURCES.map((resource) => resource.id) };
+    expect(signer.read(signer.issue(all))).toEqual(all);
+  });
+
   it("round-trips a state", () => {
     expect(signer.read(signer.issue(state))).toEqual(state);
   });
