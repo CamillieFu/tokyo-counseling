@@ -195,7 +195,7 @@ CREATE TABLE usage_counters (
 
 ```json
 { "v": 1, "cid": "01J…", "teen": false, "flags": ["self_harm"],
-  "resourceIds": ["inochi","yorisoi"], "libraryVersion": "2026.12.1",
+  "resourceIds": ["inochi-sos","yorisoi"], "libraryVersion": "2026.12.1",
   "startedAt": 1765399000, "signedReplies": 7, "iat": 1765400000 }
 ```
 
@@ -437,25 +437,33 @@ The config module validates all of this with zod at startup. Unless `HIDAMARI_EN
 
 **Content is typed TypeScript, validated by zod when it loads.** Content lives in `src/content/` as plain data modules checked against schemas in `src/core/` (the crisis rules in `src/core/safety/crisis-rules.ts` work the same way). A malformed entry fails the typecheck, the build and every test, never a user, and there's no YAML parser or generation step to keep in sync. Next's standalone output and the jobs bundle contain the data because it's ordinary code. One pure function, `renderSupportPage(resources, locale)`, renders the static support page: `scripts/build-support-page` uses it to write the HTML that the (disabled) deploy job uploads to S3 for CloudFront's error pages, and the app uses the same function for its kill-switch and budget-exhausted mode, so the two can't drift.
 
-`src/content/support-resources.ts` holds the SupportResource records (02 §B); `src/core/support/resource.ts` holds the schema and `selectResources(resources, {flags, teen, locale})`, which returns the IDs to show in order (list order, except that in English the contacts shown *because* replies are in English lead, FR5). Requirements about the real list are unit tests: 119, 110 and a 24-hour line in every mode and language; 189 for any abuse flag in every mode; children's lines in teen mode; 法テラス for money; lines that take calls about someone else for `other_at_risk`.
+`src/content/support-resources.ts` holds the SupportResource records (02 §B); `src/core/support/resource.ts` holds the schema and `selectResources(resources, {flags, teen, english})`. `english` comes from `wantsEnglishContacts(locale, latestUserMessage)`: the screen language **or** a message written in English (Latin words, no Japanese script), so someone typing English on a Japanese browser still gets an English-capable line.
+
+**Display order** (two reviews found English lines ahead of 119/110): by `tier` (`emergency`, then `24h`, then `limited`), then by how specifically the contact fits (a clause naming `english`, then `teen`, then a topic, then `always`), then list order. So 119/110 always lead, nobody at 3 a.m. reads a closed line before an open one, a teen disclosing abuse sees 189 first among the 24-hour lines, and an adult DV victim sees the DV line before the children's lines. On the card, the UI marks 24-hour lines that are Japanese-only when the person reads English, and (step 4) can mark lines that are closed right now.
+
+Requirements about the real list are unit tests, over every flag × teen × language combination and for the people the reviews walked through: 119, 110 and #いのちSOS always, emergency first and tiers in order; 189 for any abuse flag in every mode; for a teen, 189 and 24時間子供SOSダイヤル for any crisis flag except money; 24時間子供SOSダイヤル on abuse even when teen mode isn't detected; no police line for a teen who is only venting (`harm_to_others` without `danger`); 法テラス and 188 for money.
 
 `pnpm support:check` (`scripts/support-links/`, run by the `support-links` workflow) guards it (NFR-S3):
-- **Freshness:** fails when any entry's `last_verified` is more than 6 months old.
-- **Link check:** for every URL (each `source`, and each chat or web `link`), it requests the page with a browser-like user agent and a 15 s timeout, follows redirects, and fails unless the final response is HTTP 200, the final host is the link's `expected_domain` (or a subdomain of it), and the page contains its `expected_text`. Page text and expected text are both NFKC-normalised first, because government pages often write numbers in full-width digits (＃９１１０). It retries twice with backoff (1 s, 2 s) so one network blip doesn't fail the build. It runs on every change to the list or the checker and **weekly on a schedule**, so a link that breaks between changes still fails CI. Phone numbers themselves can't be dialled by CI and rely on the 6-month hand check; where a page shows the number as text, `expected_text` is the number, so a changed number on the page fails the check.
+- **Verification dates:** fails when any entry's `lastVerified` is more than 6 months old (clamped to month ends) or in the future. Each entry carries its own date.
+- **Every number is proven where possible:** for phone entries, the schema requires the source's `expectedText` to contain the number (digits compared, so `0120-0-78310` matches a `tel:0120078310` link), unless `numberCheckedByHand` is set because every official page shows the number only as an image. Today that is only チャイルドライン, and a test lists such entries.
+- **Link check:** for every URL (each `source`, and each chat or web `link`), it requests the page with a browser-like user agent and a 15 s timeout, follows redirects, and requires HTTP 200, a final host on the link's `expectedDomain` (or a subdomain), and `expectedText` in the page's **visible text**: scripts, styles, comments and furigana are removed; image alt text and `tel:` link numbers are kept (what a screen reader reads, and the number a tap dials); entities are decoded; text is NFKC-normalised with dash variants and a long-vowel mark between digits read as "-" (government pages write ＃９１１０ and 0570ー783ー556).
+- **Hard and soft failures:** a 404/410, a redirect off the domain, or missing text is **hard** and fails the job. A timeout, 403, 429 or 5xx is **soft**: retried twice with backoff (1 s, 2 s) and then only a warning, because GitHub's runners are often blocked by Japanese sites and a check that cries wolf gets ignored. At most 2 requests run against one host at a time.
+- **When it runs and who hears:** on changes to the list, its rules, the checker or the toolchain, and **weekly on a schedule**. A failure on `main`, the schedule or a manual run opens (or comments on) a "Support contacts need attention" GitHub issue, since a red scheduled run notifies almost nobody.
 
-**Verification notes (2026-12-15).** Every entry was checked against the organisation's own site or a government page (MHLW, MEXT, CFA, Cabinet Office, NPA), never news or aggregator lists. Where sources disagree or say nothing, the cautious reading wins:
+**Verification notes (2026-12-15).** Every entry was checked against the organisation's own site or a government page (MHLW, MEXT, CFA, Cabinet Office, NPA, Consumer Affairs Agency), never news or aggregator lists. Where sources disagree or say nothing, the cautious reading wins:
 
 | Issue | What the list shows |
 |---|---|
-| TELL's lifeline page and its hours page give different hours | The number, and "hours vary: check TELL's site" |
-| よりそいホットライン's own site doesn't state hours; MHLW says 24 hours | 24 hours, with MHLW's page as the source |
+| TELL's lifeline page and its hours page give different hours, and the hours page disagrees with itself | "Hours change week to week and are often not overnight: check TELL's site"; set-hours tier |
+| よりそいホットライン's own site doesn't state hours; MHLW says 24 hours | 24 hours in Japanese, with MHLW's page as the source; other languages 10:00–22:00 (press 2) in the same entry |
 | 法テラス's multilingual line: the top page says "9pm to 5pm" (a typo) | Weekdays 9:00–17:00, from its FAQ |
 | Languages not stated (いのちの電話, 189, the MEXT line, 親子LINE) | Japanese only |
 | 親子のための相談LINE hours vary by prefecture | "Hours depend on where you live" |
-| 生きづらびっと (MHLW's SNS list): the link redirects to a notice that the service is suspended | Left out; the link check would have failed it |
-| 24時間子供SOSダイヤル and チャイルドライン show their numbers only as images | `expected_text` is the service's name |
+| 生きづらびっと (MHLW's SNS list): the link redirects to a notice that the service is suspended | Left out |
+| Japan Helpline (suggested in review): its old domain now belongs to "The World Helpline" and doesn't show the Japan number | Left out until it can be verified |
+| チャイルドライン shows its number only as an image, with no `tel:` link | `numberCheckedByHand`; the name is checked instead |
 
-Added from verification: **#いのちSOS** (0120-061-338, free, 24 hours, listed by MHLW) is in the always-shown section with 119/110. Not yet listed: 地域包括支援センター (FR5 "older people living alone") has no national number; it needs a "find your local centre" link, still to verify.
+Added from verification and review: **#いのちSOS** (0120-061-338, 24 hours) is always shown; **#8891** (sexual violence one-stop centres, free) and よりそいホットライン (which takes DV and sexual-violence calls) on abuse; **消費者ホットライン 188** on money. Not yet listed: 地域包括支援センター (FR5 "older people living alone") has no national number; it needs a "find your local centre" link, still to verify.
 
 ## 12. Test plan
 

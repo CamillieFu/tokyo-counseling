@@ -1,8 +1,8 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { MAX_STATE_TOKEN_LENGTH } from "@/core/contracts/chat";
 import { conversationStateSchema, type ConversationState } from "@/core/conversation/state";
 import type { TokenSigner } from "@/ports/token-signer";
 
-const MAX_TOKEN_LENGTH = 2048;
 const MIN_KEY_BYTES = 32;
 const KEY_ID = /^[a-z0-9]{1,16}$/;
 // Distinct prefixes so a token MAC can never be replayed as a reply signature, or the reverse.
@@ -67,7 +67,7 @@ export function createHmacTokenSigner({ keys, current }: SigningKeys): TokenSign
     },
 
     read(token: string | undefined): ConversationState | null {
-      if (token === undefined || token.length === 0 || token.length > MAX_TOKEN_LENGTH) return null;
+      if (token === undefined || token.length === 0 || token.length > MAX_STATE_TOKEN_LENGTH) return null;
       const [kid, payload, signature, ...rest] = token.split(".");
       if (kid === undefined || payload === undefined || signature === undefined || rest.length > 0)
         return null;

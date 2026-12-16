@@ -4,6 +4,7 @@ import {
   chatEventSchema,
   chatRequestSchema,
   graphemeLength,
+  isTooLongOnly,
   USER_MESSAGE_MAX_CHARS,
 } from "@/core/contracts/chat";
 
@@ -75,6 +76,30 @@ describe("chatRequestSchema", () => {
     expect(chatRequestSchema.safeParse(request).success).toBe(true);
     const tooLong = { ...valid, messages: [user("a"), assistant(`${longReply}a`), user("b")] };
     expect(chatRequestSchema.safeParse(tooLong).success).toBe(false);
+  });
+});
+
+describe("length and emptiness edge cases", () => {
+  it("rejects a message that is one visible character stacked with 100,000 combining marks", () => {
+    const stacked = { ...valid, messages: [user(`a${"\u0301".repeat(100_000)}`)] };
+    expect(graphemeLength(stacked.messages[0]?.content ?? "")).toBe(1);
+    const result = chatRequestSchema.safeParse(stacked);
+    expect(result.success).toBe(false);
+    expect(result.error && isTooLongOnly(result.error)).toBe(true);
+  });
+
+  it("marks an over-long message as too long (413), and a structural error as not (400)", () => {
+    const tooLong = chatRequestSchema.safeParse({ ...valid, messages: [user("あ".repeat(2_001))] });
+    expect(tooLong.error && isTooLongOnly(tooLong.error)).toBe(true);
+    const structural = chatRequestSchema.safeParse({ ...valid, locale: "fr" });
+    expect(structural.error && isTooLongOnly(structural.error)).toBe(false);
+    const both = chatRequestSchema.safeParse({ locale: "fr", messages: [user("あ".repeat(2_001))] });
+    expect(both.error && isTooLongOnly(both.error)).toBe(false);
+  });
+
+  it("rejects a message made only of invisible characters", () => {
+    const invisible = { ...valid, messages: [user("\u200B\u2060 \uFEFF")] };
+    expect(chatRequestSchema.safeParse(invisible).success).toBe(false);
   });
 });
 

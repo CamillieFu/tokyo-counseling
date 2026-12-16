@@ -176,11 +176,12 @@ The single source of truth for references. The table in 01 should eventually be 
 |---|---|---|
 | id | text | e.g. `childline` |
 | name, hours, note | text (ja/en) | `note` is optional (cost, age limit, "press 2") |
+| tier | `emergency` \| `24h` \| `limited` | Display order: emergency numbers, then 24-hour lines, then lines with set hours. Nothing outranks 119/110 in any language (FR5). |
 | channel | `phone` \| `chat` \| `web` | |
-| phone | text, `phone` only | Digits and hyphens, or a short dial code such as `#8008` |
+| phone | text, `phone` only | Digits and hyphens, or a short dial code such as `#8008`. CI must prove it: the source's `expected_text` contains it, unless `number_checked_by_hand` (the number is only an image on every official page; the tests list these entries) |
 | link | CheckedLink, `chat` / `web` only | The chat or web page |
 | languages | text[] | ISO 639-1 codes; a service that doesn't state its languages is listed as `ja` only |
-| shown_when | trigger[][] | When it's shown (FR5, FR5.1, FR13.7): any clause whose triggers all hold. Triggers: `always`, `english` (replies in English), `teen` (teen mode), or a crisis category. E.g. `[["money"]]`, `[["teen","abuse"]]` |
+| shown_when | trigger[][] | When it's shown (FR5, FR5.1, FR13.7): any clause whose triggers all hold. Triggers: `always`, `english` (screen *or* message language is English), `teen` (teen mode), `adult` (not teen mode), or a crisis category. E.g. `[["money"]]`, `[["teen","abuse"]]`, `[["harm_to_others","adult"]]`. Within a tier, the most specific match leads: English, then teen, then a topic, then always-shown. |
 | source | CheckedLink | The organisation's or government's official page the details were checked against |
 | last_verified | date | Gets the same 6-month CI check as the legal docs (NFR-S3) |
 

@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { CRISIS_CATEGORIES, type CrisisCategory } from "@/core/safety/rules";
-import type { Locale } from "@/core/contracts/chat";
 
 // SupportResource (02 §B): a hand-verified contact, and the rules for when it's shown (FR5, FR5.1, FR13.7).
 // The server picks contacts from this list; the model never chooses or writes a number (FR5).
@@ -8,11 +7,30 @@ import type { Locale } from "@/core/contracts/chat";
 /** How old a `lastVerified` date may get before CI fails (NFR-S3). */
 export const MAX_VERIFIED_AGE_MONTHS = 6;
 
+/**
+ * Text as CI compares it: NFKC (full-width digits on government pages become ASCII), every dash
+ * variant as "-" (including the katakana long-vowel mark some sites put between digits), and
+ * collapsed whitespace. Used for page text, expected text and phone numbers alike.
+ */
+export function normaliseForMatch(text: string): string {
+  return text
+    .normalize("NFKC")
+    .replace(/[‐-―−]/g, "-")
+    .replace(/(?<=[0-9])ー(?=[0-9])/g, "-")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** A phone number's digits (and a leading #), so 0120-0-78310 and a tel: link's 0120078310 compare equal. */
+export function dialDigits(text: string): string {
+  return normaliseForMatch(text).replace(/-/g, "");
+}
+
 const localized = z.object({ ja: z.string().min(1), en: z.string().min(1) }).strict();
 
 /**
  * A URL that CI opens (NFR-S3, 06 §11): it must end, after redirects, on `expectedDomain` (or a
- * subdomain) and the page must contain `expectedText`, which catches parked or taken-over domains.
+ * subdomain) and the page's visible text must contain `expectedText`.
  */
 export const checkedLinkSchema = z
   .object({
@@ -27,21 +45,27 @@ export const checkedLinkSchema = z
 export type CheckedLink = z.infer<typeof checkedLinkSchema>;
 
 /**
- * One condition for showing a contact. `always` is always true; `english` when replies are in English;
- * `teen` in teen mode; a crisis category when that flag is set.
+ * One condition for showing a contact: `always`; `english` (the person reads or writes English);
+ * `teen` (teen mode) or `adult` (not teen mode); or a crisis category when that flag is set.
  */
-export const TRIGGERS = ["always", "english", "teen", ...CRISIS_CATEGORIES] as const;
+export const TRIGGERS = ["always", "english", "teen", "adult", ...CRISIS_CATEGORIES] as const;
 export type Trigger = (typeof TRIGGERS)[number];
 
-const isoDate = z.iso.date();
+/**
+ * Display order, most urgent first: emergency numbers, then lines open 24 hours, then lines with set
+ * hours. Nothing outranks 119/110, in any language (FR5).
+ */
+export const TIERS = ["emergency", "24h", "limited"] as const;
+export type Tier = (typeof TIERS)[number];
 
 const common = {
-  id: z.string().regex(/^[a-z0-9-]{1,64}$/),
+  id: z.string().regex(/^[a-z0-9-]{1,32}$/),
+  tier: z.enum(TIERS),
   name: localized,
-  /** Shown as written; "see the site" when the organisation's own pages disagree. */
+  /** Shown as written; says so plainly when hours vary or the organisation's own pages disagree. */
   hours: localized,
   note: localized.optional(),
-  /** ISO 639-1 codes of the languages the service answers in. */
+  /** ISO 639-1 codes of the languages the service answers in; unstated means `["ja"]`. */
   languages: z.array(z.string().regex(/^[a-z]{2}$/)).min(1),
   /**
    * When to show it: any one clause (OR) whose triggers all hold (AND).
@@ -50,7 +74,7 @@ const common = {
   shownWhen: z.array(z.array(z.enum(TRIGGERS)).min(1)).min(1),
   /** The organisation's or the government's official page that the details were checked against. */
   source: checkedLinkSchema,
-  lastVerified: isoDate,
+  lastVerified: z.iso.date(),
 };
 
 export const supportResourceSchema = z.discriminatedUnion("channel", [
@@ -60,8 +84,19 @@ export const supportResourceSchema = z.discriminatedUnion("channel", [
       channel: z.literal("phone"),
       /** Digits and hyphens, or a leading hash for short dial codes; tap-to-call strips hyphens. */
       phone: z.string().regex(/^#?[0-9]+(-[0-9]+)*$/),
+      /**
+       * Set only when no official page shows the number as text (it's an image): CI can't prove the
+       * number, so it relies on the 6-month hand check alone, and the tests list these entries.
+       */
+      numberCheckedByHand: z.literal(true).optional(),
     })
-    .strict(),
+    .strict()
+    .refine(
+      (entry) =>
+        entry.numberCheckedByHand === true ||
+        dialDigits(entry.source.expectedText).includes(dialDigits(entry.phone)),
+      { message: "source.expectedText must contain the phone number, so CI proves the page still shows it" },
+    ),
   z.object({ ...common, channel: z.enum(["chat", "web"]), link: checkedLinkSchema }).strict(),
 ]);
 export type SupportResource = z.infer<typeof supportResourceSchema>;
@@ -69,7 +104,7 @@ export type SupportResource = z.infer<typeof supportResourceSchema>;
 export const supportResourceListSchema = z
   .array(supportResourceSchema)
   .min(1)
-  .max(50) // the conversation token carries at most 50 resource IDs (state.ts)
+  .max(50)
   .superRefine((resources, ctx) => {
     const seen = new Set<string>();
     for (const resource of resources) {
@@ -84,7 +119,23 @@ export const supportResourceListSchema = z
 export interface SelectionContext {
   flags: readonly CrisisCategory[];
   teen: boolean;
-  locale: Locale;
+  /** The person reads or writes English: see `wantsEnglishContacts`. */
+  english: boolean;
+}
+
+const JAPANESE_SCRIPT = /[぀-ヿ㐀-鿿ｦ-ﾟ]/;
+
+/** A message written in English: Latin words and no Japanese script. */
+export function isLikelyEnglish(text: string): boolean {
+  return !JAPANESE_SCRIPT.test(text) && /[a-z]{2,}/i.test(text);
+}
+
+/**
+ * English contacts follow the screen language *or* the language the person writes in, so someone
+ * typing English on a Japanese browser still gets an English-capable line (FR2, FR5).
+ */
+export function wantsEnglishContacts(locale: "ja" | "en", latestUserMessage: string): boolean {
+  return locale === "en" || isLikelyEnglish(latestUserMessage);
 }
 
 function holds(trigger: Trigger, context: SelectionContext): boolean {
@@ -92,32 +143,42 @@ function holds(trigger: Trigger, context: SelectionContext): boolean {
     case "always":
       return true;
     case "english":
-      return context.locale === "en";
+      return context.english;
     case "teen":
       return context.teen;
+    case "adult":
+      return !context.teen;
     default:
       return context.flags.includes(trigger);
   }
 }
 
-function matchingClauses(resource: SupportResource, context: SelectionContext): Trigger[][] {
-  return resource.shownWhen.filter((clause) => clause.every((trigger) => holds(trigger, context)));
+const CATEGORY_TRIGGERS: ReadonlySet<Trigger> = new Set(CRISIS_CATEGORIES);
+
+/** How specifically a clause fits this person: a clause naming English, then teen, then a topic. */
+function clauseRank(clause: readonly Trigger[]): number {
+  if (clause.includes("english")) return 0;
+  if (clause.includes("teen")) return 1;
+  if (clause.some((trigger) => CATEGORY_TRIGGERS.has(trigger))) return 2;
+  return 3;
 }
 
 /**
- * The contacts to show, in display order: list order, except that in English the contacts shown
- * *because* replies are in English lead (FR5: the always-section leads with an English-capable line).
+ * The contacts to show, in display order: by tier (emergency, 24 hours, set hours), then by how
+ * specifically the contact fits (English, teen, topic, always), then list order.
  */
 export function selectResources(resources: readonly SupportResource[], context: SelectionContext): string[] {
-  const english: string[] = [];
-  const rest: string[] = [];
-  for (const resource of resources) {
-    const clauses = matchingClauses(resource, context);
-    if (clauses.length === 0) continue;
-    const forEnglish = clauses.some((clause) => clause.includes("english"));
-    (forEnglish ? english : rest).push(resource.id);
-  }
-  return [...english, ...rest];
+  const matches: { id: string; tier: number; rank: number; index: number }[] = [];
+  resources.forEach((resource, index) => {
+    const ranks = resource.shownWhen
+      .filter((clause) => clause.every((trigger) => holds(trigger, context)))
+      .map(clauseRank);
+    if (ranks.length === 0) return;
+    matches.push({ id: resource.id, tier: TIERS.indexOf(resource.tier), rank: Math.min(...ranks), index });
+  });
+  return matches
+    .sort((a, b) => a.tier - b.tier || a.rank - b.rank || a.index - b.index)
+    .map((match) => match.id);
 }
 
 function hostMatches(host: string, domain: string): boolean {
@@ -138,10 +199,28 @@ export function linksToCheck(resources: readonly SupportResource[]): { id: strin
   });
 }
 
-/** Resources whose `lastVerified` is older than `MAX_VERIFIED_AGE_MONTHS` on `today` (YYYY-MM-DD). */
-export function staleResources(resources: readonly SupportResource[], today: string): string[] {
-  const cutoff = new Date(`${today}T00:00:00Z`);
-  cutoff.setUTCMonth(cutoff.getUTCMonth() - MAX_VERIFIED_AGE_MONTHS);
-  const cutoffDate = cutoff.toISOString().slice(0, 10);
-  return resources.filter((resource) => resource.lastVerified < cutoffDate).map((resource) => resource.id);
+/** `date` (YYYY-MM-DD) minus `months`, clamped to the end of a shorter month (31 Aug − 6 = 28/29 Feb). */
+export function monthsBefore(date: string, months: number): string {
+  const [year = 0, month = 1, day = 1] = date.split("-").map(Number);
+  const target = new Date(Date.UTC(year, month - 1 - months, 1));
+  const lastDay = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate();
+  target.setUTCDate(Math.min(day, lastDay));
+  return target.toISOString().slice(0, 10);
+}
+
+/**
+ * Problems with when entries were verified, on `today` (YYYY-MM-DD): older than
+ * `MAX_VERIFIED_AGE_MONTHS`, or dated in the future (a typo that would hide an entry from this check).
+ */
+export function verificationProblems(resources: readonly SupportResource[], today: string): string[] {
+  const cutoff = monthsBefore(today, MAX_VERIFIED_AGE_MONTHS);
+  return resources.flatMap((resource) => {
+    if (resource.lastVerified > today) {
+      return [`${resource.id}: lastVerified ${resource.lastVerified} is in the future`];
+    }
+    if (resource.lastVerified < cutoff) {
+      return [`${resource.id}: last verified ${resource.lastVerified}, more than 6 months ago`];
+    }
+    return [];
+  });
 }

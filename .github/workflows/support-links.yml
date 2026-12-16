@@ -1,21 +1,29 @@
 name: Support links
 
 # Every support contact must open the real page: a broken hotline link is the worst page to send someone
-# to (NFR-S3, 06 §11). Runs when the list or the checker changes, and weekly, because sites change
-# between our edits. Also fails when any entry is more than 6 months past its last hand check.
+# to (NFR-S3, 06 §11). Runs when the list, its rules or the toolchain change, and weekly, because sites
+# change between our edits. A failure on main or on the schedule opens (or updates) a GitHub issue,
+# since a red scheduled run notifies almost nobody.
 
 on:
   push:
+    branches: [main]
     paths:
       - "src/content/support-resources.ts"
       - "src/core/support/**"
+      - "src/core/safety/rules.ts"
       - "scripts/support-links/**"
+      - "package.json"
+      - "pnpm-lock.yaml"
       - ".github/workflows/support-links.yml"
   pull_request:
     paths:
       - "src/content/support-resources.ts"
       - "src/core/support/**"
+      - "src/core/safety/rules.ts"
       - "scripts/support-links/**"
+      - "package.json"
+      - "pnpm-lock.yaml"
       - ".github/workflows/support-links.yml"
   schedule:
     - cron: "0 0 * * 1" # Mondays 09:00 JST
@@ -26,6 +34,7 @@ permissions:
 
 env:
   PNPM: npx -y pnpm@12.29.0
+  REPORT: ${{ github.workspace }}/support-report.md
 
 jobs:
   check:
@@ -38,3 +47,39 @@ jobs:
           node-version: 24
       - run: $PNPM install --frozen-lockfile
       - run: $PNPM run support:check
+        env:
+          SUPPORT_REPORT_FILE: ${{ env.REPORT }}
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: support-report
+          path: ${{ env.REPORT }}
+          if-no-files-found: ignore
+
+  report:
+    # Only for failures nobody is watching: the schedule, a manual run, or main. A PR shows its own red check.
+    needs: check
+    if: failure() && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - uses: actions/download-artifact@v4
+        continue-on-error: true # missing when the check failed before writing a report
+        with:
+          name: support-report
+      - name: Open or update the tracking issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Support contacts need attention"
+          report="$(cat support-report.md 2>/dev/null || echo 'The check failed before it could write a report.')"
+          body="$(printf '%s\n\nRun: %s\n' "$report" "$RUN_URL")"
+          existing="$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number')"
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi

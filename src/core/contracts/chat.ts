@@ -17,11 +17,38 @@ export function graphemeLength(text: string): number {
   return count;
 }
 
+/** Marks length issues, so the route can answer 413 `too_long` instead of 400 (03 §10). */
+export const TOO_LONG = "too_long";
+
+/**
+ * Raw UTF-16 units allowed per visible character. Combining marks can stack many code units on one
+ * visible character, so without a raw cap "a" + 100,000 accents would count as 1 and reach Claude.
+ */
+const RAW_UNITS_PER_CHARACTER = 8;
+
+const INVISIBLE = /[​-‍⁠﻿]/g;
+
 const visibleText = (max: number) =>
   z
     .string()
-    .refine((text) => text.trim().length > 0, "must not be empty")
-    .refine((text) => graphemeLength(text) <= max, `must be at most ${max} characters`);
+    .refine((text) => text.length <= max * RAW_UNITS_PER_CHARACTER, {
+      message: `must be at most ${max} characters`,
+      params: { code: TOO_LONG },
+      abort: true, // don't segment a multi-megabyte string just to reject it
+    })
+    .refine((text) => text.replace(INVISIBLE, "").trim().length > 0, "must not be empty")
+    .refine((text) => graphemeLength(text) <= max, {
+      message: `must be at most ${max} characters`,
+      params: { code: TOO_LONG },
+    });
+
+/** True when a request failed only because a message was too long (→ 413, not 400). */
+export function isTooLongOnly(error: z.ZodError): boolean {
+  return (
+    error.issues.length > 0 &&
+    error.issues.every((issue) => "params" in issue && issue.params?.code === TOO_LONG)
+  );
+}
 
 const userMessageSchema = z
   .object({ role: z.literal("user"), content: visibleText(USER_MESSAGE_MAX_CHARS) })
