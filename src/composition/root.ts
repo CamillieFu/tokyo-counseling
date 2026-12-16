@@ -1,8 +1,13 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
+import Anthropic from "@anthropic-ai/sdk";
+import { createAnthropicChatModel } from "@/adapters/anthropic/chat-model";
+import { ANTHROPIC_BASE_URL, anthropicCalls } from "@/adapters/anthropic/client";
+import { createAnthropicSafetyClassifier } from "@/adapters/anthropic/safety-classifier";
 import { createHmacTokenSigner, parseSigningKeys } from "@/adapters/crypto/hmac-token-signer";
 import { addressFromViewerHeader, createNetworkKeyer } from "@/adapters/crypto/network-key";
 import { createMemoryRateLimitStore } from "@/adapters/memory/memory-rate-limit-store";
+import { createStdoutMetrics } from "@/adapters/observability/stdout-metrics";
 import { createMockChatModel } from "@/adapters/mock/mock-chat-model";
 import { createMockSafetyClassifier } from "@/adapters/mock/mock-safety-classifier";
 import {
@@ -18,11 +23,12 @@ import {
   resolveEnvironment,
   type HidamariEnv,
 } from "@/config/environment";
+import { DEFAULT_CHAT_MODEL, DEFAULT_CLASSIFIER_MODEL } from "@/composition/models";
 import { LIBRARY_VERSION } from "@/content/library-version";
 import { SUPPORT_RESOURCES } from "@/content/support-resources";
 
-// The only place adapters are chosen and wired (05 §6, ADR 0001). Phase 1 so far has only the local
-// adapters, so a production process refuses to start here rather than run with mocks (ADR 0008).
+// The only place adapters are chosen and wired (05 §6, ADR 0001). Claude is used when a key is set;
+// otherwise the scripted mocks, which a production process refuses to start with (ADR 0008).
 
 export interface Root {
   sendMessage(input: Omit<SendMessageInput, "networkKey"> & { headers: Headers }): Promise<SendMessageResult>;
@@ -52,14 +58,20 @@ function requireValue(env: Env, name: string): string {
 
 export function buildRoot(env: Env): Root {
   const environment = resolveEnvironment(env.HIDAMARI_ENV);
+  // Real Claude only with a key; without one (the usual local run) the scripted mocks stand in.
+  const claude = env.ANTHROPIC_API_KEY
+    ? anthropicCalls(new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, baseURL: ANTHROPIC_BASE_URL }))
+    : null;
+  const metrics = createStdoutMetrics();
   assertSafeForEnvironment(
     environment,
     {
-      chatModel: "mock",
-      classifier: "mock",
+      chatModel: claude ? "anthropic" : "mock",
+      classifier: claude ? "anthropic" : "mock",
       keyProvider: "local",
       devSignIn: env.HIDAMARI_DEV_LOGIN === "1",
       rateLimitStore: "memory",
+      spendCeiling: false, // GatedAnthropic (06 §8) is the next step; production refuses until then
     },
     {
       kmsKeyId: Boolean(env.KMS_KEY_ID),
@@ -79,8 +91,16 @@ export function buildRoot(env: Env): Root {
   const signer = createHmacTokenSigner(parseSigningKeys(requireValue(env, "TOKEN_SIGNING_KEYS")));
   const networkKey = createNetworkKeyer(Buffer.from(requireValue(env, "RATE_LIMIT_HASH_KEY"), "base64"));
   const deps = {
-    chatModel: createMockChatModel(),
-    classifier: createMockSafetyClassifier(),
+    chatModel: claude
+      ? createAnthropicChatModel({ calls: claude, model: env.CHAT_MODEL || DEFAULT_CHAT_MODEL, metrics })
+      : createMockChatModel(),
+    classifier: claude
+      ? createAnthropicSafetyClassifier({
+          calls: claude,
+          model: env.CLASSIFIER_MODEL || DEFAULT_CLASSIFIER_MODEL,
+          metrics,
+        })
+      : createMockSafetyClassifier(),
     rateLimits: createMemoryRateLimitStore(),
     fallbackRateLimits: createMemoryRateLimitStore(),
     signer,

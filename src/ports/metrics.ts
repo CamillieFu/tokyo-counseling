@@ -1,0 +1,10 @@
+// Counters for what must never go unnoticed (05 §8): tags are enum-like values and status codes only,
+// never message content, user data or network keys.
+
+export type MetricName = "classifier_failure" | "classifier_refusal" | "reply_failure" | "reply_refusal";
+
+export type MetricTags = Readonly<Record<string, string | number>>;
+
+export interface Metrics {
+  count(name: MetricName, tags?: MetricTags): void;
+}
