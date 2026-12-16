@@ -13,6 +13,7 @@ const productionAdapters: AdapterSelection = {
   keyProvider: "kms",
   devSignIn: false,
   rateLimitStore: "valkey",
+  spendCeiling: true,
 };
 
 const allPresent: RequiredValues = { kmsKeyId: true, databaseUrl: true, redisUrl: true, publicOrigin: true };
@@ -40,7 +41,7 @@ describe("assertSafeForEnvironment in production", () => {
     ["the mock safety classifier", { classifier: "mock" }],
     ["the local key provider", { keyProvider: "local" }],
     ["the test sign-in", { devSignIn: true }],
-    ["in-memory rate limits", { rateLimitStore: "memory" }],
+    ["in-memory rate limits", { rateLimitStore: "memory", spendCeiling: false }],
   ])("refuses to start with %s", (_name, override) => {
     expect(() =>
       assertSafeForEnvironment("production", { ...productionAdapters, ...override }, allPresent),
@@ -68,12 +69,13 @@ describe("assertSafeForEnvironment in production", () => {
           keyProvider: "local",
           devSignIn: true,
           rateLimitStore: "memory",
+          spendCeiling: false,
         },
         { kmsKeyId: false, databaseUrl: false, redisUrl: false, publicOrigin: false },
       ),
     );
     expect(error).toBeInstanceOf(ConfigurationError);
-    expect((error as ConfigurationError).problems).toHaveLength(9);
+    expect((error as ConfigurationError).problems).toHaveLength(10);
   });
 });
 
@@ -88,6 +90,7 @@ describe("assertSafeForEnvironment locally", () => {
           keyProvider: "local",
           devSignIn: true,
           rateLimitStore: "memory",
+          spendCeiling: false,
         },
         { kmsKeyId: false, databaseUrl: false, redisUrl: false, publicOrigin: false },
       ),

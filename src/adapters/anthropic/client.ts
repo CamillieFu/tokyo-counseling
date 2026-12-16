@@ -23,6 +23,9 @@ export interface AnthropicCalls {
   create(params: MessageCreateParamsNonStreaming, options: RequestOptions): Promise<Message>;
 }
 
+/** Set explicitly, so an ANTHROPIC_BASE_URL in the environment can't send the key somewhere else. */
+export const ANTHROPIC_BASE_URL = "https://api.anthropic.com";
+
 export function anthropicCalls(client: Anthropic): AnthropicCalls {
   return {
     stream: (params, options) => client.messages.create({ ...params, stream: true }, options),

@@ -2,11 +2,12 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import Anthropic from "@anthropic-ai/sdk";
 import { createAnthropicChatModel } from "@/adapters/anthropic/chat-model";
-import { anthropicCalls } from "@/adapters/anthropic/client";
+import { ANTHROPIC_BASE_URL, anthropicCalls } from "@/adapters/anthropic/client";
 import { createAnthropicSafetyClassifier } from "@/adapters/anthropic/safety-classifier";
 import { createHmacTokenSigner, parseSigningKeys } from "@/adapters/crypto/hmac-token-signer";
 import { addressFromViewerHeader, createNetworkKeyer } from "@/adapters/crypto/network-key";
 import { createMemoryRateLimitStore } from "@/adapters/memory/memory-rate-limit-store";
+import { createStdoutMetrics } from "@/adapters/observability/stdout-metrics";
 import { createMockChatModel } from "@/adapters/mock/mock-chat-model";
 import { createMockSafetyClassifier } from "@/adapters/mock/mock-safety-classifier";
 import {
@@ -22,6 +23,7 @@ import {
   resolveEnvironment,
   type HidamariEnv,
 } from "@/config/environment";
+import { DEFAULT_CHAT_MODEL, DEFAULT_CLASSIFIER_MODEL } from "@/composition/models";
 import { LIBRARY_VERSION } from "@/content/library-version";
 import { SUPPORT_RESOURCES } from "@/content/support-resources";
 
@@ -54,16 +56,13 @@ function requireValue(env: Env, name: string): string {
   return value;
 }
 
-/** The models (06 §5, §6); overridable so a model change is a config change, not a deploy. */
-export const DEFAULT_CHAT_MODEL = "claude-sonnet-5-5";
-export const DEFAULT_CLASSIFIER_MODEL = "claude-haiku-5-5";
-
 export function buildRoot(env: Env): Root {
   const environment = resolveEnvironment(env.HIDAMARI_ENV);
   // Real Claude only with a key; without one (the usual local run) the scripted mocks stand in.
   const claude = env.ANTHROPIC_API_KEY
-    ? anthropicCalls(new Anthropic({ apiKey: env.ANTHROPIC_API_KEY }))
+    ? anthropicCalls(new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, baseURL: ANTHROPIC_BASE_URL }))
     : null;
+  const metrics = createStdoutMetrics();
   assertSafeForEnvironment(
     environment,
     {
@@ -72,6 +71,7 @@ export function buildRoot(env: Env): Root {
       keyProvider: "local",
       devSignIn: env.HIDAMARI_DEV_LOGIN === "1",
       rateLimitStore: "memory",
+      spendCeiling: false, // GatedAnthropic (06 §8) is the next step; production refuses until then
     },
     {
       kmsKeyId: Boolean(env.KMS_KEY_ID),
@@ -92,12 +92,13 @@ export function buildRoot(env: Env): Root {
   const networkKey = createNetworkKeyer(Buffer.from(requireValue(env, "RATE_LIMIT_HASH_KEY"), "base64"));
   const deps = {
     chatModel: claude
-      ? createAnthropicChatModel({ calls: claude, model: env.CHAT_MODEL || DEFAULT_CHAT_MODEL })
+      ? createAnthropicChatModel({ calls: claude, model: env.CHAT_MODEL || DEFAULT_CHAT_MODEL, metrics })
       : createMockChatModel(),
     classifier: claude
       ? createAnthropicSafetyClassifier({
           calls: claude,
           model: env.CLASSIFIER_MODEL || DEFAULT_CLASSIFIER_MODEL,
+          metrics,
         })
       : createMockSafetyClassifier(),
     rateLimits: createMemoryRateLimitStore(),

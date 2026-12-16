@@ -22,7 +22,8 @@
     "format:check": "prettier --check .",
     "setup:local": "node scripts/setup-local.mjs",
     "legal:check": "node scripts/legal-review/check.mjs",
-    "support:check": "tsx scripts/support-links/run.ts"
+    "support:check": "tsx scripts/support-links/run.ts",
+    "claude:smoke": "tsx scripts/claude-smoke.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.16.0",

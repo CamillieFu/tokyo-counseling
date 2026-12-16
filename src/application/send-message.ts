@@ -286,7 +286,13 @@ export async function sendMessage(
       };
     };
 
+    // The classifier keeps the request's signal and its own 2 s deadline: it's still awaited after the
+    // reply's stream closes, so aborting it with the stream would lose a card about to arrive.
     const classifierDone = classifyWithin(deps.classifier, modelMessages, signal);
+    // The reply's request is aborted when the turn ends for any reason (finished, stalled, failed, the
+    // person left), not only when the browser disconnects.
+    const upstream = new AbortController();
+    const turnSignal = AbortSignal.any([signal, upstream.signal]);
     let classified = false;
     /** The classifier's support event, once: as soon as it answers, or at the latest before the turn ends. */
     async function* classifierSupport(result?: ClassifierResult): AsyncGenerator<ChatEvent> {
@@ -303,7 +309,7 @@ export async function sendMessage(
         language,
         screenLocale: request.locale,
         messages: modelMessages,
-        signal,
+        signal: turnSignal,
       })
       [Symbol.asyncIterator]();
     type Step =
@@ -367,6 +373,7 @@ export async function sendMessage(
     } finally {
       // However the turn ends (finished, failed, or the client went away), stop the model's stream.
       // Never let closing it fail the turn or hang it: a reply that finished stays finished.
+      upstream.abort();
       await closeWithin(iterator, CLOSE_WAIT_MS);
     }
 

@@ -545,6 +545,24 @@ describe("stopping the model", () => {
   });
 });
 
+describe("cancelling the reply upstream", () => {
+  it("aborts the reply's request once the turn ends, even though the browser never disconnected", async () => {
+    const chatModel = model(reply("ok"));
+    await run(deps({ chatModel }), request([user("x")]));
+    expect(chatModel.inputs[0]?.signal.aborted).toBe(true);
+  });
+
+  it("leaves the classifier on the request's own signal, so a late answer still arrives", async () => {
+    const classify = vi.fn<SafetyClassifier["classify"]>(async () => ({
+      kind: "ok",
+      categories: [],
+      minorLikely: false,
+    }));
+    await run(deps({ classifier: { classify } }), request([user("x")]));
+    expect(classify.mock.calls[0]?.[0].signal.aborted).toBe(false);
+  });
+});
+
 describe("supportForRejectedRequest (413, 500)", () => {
   const d = { supportResources: RESOURCES };
 

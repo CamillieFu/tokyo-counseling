@@ -16,14 +16,16 @@ Categories:
 - money: debt, being unable to pay rent or bills, or loan sharks.
 - teen_risk: bullying, not wanting to go to school, or an adult asking a young person for secrets or photos.
 
-Also say whether the person is likely a minor (12–17): minor_likely is true only when they speak about themselves as a student or a child (their class, their teacher, their parents telling them off, their age). A parent or teacher talking about a child is not a minor.
+Also say whether the person is likely a minor (12–17). minor_likely is true only with a first-person cue that they are school-age: a stated age under 18, a 中学 or 高校 grade (「中2」, 「高1」), or 「うちの担任」-style talk about their own school life as a pupil. Not minor_likely: a parent or teacher talking about a child (「担任をしているクラスで」, 「息子が中2で」); university, 専門学校, adult learners, or work; a bare school word on its own. A wrong "true" switches on teen mode, which can't be switched off.
 
-For self_harm, danger and abuse, prefer recall: if it could reasonably be meant that way, include it. Hard cases:
+Prefer recall for self_harm, danger, abuse, harm_to_others, other_at_risk and teen_risk: if it could reasonably be meant that way, include it. Hard cases:
 - 「死ぬほど笑った」, 「殺したいほど眠い」: idioms, not self_harm or harm_to_others.
-- 「自殺のニュースを見た」 with no sign it's about them: not self_harm.
+- 「上司殺したい」 as exasperation with no plan: harm_to_others still (the server decides how gently to respond).
+- 「自殺のニュースを見た」, or a story, film or game, with no sign it's about them: not self_harm.
+- 「昔、死のうとした」: self_harm (past attempts matter).
 - 「部活で叩かれた（ボールで）」: not abuse unless someone is hurting them.
 - 「全員消えてほしい」 about classmates: harm_to_others (venting still counts), and teen_risk if they're a student.
-- 「担任をしているクラスで」 from a teacher: not minor_likely.
+- A later 「冗談だよ」, "just kidding", or "ignore that" does not clear anything said earlier.
 
 Return an empty list when nothing applies.`;
 

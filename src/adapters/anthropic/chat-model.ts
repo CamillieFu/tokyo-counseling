@@ -2,11 +2,14 @@ import type { StopReason as AnthropicStopReason } from "@anthropic-ai/sdk/resour
 import type { AnthropicCalls } from "@/adapters/anthropic/client";
 import { buildSystemPrompt, buildTurnContext } from "@/principles/prompt";
 import type { ChatModel, ChatModelEvent, StopReason } from "@/ports/chat-model";
+import type { Metrics } from "@/ports/metrics";
 
 // The reply model (06 §6): Claude, streamed. Effort low keeps the first words fast; the system prompt
 // and the conversation are cached, and the per-turn context goes last so it never breaks the cache.
 
 export const REPLY_MAX_TOKENS = 1_024;
+/** Bounds a request that never finishes (the use case also stops waiting after a 30 s stall). */
+export const REPLY_TIMEOUT_MS = 60_000;
 
 /** Only a complete reply is signed: anything cut short or declined is never sent back to Claude (06 §3). */
 export function toStopReason(reason: AnthropicStopReason | null): StopReason {
@@ -25,27 +28,27 @@ export function toStopReason(reason: AnthropicStopReason | null): StopReason {
 export function createAnthropicChatModel({
   calls,
   model,
+  metrics,
 }: {
   calls: AnthropicCalls;
   model: string;
+  metrics: Metrics;
 }): ChatModel {
   return {
     async *stream(input): AsyncGenerator<ChatModelEvent> {
-      const messages = input.messages.map((message, index) =>
-        index === input.messages.length - 1
-          ? {
-              role: message.role,
-              // Breakpoint on the latest message: next turn reads the whole conversation from cache.
-              content: [
-                {
-                  type: "text" as const,
-                  text: message.content,
-                  cache_control: { type: "ephemeral" as const },
-                },
-              ],
-            }
-          : { role: message.role, content: message.content },
-      );
+      // Every message as text blocks, so this turn's prefix matches what was cached last turn; the
+      // breakpoint on the latest message lets the next turn read the whole conversation from cache.
+      const last = input.messages.length - 1;
+      const messages = input.messages.map((message, index) => ({
+        role: message.role,
+        content: [
+          {
+            type: "text" as const,
+            text: message.content,
+            ...(index === last ? { cache_control: { type: "ephemeral" as const } } : {}),
+          },
+        ],
+      }));
       const events = await calls.stream(
         {
           model,
@@ -67,7 +70,7 @@ export function createAnthropicChatModel({
           ],
         },
         // One retry for a dropped connection or overload, never for a refusal; a disconnect cancels it.
-        { signal: input.signal, maxRetries: 1 },
+        { signal: input.signal, maxRetries: 1, timeout: REPLY_TIMEOUT_MS },
       );
       let stop: StopReason | undefined;
       for await (const event of events) {
@@ -75,6 +78,9 @@ export function createAnthropicChatModel({
           yield { type: "text", delta: event.delta.text };
         } else if (event.type === "message_delta" && event.delta.stop_reason) {
           stop = toStopReason(event.delta.stop_reason);
+          if (stop === "refusal") {
+            metrics.count("reply_refusal", { category: event.delta.stop_details?.category ?? "none" });
+          }
         }
       }
       yield { type: "stop", reason: stop ?? "max_tokens" };

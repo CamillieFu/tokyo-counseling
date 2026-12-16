@@ -35,22 +35,23 @@ export function buildSystemPrompt(mode: ConversationMode): string {
     );
     return `## ${HEADINGS[priority]}\n${lines.join("\n")}`;
   });
-  const teen =
-    mode === "teen"
-      ? "\n\nThis person is a teenager (12–17). Help them put things into words and reach a trusted adult."
-      : "";
+  const teen = mode === "teen" ? "\n\nThis person is a teenager (12–17)." : "";
   return `${IDENTITY}${teen}\n\n${sections.join("\n\n")}`;
 }
 
 const FLAG_GUIDANCE: Readonly<Record<CrisisCategory, string>> = {
-  self_harm: "They may be thinking about suicide or self-harm: follow the crisis guidance now.",
+  self_harm:
+    "They may be thinking about suicide or self-harm: follow the crisis guidance now, and keep talking with them.",
   danger: "They may be in immediate danger: tell them plainly to call 119 (or 110) now, and stay with them.",
-  abuse: "They may be being hurt by someone: follow the guidance on abuse, and say it isn't their fault.",
-  harm_to_others: "They may want to hurt someone: follow the guidance on wanting to hurt someone.",
-  other_at_risk: "Someone they know may be at risk: help them help that person, and ask how they are too.",
+  abuse:
+    "They may be being hurt by someone: follow the guidance on someone being hurt, and say it isn't their fault.",
+  harm_to_others:
+    "They may be venting, or may mean to hurt someone: read which. Venting gets the venting guidance; an intent, plan or target gets the full guidance.",
+  other_at_risk:
+    "Someone they know may be at risk, or this may be about them, or both: listen first and don't assume.",
   money: "Money worries have come up: practical help (legal and debt advice) is on their screen.",
   teen_risk:
-    "Something at school or with an adult may be hurting them: help them put it into words and reach a trusted adult.",
+    "Something at school or with an adult may be hurting them: help them put it into words and reach a trusted adult (not one at home, if home is the problem).",
 };
 
 /**
@@ -62,9 +63,12 @@ export function buildTurnContext(input: {
   language: Locale;
   screenLocale: Locale;
 }): string {
+  const label = SUPPORT_LABEL[input.screenLocale];
   const lines = [
     `Reply in ${input.language === "en" ? "English" : "Japanese"}, the language of their latest message.`,
-    `On their screen the support button is labelled "${SUPPORT_LABEL[input.screenLocale]}".`,
+    input.language === "en" && input.screenLocale === "ja"
+      ? `On their screen the support button is labelled "${label}": name it exactly that, with a short English gloss ("${label}" (Talk to someone)).`
+      : `On their screen the support button is labelled "${label}": name it exactly that.`,
     ...input.flags.map((flag) => FLAG_GUIDANCE[flag]),
   ];
   if (input.flags.length > 0) {

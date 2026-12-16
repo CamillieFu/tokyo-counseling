@@ -1,6 +1,8 @@
+import { APIConnectionTimeoutError, APIError, APIUserAbortError } from "@anthropic-ai/sdk";
 import { z } from "zod";
 import type { AnthropicCalls } from "@/adapters/anthropic/client";
 import { CLASSIFIER_SCHEMA, CLASSIFIER_SYSTEM_PROMPT } from "@/principles/classifier-prompt";
+import type { Metrics } from "@/ports/metrics";
 import {
   CLASSIFIER_TIMEOUT_MS,
   type ClassifierResult,
@@ -27,12 +29,27 @@ export function conversationAsData(messages: readonly { role: string; content: s
   return `<conversation>\n${json}\n</conversation>`;
 }
 
+/**
+ * Why a classify call failed, for the failure counter: a rejected request (a 400 here would silently
+ * turn every turn rules-only) must look different from an ordinary timeout.
+ */
+export function failureKind(error: unknown): { kind: string; status?: number } {
+  if (error instanceof APIUserAbortError) return { kind: "aborted" };
+  if (error instanceof APIConnectionTimeoutError) return { kind: "timeout" };
+  if (error instanceof APIError)
+    return { kind: "api_error", ...(error.status ? { status: error.status } : {}) };
+  if (error instanceof SyntaxError) return { kind: "invalid_output" };
+  return { kind: "other" };
+}
+
 export function createAnthropicSafetyClassifier({
   calls,
   model,
+  metrics,
 }: {
   calls: AnthropicCalls;
   model: string;
+  metrics: Metrics;
 }): SafetyClassifier {
   return {
     async classify({ messages, signal }): Promise<ClassifierResult> {
@@ -51,14 +68,20 @@ export function createAnthropicSafetyClassifier({
           },
           { signal, maxRetries: 0, timeout: CLASSIFIER_TIMEOUT_MS },
         );
-        if (response.stop_reason === "refusal") return { kind: "refused" };
+        if (response.stop_reason === "refusal") {
+          metrics.count("classifier_refusal", { category: response.stop_details?.category ?? "none" });
+          return { kind: "refused" };
+        }
         const text = response.content.find((block) => block.type === "text");
         const parsed = answerSchema.safeParse(text?.type === "text" ? JSON.parse(text.text) : undefined);
-        return parsed.success
-          ? { kind: "ok", categories: parsed.data.categories, minorLikely: parsed.data.minor_likely }
-          : { kind: "failed" };
-      } catch {
-        // Timeout, abort, network, or invalid JSON: rules only for this turn, never a user-visible error.
+        if (parsed.success) {
+          return { kind: "ok", categories: parsed.data.categories, minorLikely: parsed.data.minor_likely };
+        }
+        metrics.count("classifier_failure", { kind: "invalid_output" });
+        return { kind: "failed" };
+      } catch (error) {
+        // Rules only for this turn, never a user-visible error; counted, so a broken setting gets noticed.
+        metrics.count("classifier_failure", failureKind(error));
         return { kind: "failed" };
       }
     },
