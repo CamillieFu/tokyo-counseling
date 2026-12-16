@@ -9,12 +9,13 @@ import {
 
 const productionAdapters: AdapterSelection = {
   chatModel: "anthropic",
+  classifier: "anthropic",
   keyProvider: "kms",
   devSignIn: false,
   rateLimitStore: "valkey",
 };
 
-const allPresent: RequiredValues = { kmsKeyId: true, databaseUrl: true, redisUrl: true };
+const allPresent: RequiredValues = { kmsKeyId: true, databaseUrl: true, redisUrl: true, publicOrigin: true };
 
 describe("resolveEnvironment", () => {
   it("returns local only when the value is exactly 'local'", () => {
@@ -36,6 +37,7 @@ describe("assertSafeForEnvironment in production", () => {
 
   it.each<[string, Partial<AdapterSelection>]>([
     ["the mock model", { chatModel: "mock" }],
+    ["the mock safety classifier", { classifier: "mock" }],
     ["the local key provider", { keyProvider: "local" }],
     ["the test sign-in", { devSignIn: true }],
     ["in-memory rate limits", { rateLimitStore: "memory" }],
@@ -48,6 +50,7 @@ describe("assertSafeForEnvironment in production", () => {
   it.each<[string, Partial<RequiredValues>]>([
     ["KMS_KEY_ID", { kmsKeyId: false }],
     ["DATABASE_URL", { databaseUrl: false }],
+    ["PUBLIC_ORIGIN", { publicOrigin: false }],
     ["REDIS_URL", { redisUrl: false }],
   ])("refuses to start without %s", (name, override) => {
     expect(() =>
@@ -59,12 +62,18 @@ describe("assertSafeForEnvironment in production", () => {
     const error = captureError(() =>
       assertSafeForEnvironment(
         "production",
-        { chatModel: "mock", keyProvider: "local", devSignIn: true, rateLimitStore: "memory" },
-        { kmsKeyId: false, databaseUrl: false, redisUrl: false },
+        {
+          chatModel: "mock",
+          classifier: "mock",
+          keyProvider: "local",
+          devSignIn: true,
+          rateLimitStore: "memory",
+        },
+        { kmsKeyId: false, databaseUrl: false, redisUrl: false, publicOrigin: false },
       ),
     );
     expect(error).toBeInstanceOf(ConfigurationError);
-    expect((error as ConfigurationError).problems).toHaveLength(7);
+    expect((error as ConfigurationError).problems).toHaveLength(9);
   });
 });
 
@@ -73,8 +82,14 @@ describe("assertSafeForEnvironment locally", () => {
     expect(() =>
       assertSafeForEnvironment(
         "local",
-        { chatModel: "mock", keyProvider: "local", devSignIn: true, rateLimitStore: "memory" },
-        { kmsKeyId: false, databaseUrl: false, redisUrl: false },
+        {
+          chatModel: "mock",
+          classifier: "mock",
+          keyProvider: "local",
+          devSignIn: true,
+          rateLimitStore: "memory",
+        },
+        { kmsKeyId: false, databaseUrl: false, redisUrl: false, publicOrigin: false },
       ),
     ).not.toThrow();
   });

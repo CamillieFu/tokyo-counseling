@@ -121,13 +121,14 @@ export const ERROR_CODES = [
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
 const resourceIds = resourceIdsSchema;
+const supportSchema = z.object({ show: z.boolean(), resourceIds }).strict();
 
 export const chatEventSchema = z.discriminatedUnion("type", [
   z
     .object({
       type: z.literal("meta"),
       mode: z.enum(CONVERSATION_MODES),
-      support: z.object({ show: z.boolean(), resourceIds }).strict(),
+      support: supportSchema,
       state: z.string(),
     })
     .strict(),
@@ -140,8 +141,29 @@ export const chatEventSchema = z.discriminatedUnion("type", [
       state: z.string(),
     })
     .strict(),
-  z.object({ type: z.literal("done"), sig: z.string().optional(), state: z.string() }).strict(),
+  z
+    .object({
+      type: z.literal("done"),
+      sig: z.string().optional(),
+      /** The reply hit its length cap mid-sentence; the client can show that it's incomplete. */
+      cutOff: z.literal(true).optional(),
+      state: z.string(),
+    })
+    .strict(),
   z.object({ type: z.literal("error"), code: z.enum(ERROR_CODES) }).strict(),
 ]);
 
 export type ChatEvent = z.infer<typeof chatEventSchema>;
+
+/**
+ * Every error response (03 §10). Errors before the stream still carry support when there is any
+ * (03 §11: limits never block safety), and the new `state` when the server detected something.
+ */
+export const errorBodySchema = z
+  .object({
+    error: z.object({ code: z.enum(ERROR_CODES) }).strict(),
+    support: supportSchema.optional(),
+    state: z.string().optional(),
+  })
+  .strict();
+export type ErrorBody = z.infer<typeof errorBodySchema>;
