@@ -43,6 +43,8 @@ export default defineConfig({
         "src/adapters/memory/**",
         "src/adapters/mock/**",
         "src/composition/**",
+        "src/i18n/**",
+        "src/ui/**/*.ts",
         "src/content/**",
         "app/api/**",
         "src/adapters/anthropic/**",

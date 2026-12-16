@@ -9,6 +9,7 @@ import {
   selectResources,
   supportResourceListSchema,
   supportResourceSchema,
+  toSupportContact,
   verificationProblems,
   type SupportResource,
   type Tier,
@@ -214,5 +215,24 @@ describe("verification dates (6-month freshness)", () => {
     expect(verificationProblems(entries, "2026-12-15")).toEqual([
       "typo: lastVerified 2062-12-15 is in the future",
     ]);
+  });
+});
+
+describe("toSupportContact", () => {
+  it("gives the browser display fields and the number or link, never the verification metadata", () => {
+    expect(toSupportContact(phone("p", [["always"]]))).toEqual({
+      id: "p",
+      tier: "24h",
+      name: { ja: "p", en: "p" },
+      hours: { ja: "24時間", en: "24 hours" },
+      languages: ["ja"],
+      channel: "phone",
+      phone: "0120-000-000",
+    });
+    expect(toSupportContact(chatResource)).toMatchObject({
+      channel: "chat",
+      url: "https://chat.example.jp/",
+    });
+    expect(toSupportContact(chatResource)).not.toHaveProperty("source");
   });
 });

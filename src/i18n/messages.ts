@@ -1,0 +1,131 @@
+import type { ErrorCode, Locale } from "@/core/contracts/chat";
+
+// Every piece of UI text, in both languages (FR2). Calm and plain (P1, FR9): no clinical words, no
+// alarm, and errors that never blame the person. English has the same keys, checked by the type.
+
+const ja = {
+  appName: "陽だまり",
+  talkToSomeone: "話せる場所",
+  quickExit: "すぐに閉じる",
+  quickExitHelp:
+    "すぐに別のページに切り替えて、この会話を消します。ブラウザの履歴などに残るものを完全には消せないこともあります。",
+  switchLanguage: "English",
+  notice:
+    "陽だまりはAIで、人ではありません。返事を書くために、メッセージは米国のAnthropicに送られます。陽だまりは会話を保存しません（Anthropicは最大30日間保管します）。",
+  noticeLink: "くわしく",
+  welcome: "こんにちは。ここは、思っていることをそのまま置いていける場所です。",
+  starters: ["最近よく眠れない", "仕事のことで疲れた", "誰かと話したい", "なんとなくモヤモヤ"],
+  startersLabel: "話しはじめのきっかけ",
+  assistantName: "ひだまり",
+  youName: "あなた",
+  placeholder: "ここに書いてね",
+  send: "送る",
+  thinking: "考えています…",
+  cutOff: "（返事が途中で切れてしまいました）",
+  startOver: "はじめから",
+  startOverConfirm: "いまの会話を消して、はじめからにしますか？",
+  startOverYes: "消してはじめる",
+  startOverNo: "やめておく",
+  retry: "もう一度送る",
+  close: "閉じる",
+  supportTitle: "話せる場所",
+  supportIntro: "いま、話を聞いてくれる人たちがいる場所です。",
+  supportCardLead: "ひとりで抱えなくて大丈夫。話せる場所をここに置いておくね。",
+  seeAll: "すべて見る",
+  call: "電話する",
+  open: "開く",
+  japaneseOnly: "日本語のみ",
+  idleWarning: "しばらく操作がないので、まもなく会話を消します。続けますか？",
+  idleContinue: "続ける",
+  supportStillHere: "サポートはここにあります",
+  supportStillHereBody: "会話は消えましたが、話せる場所はここにあります。",
+  newConversation: "新しく話しはじめる",
+  offline: "いまうまくつながりません。少ししてから、もう一度送ってみてください。",
+  errors: {
+    invalid_request: "うまく送れませんでした。もう一度試してみてください。",
+    signed_out: "もう一度サインインしてください。",
+    forbidden_origin: "うまく送れませんでした。ページを開き直して、もう一度試してみてください。",
+    teen_mode: "うまく送れませんでした。",
+    not_found: "見つかりませんでした。",
+    step_already_open: "うまく送れませんでした。",
+    too_long: "少し長いみたい。分けて送ってみてください。",
+    unsafe_note: "うまく送れませんでした。",
+    rate_limited: "少し間をおいてから、また話しかけてね。",
+    upstream_unavailable: "いまうまくつながりません。少ししてから、もう一度送ってみてください。",
+    internal: "いまうまくつながりません。少ししてから、もう一度送ってみてください。",
+  } satisfies Record<ErrorCode, string>,
+} as const;
+
+type Messages = {
+  [K in keyof typeof ja]: (typeof ja)[K] extends readonly string[]
+    ? readonly string[]
+    : (typeof ja)[K] extends string
+      ? string
+      : Record<ErrorCode, string>;
+};
+
+const en: Messages = {
+  appName: "Hidamari",
+  talkToSomeone: "Talk to someone",
+  quickExit: "Leave quickly",
+  quickExitHelp:
+    "Switches straight to another page and clears this conversation. It can't remove every trace, such as your browser history.",
+  switchLanguage: "日本語",
+  notice:
+    "Hidamari is an AI, not a person. To write replies, your messages are sent to Anthropic in the US. Hidamari doesn't keep your conversation (Anthropic keeps it for up to 30 days).",
+  noticeLink: "More",
+  welcome: "Hi. This is a quiet place to put down whatever's on your mind.",
+  starters: ["I can't sleep lately", "Work has worn me out", "I want to talk to someone", "I just feel off"],
+  startersLabel: "Ways to start",
+  assistantName: "Hidamari",
+  youName: "You",
+  placeholder: "Write here",
+  send: "Send",
+  thinking: "Thinking…",
+  cutOff: "(The reply was cut off.)",
+  startOver: "Start over",
+  startOverConfirm: "Clear this conversation and start over?",
+  startOverYes: "Clear and start over",
+  startOverNo: "Keep it",
+  retry: "Send again",
+  close: "Close",
+  supportTitle: "Talk to someone",
+  supportIntro: "Places where people will listen to you right now.",
+  supportCardLead: "You don't have to carry this alone. Here are places you can talk to.",
+  seeAll: "See all",
+  call: "Call",
+  open: "Open",
+  japaneseOnly: "Japanese only",
+  idleWarning: "It's been quiet for a while, so this conversation will be cleared soon. Keep going?",
+  idleContinue: "Keep going",
+  supportStillHere: "Support is still here",
+  supportStillHereBody: "The conversation was cleared, but the places you can talk to are still here.",
+  newConversation: "Start a new conversation",
+  offline: "Can't connect right now. Please try sending again in a little while.",
+  errors: {
+    invalid_request: "That didn't send. Please try again.",
+    signed_out: "Please sign in again.",
+    forbidden_origin: "That didn't send. Please reload the page and try again.",
+    teen_mode: "That didn't send.",
+    not_found: "Not found.",
+    step_already_open: "That didn't send.",
+    too_long: "That's a little long. Try sending it in parts.",
+    unsafe_note: "That didn't send.",
+    rate_limited: "Let's take a short pause, then talk again.",
+    upstream_unavailable: "Can't connect right now. Please try sending again in a little while.",
+    internal: "Can't connect right now. Please try sending again in a little while.",
+  },
+};
+
+export const MESSAGES: Readonly<Record<Locale, Messages>> = { ja, en };
+export type { Messages };
+
+/** The UI language from the browser's preferences (FR2): English if it comes before any Japanese. */
+export function localeFromLanguages(languages: readonly string[]): Locale {
+  for (const language of languages) {
+    const primary = language.toLowerCase().split("-")[0];
+    if (primary === "ja") return "ja";
+    if (primary === "en") return "en";
+  }
+  return "ja";
+}

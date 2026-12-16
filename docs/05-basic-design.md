@@ -318,6 +318,8 @@ One screen, with sheets that slide over it.
 
 Accessibility (NFR-U2): every sheet traps focus and closes with Esc; new replies are announced through a polite live region; contrast meets WCAG 2.2 AA; motion respects `prefers-reduced-motion`; text scales to 200%.
 
+**As built (phase 1, anonymous).** `src/ui/chat/` holds the screen; its rules live in plain modules (`conversation.ts` reducer, `session.ts` storage and idle wipe, `client.ts` request and NDJSON reading), unit-tested without a browser; the React components are thin and are covered by the e2e suite to come. Sheets are native modal `<dialog>`s (focus trap, inert background, Esc to close). The chat renders only in the browser, because the conversation lives in this tab's `sessionStorage`. The verified contacts are bundled into the page on the server and looked up by ID. Light-mode accent darkened to `#9a5b14` for WCAG AA (≥ 4.97:1 everywhere it's used). 119 and 110 never carry a "Japanese only" label, so nothing discourages an emergency call. **Not yet:** the 「今日はここまで」 wrap-up (its endpoint comes later), and the "for someone else" grouping in the support sheet (the screen doesn't receive flags, only contacts).
+
 ---
 
 ## 10. Infrastructure as code
