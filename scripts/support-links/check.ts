@@ -25,8 +25,11 @@ const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"'
 
 /** What a tag contributes to the readable text: image alt text, and the number of a tap-to-call link. */
 function readableParts(tag: string): string {
-  const parts = [...tag.matchAll(/\balt\s*=\s*"([^"]*)"/gi), ...tag.matchAll(/\bhref\s*=\s*"tel:([^"]*)"/gi)];
-  const readable = parts.map((match) => match[1]).join(" ");
+  const parts = [
+    ...tag.matchAll(/\balt\s*=\s*(?:"([^"]*)"|'([^']*)')/gi),
+    ...tag.matchAll(/\bhref\s*=\s*(?:"tel:([^"]*)"|'tel:([^']*)')/gi),
+  ];
+  const readable = parts.map((match) => match[1] ?? match[2] ?? "").join(" ");
   // Inline tags join text (a word split by furigana markup stays one word); others separate it.
   if (INLINE_TAG.test(tag) && readable === "") return "";
   return ` ${readable} `;
@@ -42,27 +45,49 @@ export function visibleText(html: string): string {
   const text = html
     .replace(/<(script|style|noscript|template)\b[\s\S]*?<\/\1\s*>/gi, " ")
     .replace(/<!--[\s\S]*?-->/g, " ")
-    .replace(/<rt>[\s\S]*?<\/rt>/gi, "")
+    .replace(/<rt\b[^>]*>[\s\S]*?<\/rt\s*>/gi, "")
     .replace(/<[^>]*>/g, readableParts)
-    .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) => String.fromCodePoint(Number.parseInt(hex, 16)))
-    .replace(/&#([0-9]+);/g, (_, dec: string) => String.fromCodePoint(Number.parseInt(dec, 10)))
+    .replace(/&#x([0-9a-f]+);/gi, (entity, hex: string) => fromCodePoint(Number.parseInt(hex, 16), entity))
+    .replace(/&#([0-9]+);/g, (entity, dec: string) => fromCodePoint(Number.parseInt(dec, 10), entity))
     .replace(/&([a-z]+);/gi, (entity, name: string) => ENTITIES[name.toLowerCase()] ?? entity);
   return normaliseForMatch(text);
+}
+
+/** A numeric entity outside Unicode (malformed HTML) stays as written instead of throwing. */
+function fromCodePoint(codePoint: number, entity: string): string {
+  return codePoint <= 0x10ffff ? String.fromCodePoint(codePoint) : entity;
+}
+
+/** The error codes that mean the host doesn't exist any more: an expired or deleted domain. */
+const GONE_CODES = new Set(["ENOTFOUND", "EAI_NONAME"]);
+
+function errorCode(error: unknown): string | undefined {
+  const cause = error instanceof Error ? (error.cause as { code?: unknown } | undefined) : undefined;
+  return typeof cause?.code === "string" ? cause.code : undefined;
+}
+
+function describeError(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  const code = errorCode(error);
+  return code ? `${message} (${code})` : message;
 }
 
 const SOFT_STATUSES = new Set([403, 408, 425, 429]);
 
 async function checkOnce(link: CheckedLink, deps: CheckDeps): Promise<LinkResult> {
   let response: Response;
+  let body: string;
   try {
     response = await deps.fetch(link.url, {
       headers: { "user-agent": BROWSER_USER_AGENT, "accept-language": "ja,en;q=0.8" },
       redirect: "follow",
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
+    // Read inside the try: the timeout also covers the body, and a slow page must not crash the run.
+    body = await response.text();
   } catch (error) {
-    const reason = `request failed: ${error instanceof Error ? error.message : String(error)}`;
-    return { ok: false, severity: "soft", reason };
+    const gone = GONE_CODES.has(errorCode(error) ?? "");
+    return { ok: false, severity: gone ? "hard" : "soft", reason: `request failed: ${describeError(error)}` };
   }
   if (response.status !== 200) {
     const soft = SOFT_STATUSES.has(response.status) || response.status >= 500;
@@ -74,7 +99,7 @@ async function checkOnce(link: CheckedLink, deps: CheckDeps): Promise<LinkResult
     const reason = `ended on ${new URL(finalUrl).hostname}, not ${link.expectedDomain}`;
     return { ok: false, severity: "hard", reason };
   }
-  if (!visibleText(await response.text()).includes(normaliseForMatch(link.expectedText))) {
+  if (!visibleText(body).includes(normaliseForMatch(link.expectedText))) {
     return { ok: false, severity: "hard", reason: `page no longer shows "${link.expectedText}"` };
   }
   return { ok: true, finalUrl };

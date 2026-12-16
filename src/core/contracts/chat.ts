@@ -8,6 +8,14 @@ export const ASSISTANT_MESSAGE_MAX_CHARS = 6_000;
 export const MAX_MESSAGES = 100;
 export const MAX_STATE_TOKEN_LENGTH = 2_048;
 
+/**
+ * Support contact ids, shared by the contact list, the conversation token and the stream events.
+ * Sized so the worst case (every id at full length, every flag) still fits in one token.
+ */
+export const MAX_RESOURCE_IDS = 30;
+export const RESOURCE_ID_MAX_LENGTH = 32;
+export const resourceIdsSchema = z.array(z.string().min(1).max(RESOURCE_ID_MAX_LENGTH)).max(MAX_RESOURCE_IDS);
+
 const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
 /** Length in visible characters: 👨‍👩‍👧 counts as one, not eight (03 §4). */
@@ -24,7 +32,7 @@ export const TOO_LONG = "too_long";
  * Raw UTF-16 units allowed per visible character. Combining marks can stack many code units on one
  * visible character, so without a raw cap "a" + 100,000 accents would count as 1 and reach Claude.
  */
-const RAW_UNITS_PER_CHARACTER = 8;
+const RAW_UNITS_PER_CHARACTER = 16; // a family emoji is 11; the longest common sequences stay under 16
 
 const INVISIBLE = /[​-‍⁠﻿]/g;
 
@@ -112,7 +120,7 @@ export const ERROR_CODES = [
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
-const resourceIds = z.array(z.string().min(1).max(64)).max(50);
+const resourceIds = resourceIdsSchema;
 
 export const chatEventSchema = z.discriminatedUnion("type", [
   z

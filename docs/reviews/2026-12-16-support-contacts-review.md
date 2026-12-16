@@ -28,3 +28,22 @@ Both found 119/110 could appear below lines that might be closed. All findings b
 | 17 | Docs disagreed with code (FR5 `foreign_resident`, example ids) | A | 01, 02, 03, 06 updated |
 
 **Deferred, by decision:** marking lines that are closed *right now* needs the current time on the screen, so it belongs to the chat screen (step 4).
+
+## Second round: re-review of the fixes
+
+Both reviewers re-checked commit `f3f02d8`. Review A confirmed all five of its Major findings and six of eight minors fixed; review B confirmed 119/110 first in every card. Both found new problems, several caused by the fixes themselves (the card now showed too much):
+
+| # | Finding | Found by | Resolution |
+|---|---|---|---|
+| 18 | A teen only venting (`harm_to_others`) saw the child abuse line third, the same reporting feel just removed with #9110 | B | Dropped teen + `harm_to_others` from 189. **Kept** teen + `other_at_risk` (B suggested dropping it): FR5.1 lists 189 for a teen worried about a friend, who may be hurt at home. Ruled by the developer |
+| 19 | Teen + abuse showed 13 contacts, including lines for violence between adult partners | B | #8008 and the DV相談＋ chat are adults only; DV相談＋'s phone line stays for everyone (it also takes dating violence) |
+| 20 | An adult DV victim saw children's lines unexplained | B | 24時間子供SOSダイヤル notes it is for children under 18; 189 stays (adults call it to report abuse of a child) |
+| 21 | よりそい counted as an English line at 3 a.m., though its other-language service runs 10:00–22:00 | A, B | Removed its `english` clause; it still shows for every crisis flag, with its hours. The screen (step 4) will say when no English line is open |
+| 22 | "www", "ok" or one romaji word switched on English contacts | A, B | At least two Latin words and no Japanese script |
+| 23 | A domain that no longer exists was a soft failure, so it only warned, forever | A | DNS lookup failures (`ENOTFOUND`) are hard; on the weekly run, unreachable sites also open the issue, so a site that always blocks the runner can't go unchecked unseen (B) |
+| 24 | An error while reading a slow page's body crashed the whole run and lost every result | A | Body read inside the error handling (soft failure); each link guarded so a checker bug fails that link only |
+| 25 | `<rt>` with attributes, single-quoted `alt`, and an out-of-range entity (which threw) | A | All handled; チャイルドライン chat now checks 「チャットができる人」 |
+| 26 | The raw length cap rejected 2,000 family emoji | A | 16 code units per visible character |
+| 27 | Ids up to 50 × 32 characters passed the schemas but overflowed the token | A | One shared limit (30 ids × 32 characters) for the list, the token and the events; the test signs the true worst case |
+
+**Not changed, by decision:** text hidden with CSS still counts (the check can't render styles; specific expected text is the protection); scheduled workflows pausing after 60 days applies only to public repos (note for when the repo goes public); every entry carries the same date because all were checked that day; "also takes calls about someone else" isn't added to いのちの電話 because their site doesn't say so; Korean or Thai writers don't get the English contacts because the app supports Japanese and English only (FR2).

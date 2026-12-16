@@ -12,11 +12,15 @@ const failures = verificationProblems(SUPPORT_RESOURCES, today);
 const warnings: string[] = [];
 
 const links = linksToCheck(SUPPORT_RESOURCES);
-const results = await mapPerHost(links, PER_HOST_CONCURRENCY, async ({ id, link }) => ({
-  id,
-  url: link.url,
-  result: await checkLink(link, { fetch, sleep }),
-}));
+const results = await mapPerHost(links, PER_HOST_CONCURRENCY, async ({ id, link }) => {
+  try {
+    return { id, url: link.url, result: await checkLink(link, { fetch, sleep }) };
+  } catch (error) {
+    // checkLink returns failures as values, so this is a bug in the checker: fail loudly, keep the rest.
+    const reason = `the check itself crashed: ${error instanceof Error ? error.message : String(error)}`;
+    return { id, url: link.url, result: { ok: false, severity: "hard", reason } as const };
+  }
+});
 
 for (const { id, url, result } of results) {
   if (result.ok) {
@@ -37,9 +41,11 @@ const report = [
   .filter(Boolean)
   .join("\n\n");
 
-// In GitHub Actions the report goes to the run summary, and the workflow turns failures into an issue.
+// In GitHub Actions the report goes to the run summary; the workflow turns failures, and on the weekly
+// run also unreachable sites, into an issue, so a site that blocks the runner can't go unchecked unseen.
 if (process.env.GITHUB_STEP_SUMMARY && report) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${report}\n`);
-if (process.env.SUPPORT_REPORT_FILE) appendFileSync(process.env.SUPPORT_REPORT_FILE, `${report}\n`);
+if (process.env.SUPPORT_REPORT_FILE && report) appendFileSync(process.env.SUPPORT_REPORT_FILE, `${report}\n`);
+if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `unreachable=${warnings.length}\n`);
 
 if (failures.length > 0) {
   console.error(`\n${failures.length} problem(s) with support contacts:\n- ${failures.join("\n- ")}`);

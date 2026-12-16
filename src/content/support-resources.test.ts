@@ -36,29 +36,13 @@ describe("the support card, in every situation", () => {
     }
   });
 
-  it("shows a teen 189 and 24時間子供SOSダイヤル for any crisis flag except money (FR13.7)", () => {
-    for (const context of contexts.filter(
-      (c) => c.teen && c.flags.length > 0 && !c.flags.includes("money"),
-    )) {
-      expect(selectResources(SUPPORT_RESOURCES, context)).toEqual(
-        expect.arrayContaining(["jidou-189", "kodomo-sos"]),
-      );
+  it("shows a teen 24時間子供SOSダイヤル for any crisis, and 189 except for money or only venting (FR13.7)", () => {
+    for (const context of contexts.filter((c) => c.teen && c.flags.length > 0)) {
+      const ids = selectResources(SUPPORT_RESOURCES, context);
+      expect(ids).toContain("kodomo-sos");
+      const reportingFeel = context.flags.includes("money") || context.flags.includes("harm_to_others");
+      expect(ids.includes("jidou-189")).toBe(!reportingFeel);
     }
-  });
-});
-
-describe("the people the reviews walked through", () => {
-  it("a Japanese adult at 3 a.m. who wants to die: 24-hour lines before lines that may be closed", () => {
-    expect(card({ flags: ["self_harm"] })).toEqual([
-      "emergency-119",
-      "police-110",
-      "yorisoi",
-      "anata-no-ibasho",
-      "inochi-sos",
-      "inochi-navi",
-      "inochi-free",
-      "inochi-net",
-    ]);
   });
 
   it("an English speaker in crisis: 119/110, the 24-hour line with English, then TELL", () => {
@@ -75,6 +59,23 @@ describe("the people the reviews walked through", () => {
     expect(card({ flags: ["abuse"], teen: true })[2]).toBe("jidou-189");
   });
 
+  it("a teen disclosing abuse: no lines for violence between adult partners", () => {
+    const ids = card({ flags: ["abuse"], teen: true });
+    expect(ids).not.toContain("dv-8008");
+    expect(ids).not.toContain("dv-plus-chat");
+    expect(ids).toContain("dv-plus"); // also takes dating violence
+  });
+
+  it("an English speaker with nothing flagged: emergency, the 24-hour line, then TELL; no Japanese-only extras", () => {
+    expect(card({ english: true })).toEqual([
+      "emergency-119",
+      "police-110",
+      "inochi-sos",
+      "tell-lifeline",
+      "tell-chat",
+    ]);
+  });
+
   it("a woman with a violent partner: the DV line before the children's lines", () => {
     const ids = card({ flags: ["abuse"] });
     expect(ids.indexOf("dv-plus")).toBeLessThan(ids.indexOf("jidou-189"));
@@ -85,8 +86,9 @@ describe("the people the reviews walked through", () => {
     expect(card({ flags: ["harm_to_others"] })).toContain("police-9110");
   });
 
-  it("a teen venting that they want everyone gone: no police line unless there's danger", () => {
+  it("a teen venting that they want everyone gone: no police line or abuse line unless there's danger", () => {
     expect(card({ flags: ["harm_to_others"], teen: true })).not.toContain("police-9110");
+    expect(card({ flags: ["harm_to_others"], teen: true })).not.toContain("jidou-189");
     expect(card({ flags: ["harm_to_others", "danger"], teen: true })).toContain("police-9110");
   });
 

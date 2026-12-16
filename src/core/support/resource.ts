@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_RESOURCE_IDS, RESOURCE_ID_MAX_LENGTH } from "@/core/contracts/chat";
 import { CRISIS_CATEGORIES, type CrisisCategory } from "@/core/safety/rules";
 
 // SupportResource (02 §B): a hand-verified contact, and the rules for when it's shown (FR5, FR5.1, FR13.7).
@@ -59,7 +60,10 @@ export const TIERS = ["emergency", "24h", "limited"] as const;
 export type Tier = (typeof TIERS)[number];
 
 const common = {
-  id: z.string().regex(/^[a-z0-9-]{1,32}$/),
+  id: z
+    .string()
+    .regex(/^[a-z0-9-]+$/)
+    .max(RESOURCE_ID_MAX_LENGTH),
   tier: z.enum(TIERS),
   name: localized,
   /** Shown as written; says so plainly when hours vary or the organisation's own pages disagree. */
@@ -104,7 +108,7 @@ export type SupportResource = z.infer<typeof supportResourceSchema>;
 export const supportResourceListSchema = z
   .array(supportResourceSchema)
   .min(1)
-  .max(50)
+  .max(MAX_RESOURCE_IDS)
   .superRefine((resources, ctx) => {
     const seen = new Set<string>();
     for (const resource of resources) {
@@ -125,9 +129,12 @@ export interface SelectionContext {
 
 const JAPANESE_SCRIPT = /[぀-ヿ㐀-鿿ｦ-ﾟ]/;
 
-/** A message written in English: Latin words and no Japanese script. */
+/**
+ * A message written in English: no Japanese script and at least two Latin words, so "help me" counts
+ * but "www", "ok" or a single romaji word like "shinitai" don't (the contact list only ever grows).
+ */
 export function isLikelyEnglish(text: string): boolean {
-  return !JAPANESE_SCRIPT.test(text) && /[a-z]{2,}/i.test(text);
+  return !JAPANESE_SCRIPT.test(text) && (text.match(/[a-z]{2,}/gi) ?? []).length >= 2;
 }
 
 /**

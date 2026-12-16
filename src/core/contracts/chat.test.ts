@@ -97,6 +97,11 @@ describe("length and emptiness edge cases", () => {
     expect(both.error && isTooLongOnly(both.error)).toBe(false);
   });
 
+  it("accepts 2,000 family emoji (11 code units each) as 2,000 characters", () => {
+    const family = { ...valid, messages: [user("👨‍👩‍👧‍👦".repeat(USER_MESSAGE_MAX_CHARS))] };
+    expect(chatRequestSchema.safeParse(family).success).toBe(true);
+  });
+
   it("rejects a message made only of invisible characters", () => {
     const invisible = { ...valid, messages: [user("\u200B\u2060 \uFEFF")] };
     expect(chatRequestSchema.safeParse(invisible).success).toBe(false);

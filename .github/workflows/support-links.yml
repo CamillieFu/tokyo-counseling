@@ -40,26 +40,33 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      unreachable: ${{ steps.check.outputs.unreachable }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
       - run: $PNPM install --frozen-lockfile
-      - run: $PNPM run support:check
+      - id: check
+        run: $PNPM run support:check
         env:
           SUPPORT_REPORT_FILE: ${{ env.REPORT }}
       - uses: actions/upload-artifact@v4
-        if: failure()
+        if: always()
         with:
           name: support-report
           path: ${{ env.REPORT }}
           if-no-files-found: ignore
 
   report:
-    # Only for failures nobody is watching: the schedule, a manual run, or main. A PR shows its own red check.
+    # Failures nobody is watching (the schedule, a manual run, main; a PR shows its own red check), and on
+    # the weekly run also unreachable sites: a site that always blocks GitHub would otherwise never be checked.
     needs: check
-    if: failure() && github.event_name != 'pull_request'
+    if: >-
+      always() && github.event_name != 'pull_request' &&
+      (needs.check.result == 'failure' ||
+       (github.event_name == 'schedule' && needs.check.outputs.unreachable != '0' && needs.check.outputs.unreachable != ''))
     runs-on: ubuntu-latest
     permissions:
       issues: write

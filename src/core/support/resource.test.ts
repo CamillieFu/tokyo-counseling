@@ -163,7 +163,11 @@ describe("selectResources", () => {
 describe("English contacts", () => {
   it.each([
     ["I don't want to be here anymore", true],
+    ["help me", true],
     ["もう疲れた", false],
+    ["www", false],
+    ["ok", false],
+    ["shinitai", false],
     ["TELLって英語だけ?", false],
     ["😢", false],
   ])("isLikelyEnglish(%j) → %s", (text, expected) => {

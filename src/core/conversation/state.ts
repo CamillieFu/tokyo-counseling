@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { resourceIdsSchema } from "@/core/contracts/chat";
 import { CRISIS_CATEGORIES, type Signal } from "@/core/safety/rules";
 
 const ONGOING_WINDOW_SECONDS = 30 * 60;
@@ -15,7 +16,7 @@ export const conversationStateSchema = z
     cid: z.string().min(1).max(64),
     teen: z.boolean(),
     flags: z.array(z.enum(CRISIS_CATEGORIES)).max(CRISIS_CATEGORIES.length),
-    resourceIds: z.array(z.string().min(1).max(64)).max(50),
+    resourceIds: resourceIdsSchema,
     libraryVersion: z.string().min(1).max(32),
     /** When the conversation began, in seconds; set once, never refreshed. */
     startedAt: z.number().int().nonnegative(),

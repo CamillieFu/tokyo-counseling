@@ -64,15 +64,7 @@ const resources: SupportResource[] = [
       en: "You can also call about a family member or friend, or about violence at home or sexual violence. From Fukushima: 0120-279-226",
     },
     languages: ["ja", "en", "zh", "ko", "th", "tl", "es"],
-    shownWhen: [
-      ["english"],
-      ["self_harm"],
-      ["danger"],
-      ["other_at_risk"],
-      ["harm_to_others"],
-      ["abuse"],
-      ["money"],
-    ],
+    shownWhen: [["self_harm"], ["danger"], ["other_at_risk"], ["harm_to_others"], ["abuse"], ["money"]],
     source: { url: MHLW_PHONE_LINES, expectedDomain: "mhlw.go.jp", expectedText: "0120-279-338" },
     lastVerified: "2026-12-15",
   },
@@ -124,7 +116,6 @@ const resources: SupportResource[] = [
       ["teen", "self_harm"],
       ["teen", "danger"],
       ["teen", "other_at_risk"],
-      ["teen", "harm_to_others"],
     ],
     source: {
       url: "https://www.cfa.go.jp/policies/jidougyakutai/gyakutai-taiou-dial/",
@@ -140,6 +131,7 @@ const resources: SupportResource[] = [
     phone: "0120-0-78310",
     name: { ja: "24時間子供SOSダイヤル", en: "24-hour Children's SOS Dial" },
     hours: { ja: "24時間、無料", en: "24 hours, free" },
+    note: { ja: "18歳未満の子どものための窓口", en: "For children under 18" },
     languages: ["ja"],
     // Also without teen mode: a child being hurt may never state their age.
     shownWhen: [["teen"], ["abuse"], ["teen_risk"]],
@@ -278,7 +270,7 @@ const resources: SupportResource[] = [
     link: {
       url: "https://childline.or.jp/chat/",
       expectedDomain: "childline.or.jp",
-      expectedText: "チャットで話す",
+      expectedText: "チャットができる人",
     },
     name: { ja: "チャイルドライン チャット", en: "Childline chat" },
     hours: {
@@ -291,7 +283,7 @@ const resources: SupportResource[] = [
     source: {
       url: "https://childline.or.jp/chat/",
       expectedDomain: "childline.or.jp",
-      expectedText: "チャットで話す",
+      expectedText: "チャットができる人",
     },
     lastVerified: "2026-12-15",
   },
@@ -327,7 +319,8 @@ const resources: SupportResource[] = [
     name: { ja: "DV相談＋ チャット", en: "DV Soudan Plus chat" },
     hours: { ja: "毎日 12:00–22:00", en: "Every day, 12:00–22:00" },
     languages: ["ja"],
-    shownWhen: [["abuse"]],
+    // Adults only: #8008 and this chat serve partner violence; a child has 189 and the children's lines.
+    shownWhen: [["abuse", "adult"]],
     source: { url: "https://soudanplus.jp/", expectedDomain: "soudanplus.jp", expectedText: "0120-279-889" },
     lastVerified: "2026-12-15",
   },
@@ -366,7 +359,7 @@ const resources: SupportResource[] = [
       en: "Connects you to the nearest domestic violence support centre",
     },
     languages: ["ja"],
-    shownWhen: [["abuse"]],
+    shownWhen: [["abuse", "adult"]],
     source: {
       url: "https://www.gender.go.jp/policy/no_violence/e-vaw/soudankikan/01.html",
       expectedDomain: "gender.go.jp",

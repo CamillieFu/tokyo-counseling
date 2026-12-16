@@ -26,6 +26,11 @@ describe("visibleText", () => {
     expect(visibleText(html)).toBe("子供の相談 & #9110番番 &bogus; 電話相談は0120-279-889 0120078310 call");
   });
 
+  it("handles furigana tags with attributes, single-quoted attributes and out-of-range entities", () => {
+    const html = `<p>子<rt class="r">こ</rt>供</p><img alt='0120-99-7777'><a href='tel:189'>x</a>&#x110000;`;
+    expect(visibleText(html)).toBe("子供 0120-99-7777 189 x&#x110000;");
+  });
+
   it("doesn't find a number that only appears inside a script", () => {
     expect(visibleText('<script>const tel = "189";</script><p>閉鎖しました</p>')).not.toContain("189");
   });
@@ -82,6 +87,26 @@ describe("checkLink", () => {
     const d = deps(new Error("ECONNRESET"), page("#9110"));
     await expect(checkLink(link, d)).resolves.toMatchObject({ ok: true });
     expect(d.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("fails hard when the domain no longer exists, without retrying", async () => {
+    const gone = new TypeError("fetch failed", {
+      cause: Object.assign(new Error("getaddrinfo"), { code: "ENOTFOUND" }),
+    });
+    const d = deps(gone);
+    await expect(checkLink(link, d)).resolves.toEqual({
+      ok: false,
+      severity: "hard",
+      reason: "request failed: fetch failed (ENOTFOUND)",
+    });
+    expect(d.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("treats a page body that fails mid-read as soft instead of crashing the run", async () => {
+    const broken = page("");
+    Object.defineProperty(broken, "text", { value: () => Promise.reject(new Error("aborted")) });
+    const d = deps(broken, page("#9110"));
+    await expect(checkLink(link, d)).resolves.toMatchObject({ ok: true });
   });
 
   it("reports a request that keeps failing as soft, even when what's thrown isn't an Error", async () => {
