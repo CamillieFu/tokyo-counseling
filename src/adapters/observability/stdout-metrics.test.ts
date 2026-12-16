@@ -15,6 +15,13 @@ describe("stdout metrics", () => {
     expect(Object.keys(parsed).sort()).toEqual(["at", "kind", "metric", "status"]);
   });
 
+  it("never lets a tag overwrite the metric's name or time", () => {
+    const lines: string[] = [];
+    createStdoutMetrics((line) => lines.push(line)).count("reply_refusal", { metric: "spoofed", at: "x" });
+    expect(JSON.parse(lines[0] ?? "")).toMatchObject({ metric: "reply_refusal" });
+    expect(JSON.parse(lines[0] ?? "").at).not.toBe("x");
+  });
+
   it("has a no-op for places that don't report", () => {
     expect(() => NO_METRICS.count("reply_refusal")).not.toThrow();
   });

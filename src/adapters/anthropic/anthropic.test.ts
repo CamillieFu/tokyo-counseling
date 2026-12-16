@@ -8,11 +8,8 @@ import {
   toStopReason,
 } from "@/adapters/anthropic/chat-model";
 import type { AnthropicCalls } from "@/adapters/anthropic/client";
-import {
-  conversationAsData,
-  createAnthropicSafetyClassifier,
-  failureKind,
-} from "@/adapters/anthropic/safety-classifier";
+import { failureKind } from "@/adapters/anthropic/errors";
+import { conversationAsData, createAnthropicSafetyClassifier } from "@/adapters/anthropic/safety-classifier";
 import type { ChatModelEvent, ChatModelInput } from "@/ports/chat-model";
 import type { Metrics } from "@/ports/metrics";
 import { CLASSIFIER_TIMEOUT_MS } from "@/ports/safety-classifier";
@@ -132,6 +129,23 @@ describe("Anthropic chat model", () => {
     expect(metrics.count).toHaveBeenCalledWith("reply_refusal", { category: "general_harms" });
   });
 
+  it("counts a reply that fails, by kind and status, but not one cancelled because the person left", async () => {
+    const metrics = metricsSpy();
+    const failing = streamOf([textDelta("a"), stopWith("end_turn")], 1);
+    await expect(collect(chatModel(failing, metrics).stream(input()))).rejects.toBeInstanceOf(APIError);
+    expect(metrics.count).toHaveBeenCalledWith("reply_failure", { kind: "api_error", status: 529 });
+
+    const quiet = metricsSpy();
+    const aborted: AnthropicCalls = {
+      stream: vi.fn(async () => Promise.reject(new APIUserAbortError())),
+      create: vi.fn(),
+    };
+    await expect(collect(chatModel(aborted, quiet).stream(input()))).rejects.toBeInstanceOf(
+      APIUserAbortError,
+    );
+    expect(quiet.count).not.toHaveBeenCalled();
+  });
+
   it("lets an error thrown mid-stream propagate, after the text that arrived", async () => {
     const calls = streamOf([textDelta("a"), textDelta("b"), stopWith("end_turn")], 1);
     const seen: ChatModelEvent[] = [];
@@ -247,6 +261,15 @@ describe("Anthropic safety classifier", () => {
     const { classifier, metrics } = classifierWith(async () => answer("", "refusal"));
     await expect(classifyWith(classifier)).resolves.toEqual({ kind: "refused" });
     expect(metrics.count).toHaveBeenCalledWith("classifier_refusal", { category: "none" });
+  });
+
+  it("counts our own deadline as a timeout, even though the SDK reports it as an abort", async () => {
+    const { classifier, metrics } = classifierWith(async () => Promise.reject(new APIUserAbortError()));
+    const deadline = AbortSignal.abort(new DOMException("deadline", "TimeoutError"));
+    await expect(classifier.classify({ messages: MESSAGES, signal: deadline })).resolves.toEqual({
+      kind: "failed",
+    });
+    expect(metrics.count).toHaveBeenCalledWith("classifier_failure", { kind: "timeout" });
   });
 
   it("names each failure kind distinctly", () => {

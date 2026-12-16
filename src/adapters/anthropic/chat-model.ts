@@ -1,5 +1,6 @@
 import type { StopReason as AnthropicStopReason } from "@anthropic-ai/sdk/resources/messages/messages";
 import type { AnthropicCalls } from "@/adapters/anthropic/client";
+import { failureKind } from "@/adapters/anthropic/errors";
 import { buildSystemPrompt, buildTurnContext } from "@/principles/prompt";
 import type { ChatModel, ChatModelEvent, StopReason } from "@/ports/chat-model";
 import type { Metrics } from "@/ports/metrics";
@@ -8,7 +9,10 @@ import type { Metrics } from "@/ports/metrics";
 // and the conversation are cached, and the per-turn context goes last so it never breaks the cache.
 
 export const REPLY_MAX_TOKENS = 1_024;
-/** Bounds a request that never finishes (the use case also stops waiting after a 30 s stall). */
+/**
+ * How long to wait for the response to start (the SDK times the request until headers arrive). A
+ * stream that starts and then hangs is bounded by the use case's 30 s stall and its abort instead.
+ */
 export const REPLY_TIMEOUT_MS = 60_000;
 
 /** Only a complete reply is signed: anything cut short or declined is never sent back to Claude (06 §3). */
@@ -49,39 +53,46 @@ export function createAnthropicChatModel({
           },
         ],
       }));
-      const events = await calls.stream(
-        {
-          model,
-          max_tokens: REPLY_MAX_TOKENS,
-          output_config: { effort: "low" },
-          system: [
-            { type: "text", text: buildSystemPrompt(input.mode), cache_control: { type: "ephemeral" } },
-          ],
-          messages: [
-            ...messages,
-            {
-              role: "system",
-              content: buildTurnContext({
-                flags: input.flags,
-                language: input.language,
-                screenLocale: input.screenLocale,
-              }),
-            },
-          ],
-        },
-        // One retry for a dropped connection or overload, never for a refusal; a disconnect cancels it.
-        { signal: input.signal, maxRetries: 1, timeout: REPLY_TIMEOUT_MS },
-      );
       let stop: StopReason | undefined;
-      for await (const event of events) {
-        if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
-          yield { type: "text", delta: event.delta.text };
-        } else if (event.type === "message_delta" && event.delta.stop_reason) {
-          stop = toStopReason(event.delta.stop_reason);
-          if (stop === "refusal") {
-            metrics.count("reply_refusal", { category: event.delta.stop_details?.category ?? "none" });
+      try {
+        const events = await calls.stream(
+          {
+            model,
+            max_tokens: REPLY_MAX_TOKENS,
+            output_config: { effort: "low" },
+            system: [
+              { type: "text", text: buildSystemPrompt(input.mode), cache_control: { type: "ephemeral" } },
+            ],
+            messages: [
+              ...messages,
+              {
+                role: "system",
+                content: buildTurnContext({
+                  flags: input.flags,
+                  language: input.language,
+                  screenLocale: input.screenLocale,
+                }),
+              },
+            ],
+          },
+          // One retry for a dropped connection or overload, never for a refusal; a disconnect cancels it.
+          { signal: input.signal, maxRetries: 1, timeout: REPLY_TIMEOUT_MS },
+        );
+        for await (const event of events) {
+          if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
+            yield { type: "text", delta: event.delta.text };
+          } else if (event.type === "message_delta" && event.delta.stop_reason) {
+            stop = toStopReason(event.delta.stop_reason);
+            if (stop === "refusal") {
+              metrics.count("reply_refusal", { category: event.delta.stop_details?.category ?? "none" });
+            }
           }
         }
+      } catch (error) {
+        // Counted unless the person left or the turn ended: why replies fail must be visible to ops.
+        const failure = failureKind(error, input.signal);
+        if (failure.kind !== "aborted") metrics.count("reply_failure", failure);
+        throw error;
       }
       yield { type: "stop", reason: stop ?? "max_tokens" };
     },

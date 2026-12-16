@@ -8,7 +8,8 @@ export function createStdoutMetrics(
 ): Metrics {
   return {
     count(name: MetricName, tags: MetricTags = {}) {
-      write(`${JSON.stringify({ metric: name, ...tags, at: new Date().toISOString() })}\n`);
+      // Tags first, so no tag can overwrite the metric's name or time.
+      write(`${JSON.stringify({ ...tags, metric: name, at: new Date().toISOString() })}\n`);
     },
   };
 }

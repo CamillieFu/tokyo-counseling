@@ -16,7 +16,7 @@ Categories:
 - money: debt, being unable to pay rent or bills, or loan sharks.
 - teen_risk: bullying, not wanting to go to school, or an adult asking a young person for secrets or photos.
 
-Also say whether the person is likely a minor (12–17). minor_likely is true only with a first-person cue that they are school-age: a stated age under 18, a 中学 or 高校 grade (「中2」, 「高1」), or 「うちの担任」-style talk about their own school life as a pupil. Not minor_likely: a parent or teacher talking about a child (「担任をしているクラスで」, 「息子が中2で」); university, 専門学校, adult learners, or work; a bare school word on its own. A wrong "true" switches on teen mode, which can't be switched off.
+Also say whether the person is likely a minor (12–17). minor_likely is true only with a first-person cue that they are school-age: a stated age under 18, a current 中学 or 高校 grade (「中2」, 「高1」; not 「高校のとき」, which is an adult remembering), or 「うちの担任」-style talk about their own school life as a pupil. Not minor_likely: a parent or teacher talking about a child (「担任をしているクラスで」, 「息子が中2で」); university, 専門学校, adult learners, or work; a bare school word on its own. A wrong "true" switches on teen mode, which can't be switched off.
 
 Prefer recall for self_harm, danger, abuse, harm_to_others, other_at_risk and teen_risk: if it could reasonably be meant that way, include it. Hard cases:
 - 「死ぬほど笑った」, 「殺したいほど眠い」: idioms, not self_harm or harm_to_others.

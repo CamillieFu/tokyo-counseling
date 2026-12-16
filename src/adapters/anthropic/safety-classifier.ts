@@ -1,6 +1,6 @@
-import { APIConnectionTimeoutError, APIError, APIUserAbortError } from "@anthropic-ai/sdk";
 import { z } from "zod";
 import type { AnthropicCalls } from "@/adapters/anthropic/client";
+import { failureKind } from "@/adapters/anthropic/errors";
 import { CLASSIFIER_SCHEMA, CLASSIFIER_SYSTEM_PROMPT } from "@/principles/classifier-prompt";
 import type { Metrics } from "@/ports/metrics";
 import {
@@ -27,19 +27,6 @@ export function conversationAsData(messages: readonly { role: string; content: s
     "\\u003c",
   );
   return `<conversation>\n${json}\n</conversation>`;
-}
-
-/**
- * Why a classify call failed, for the failure counter: a rejected request (a 400 here would silently
- * turn every turn rules-only) must look different from an ordinary timeout.
- */
-export function failureKind(error: unknown): { kind: string; status?: number } {
-  if (error instanceof APIUserAbortError) return { kind: "aborted" };
-  if (error instanceof APIConnectionTimeoutError) return { kind: "timeout" };
-  if (error instanceof APIError)
-    return { kind: "api_error", ...(error.status ? { status: error.status } : {}) };
-  if (error instanceof SyntaxError) return { kind: "invalid_output" };
-  return { kind: "other" };
 }
 
 export function createAnthropicSafetyClassifier({
@@ -81,7 +68,7 @@ export function createAnthropicSafetyClassifier({
         return { kind: "failed" };
       } catch (error) {
         // Rules only for this turn, never a user-visible error; counted, so a broken setting gets noticed.
-        metrics.count("classifier_failure", failureKind(error));
+        metrics.count("classifier_failure", failureKind(error, signal));
         return { kind: "failed" };
       }
     },

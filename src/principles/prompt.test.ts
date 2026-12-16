@@ -11,20 +11,25 @@ const SERVICE_NAMES = [
   "いのちの電話",
   "よりそい",
   "チャイルドライン",
-  "TELL",
+  "tell lifeline",
   "法テラス",
   "あなたのいばしょ",
-  "DV相談",
+  "dv相談",
+  "子供sos",
+  "こころの耳",
+  "消費者ホットライン",
 ];
 
-/** Only 119, 110 and 189 may appear: any other run of 3+ digits (ASCII or full-width), any link or domain, any service name fails. */
-function expectNoContacts(text: string) {
-  const numbers = (text.normalize("NFKC").match(/\d{3,}/g) ?? []).filter(
-    (n) => !["119", "110", "189"].includes(n),
-  );
+/**
+ * Only 119, 110 and 189 may appear: any other run of 3+ digits, any link or domain, any service name
+ * fails. Normalised first (NFKC, lower-case), so full-width or differently cased forms can't slip by.
+ */
+function expectNoContacts(raw: string) {
+  const text = raw.normalize("NFKC").toLowerCase();
+  const numbers = (text.match(/\d{3,}/g) ?? []).filter((n) => !["119", "110", "189"].includes(n));
   expect(numbers).toEqual([]);
-  expect(text).not.toMatch(/https?:\/\/|www\.|\.(?:jp|com|org|net)\b/i);
-  for (const name of SERVICE_NAMES) expect(text).not.toContain(name);
+  expect(text).not.toMatch(/https?:\/\/|www\.|\.(?:jp|com|org|net)\b/);
+  for (const name of SERVICE_NAMES) expect(text).not.toContain(name.normalize("NFKC").toLowerCase());
 }
 
 describe("the principles library", () => {
@@ -75,6 +80,8 @@ describe("buildSystemPrompt", () => {
     const teen = buildSystemPrompt("teen");
     expect(teen).toContain("きもちメモ");
     expect(teen).toContain("今夜は、家に帰っても大丈夫そう？");
+    expect(teen).toContain("助けてくれる大人は、あなたを責めたりしないよ");
+    expect(teen).not.toContain("あなたが責められることはない");
     expect(teen).not.toContain("あなたのほうは、大丈夫ですか");
   });
 
@@ -86,6 +93,24 @@ describe("buildSystemPrompt", () => {
     expect(adult).not.toContain("あなたのせいじゃない");
     expect(adult).toContain("if–then plan");
     expect(teen).not.toContain("if–then plan");
+  });
+
+  it("orders the questions and keeps help unwritten when someone at home may see the phone", () => {
+    for (const mode of MODES) {
+      expect(buildSystemPrompt(mode)).toMatch(
+        /immediate danger, then thoughts of suicide, then safety at home/,
+      );
+    }
+    expect(buildSystemPrompt("anonymous")).toMatch(
+      /Nothing in writing if someone at home may see their phone/,
+    );
+    expect(buildSystemPrompt("anonymous")).toMatch(/weapon, place or time is named, treat it as intent/);
+  });
+
+  it("uses polite Japanese for adults and casual for teens in the same guidance", () => {
+    expect(buildSystemPrompt("anonymous")).toContain("そばには行けませんが");
+    expect(buildSystemPrompt("teen")).toContain("そばには行けないけど");
+    expect(buildSystemPrompt("anonymous")).not.toContain("そばには行けないけど");
   });
 
   it("is identical across calls, so the provider can cache it", () => {

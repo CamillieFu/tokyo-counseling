@@ -21,3 +21,20 @@ All findings were verified against the code and fixed in one commit.
 | 10 | A stalled reply was never cancelled at Anthropic; the stream call had no timeout | A | The use case aborts the reply's request whenever the turn ends; a 60 s timeout; the classifier keeps its own signal so a late answer still adds the card (caught while fixing: aborting it with the stream would have lost cards) |
 | 11 | Production would start with an uncapped Anthropic client once the other blockers were fixed | A | `spendCeiling` in the environment guard: production refuses until GatedAnthropic exists |
 | 12 | Messages were sent as strings except the latest (possibly breaking the cached prefix); the SDK reads `ANTHROPIC_BASE_URL` from the environment; the "no numbers" test missed full-width digits, domains and service names, and only checked one prompt; some tests claimed more than they checked; the docs said fallbacks were enabled and messages were tag-wrapped | A | Every message as text blocks; an explicit base URL; the contacts test covers all three prompts with full-width digits, domains and service names; tightened tests (exact options, a mid-stream error, real block starts, no network at startup); docs corrected |
+
+## Second round: re-review of the fixes
+
+Review A confirmed all nine code findings resolved (two with small follow-ups); review B confirmed 14 of 16 prompt findings resolved and 2 partly. Nothing critical. New findings, fixed in one commit:
+
+| # | Finding | Found by | Resolution |
+|---|---|---|---|
+| 13 | Seven principles ask a question, with no order: a teen flagged for self-harm and abuse got two "ask first" rules | B | The safety header says one question per reply, in order: immediate danger, thoughts of suicide, safety at home, anything else |
+| 14 | "Help them send a short message" clashed with never suggesting something an abuser could find | B | Nothing in writing if someone at home may see their phone: help them remember the words instead |
+| 15 | 「話しても、あなたが責められることはないよ」 is a promise an abuser can break; the teen abuse rule packed about seven directives; "first ask" could ignore what they'd already said | B | 「助けてくれる大人は、あなたを責めたりしないよ」 (true); split into danger, ongoing and words rules; one warm line first, the safety question only if they haven't said, the script adapted to what they told you |
+| 16 | "Read which" (venting or intent) had no default | B | If in doubt, or a weapon, place or time is named, treat it as intent |
+| 17 | The adult version of the "can't come to you" line was casual; 「高校のとき」 could flag an adult as a minor | B | Polite adult and casual teen versions; only a current grade counts |
+| 18 | Classifier timeouts were counted as aborts (our 2 s deadline fires before the SDK's timer), so a slow-classifier alert would never fire | A | `failureKind` reads the deadline's reason; tested on the real path (an abort with a `TimeoutError` reason) |
+| 19 | A rejected reply setting showed the person a calm error but counted nothing | A | `reply_failure` by kind and status; not counted when the person left |
+| 20 | The 60 s timeout's comment overstated it; the no-contacts test missed full-width domains and case; a tag could overwrite the metric's name | A | Comment corrected; text normalised before every check, more service names; tags written before name and time |
+
+**Kept, by decision:** an adult venting 「上司殺したい」 sees the police advice line (#9110) on the card, as FR5.1 lists; the reply itself stays gentle. A softer card for adults who are only venting is noted for the UI pass.
