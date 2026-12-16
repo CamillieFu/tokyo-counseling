@@ -14,10 +14,7 @@ export default function PrivacyPage() {
   return (
     <main className={styles.page}>
       <div className={styles.exit}>
-        <QuickExit
-          label={`${MESSAGES.ja.quickExit} / ${MESSAGES.en.quickExit}`}
-          help={MESSAGES.ja.quickExitHelp}
-        />
+        <QuickExit label={MESSAGES.ja.quickExit} help={MESSAGES.ja.quickExitHelp} />
       </div>
       <h1>{MESSAGES.ja.privacyTitle}</h1>
       <PrivacySummary text={MESSAGES.ja} lang="ja" />

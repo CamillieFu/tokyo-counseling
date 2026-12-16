@@ -60,14 +60,13 @@
 }
 
 .exit {
+  min-width: var(--tap-target);
   min-height: var(--tap-target);
-  padding: 0 var(--space-2);
   border: none;
   background: transparent;
   color: var(--color-text-muted);
-  font: inherit;
-  font-size: var(--text-sm);
-  white-space: nowrap;
+  font-size: 1.5rem;
+  line-height: 1;
   cursor: pointer;
 }
 

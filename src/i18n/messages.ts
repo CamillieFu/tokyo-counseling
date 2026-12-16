@@ -14,14 +14,14 @@ const ja = {
   notice:
     "返事を書くために、メッセージは米国のAnthropicに送られます。陽だまりは会話を保存しません（Anthropicは最大30日間保管し、安全確認が必要な場合はもっと長くなることがあります）。",
   noticeLink: "くわしく",
-  quickExitHint: "右上の「すぐ閉じる」かEscキーで、すぐに別のページに切り替わり、この会話は消えます。",
+  quickExitHint: "右上の × かEscキーで、すぐに別のページに切り替わり、この会話は消えます。",
   privacyTitle: "陽だまりと、あなたの言葉",
   privacyPoints: [
     "陽だまりはAIで、人ではありません。",
     "返事を書くために、メッセージは米国のAnthropicに送られます。Anthropicは最大30日間保管し、安全確認が必要なものはそれより長く保管することがあります。",
     "陽だまりは会話を保存しません。会話はこのタブの中だけにあり、30分操作がないと消えます。",
     "陽だまりは誰にも連絡できません。警察や家族などに知らせることもありません。",
-    "「すぐ閉じる」は痕跡を減らしますが、ブラウザの履歴などをすべて消すことはできません。",
+    "右上の × は痕跡を減らしますが、ブラウザの履歴などをすべて消すことはできません。",
   ],
   privacyDraft: "これは要約の下書きです。正式なプライバシーポリシーは法的な確認のあとで公開します。",
   privacyBack: "陽だまりへ戻る",
@@ -89,14 +89,14 @@ const en: Messages = {
     "To write replies, your messages are sent to Anthropic in the US. Hidamari doesn't keep your conversation (Anthropic keeps it for up to 30 days, longer if a safety review is needed).",
   noticeLink: "More",
   quickExitHint:
-    "“Leave quickly” at the top, or the Esc key, switches straight to another page and clears this conversation.",
+    "The × at the top right, or the Esc key, switches straight to another page and clears this conversation.",
   privacyTitle: "Hidamari and your words",
   privacyPoints: [
     "Hidamari is an AI, not a person.",
     "To write replies, your messages are sent to Anthropic in the US. Anthropic keeps them for up to 30 days, and longer if a message needs a safety review.",
     "Hidamari doesn't store your conversation. It stays in this browser tab and is cleared after 30 minutes without activity.",
     "Hidamari can't contact anyone, including the police or your family.",
-    "“Leave quickly” reduces traces but can't remove everything, such as your browser history.",
+    "The × at the top right reduces traces but can't remove everything, such as your browser history.",
   ],
   privacyDraft: "This is a draft summary; the full privacy policy follows legal review.",
   privacyBack: "Back to Hidamari",
