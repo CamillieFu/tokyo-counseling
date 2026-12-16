@@ -323,6 +323,8 @@ Reply in the language of the person's latest message. Keep replies short and pla
 
 Sections 2–4 are generated from the principle records (statement, examples, applies_to), not hand-written here.
 
+**As built.** The records live in `src/principles/library.ts` (each with its `priority`, the `modes` it applies to, and the requirement it comes from, which reviewers see and the model doesn't); `buildSystemPrompt(mode)` and `buildTurnContext({ flags, language, screenLocale })` are in `src/principles/prompt.ts`, and the classifier's fixed prompt and schema in `src/principles/classifier-prompt.ts`. The prompt may name only 119, 110 and 189 (tested: no other number or URL can appear in it). The classifier reads the conversation as one JSON array with `<` escaped, so a message can't close the data block or pose as an instruction. The adapters (`src/adapters/anthropic/`) depend on a narrow `AnthropicCalls` interface (one streamed call, one single call), which tests fake and the spending ceiling will wrap. Built against `@anthropic-ai/sdk` 1.16.0, whose types confirm `output_config.effort`, `output_config.format`, `role: "system"` messages, `thinking: { type: "disabled" }` and refusal `stop_details`. Server-side `fallbacks` is beta-only and isn't sent: it never retries `general_harms` refusals anyway, and every refusal is already treated as a crisis signal.
+
 ---
 
 ## 8. Rate limits and the spending ceiling

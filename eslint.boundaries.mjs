@@ -71,6 +71,13 @@ export const boundaries = [
     message: "src/core/safety is a leaf: it may import only zod and itself.",
   }),
   ...allowList({
+    name: "principles",
+    dir: "src/principles",
+    allowed: ["zod$", "@/core/", "@/principles/", relative],
+    message:
+      "src/principles builds prompts from data: it may import only core and other principles (no I/O, no SDK).",
+  }),
+  ...allowList({
     name: "content",
     dir: "src/content",
     allowed: ["zod$", "@/core/", "@/content/", relative],

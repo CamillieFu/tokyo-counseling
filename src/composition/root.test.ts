@@ -30,6 +30,21 @@ describe("buildRoot", () => {
     expect(collected.at(-1)).toMatchObject({ type: "done", sig: expect.stringMatching(/^k1\./) });
   });
 
+  it("uses Claude for replies and the classifier when a key is set, without calling it at startup", () => {
+    expect(() => buildRoot({ ...LOCAL, ANTHROPIC_API_KEY: "sk-ant-test" })).not.toThrow();
+    const error = (() => {
+      try {
+        buildRoot({ ...LOCAL, HIDAMARI_ENV: undefined, ANTHROPIC_API_KEY: "sk-ant-test" });
+      } catch (caught) {
+        return caught;
+      }
+      return undefined;
+    })();
+    // Production still refuses (memory rate limits, local keys), but no longer for the models.
+    expect((error as ConfigurationError).problems).not.toContain("the mock chat model is configured");
+    expect((error as ConfigurationError).problems).not.toContain("the mock safety classifier is configured");
+  });
+
   it("refuses to start in production with the local adapters, listing every problem (ADR 0008)", () => {
     const error = (() => {
       try {
