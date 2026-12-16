@@ -3,10 +3,12 @@ import { randomUUID } from "node:crypto";
 import Anthropic from "@anthropic-ai/sdk";
 import { createAnthropicChatModel } from "@/adapters/anthropic/chat-model";
 import { ANTHROPIC_BASE_URL, anthropicCalls } from "@/adapters/anthropic/client";
+import { createGatedAnthropic } from "@/adapters/anthropic/gated";
 import { createAnthropicSafetyClassifier } from "@/adapters/anthropic/safety-classifier";
 import { createHmacTokenSigner, parseSigningKeys } from "@/adapters/crypto/hmac-token-signer";
 import { addressFromViewerHeader, createNetworkKeyer } from "@/adapters/crypto/network-key";
 import { createMemoryRateLimitStore } from "@/adapters/memory/memory-rate-limit-store";
+import { createMemorySpendLedger } from "@/adapters/memory/memory-spend-ledger";
 import { createStdoutMetrics } from "@/adapters/observability/stdout-metrics";
 import { createMockChatModel } from "@/adapters/mock/mock-chat-model";
 import { createMockSafetyClassifier } from "@/adapters/mock/mock-safety-classifier";
@@ -25,6 +27,7 @@ import {
 } from "@/config/environment";
 import { DEFAULT_CHAT_MODEL, DEFAULT_CLASSIFIER_MODEL } from "@/composition/models";
 import { LIBRARY_VERSION } from "@/content/library-version";
+import { dailyBudgetUsd } from "@/core/spend/budget";
 import { SUPPORT_RESOURCES } from "@/content/support-resources";
 
 // The only place adapters are chosen and wired (05 §6, ADR 0001). Claude is used when a key is set;
@@ -50,6 +53,16 @@ export function clientAddress(environment: HidamariEnv, headers: Headers): strin
     : "127.0.0.1";
 }
 
+/** A positive number from config, or the default; anything else stops startup with a clear message. */
+function positiveNumber(env: Env, name: string, fallback: number): number {
+  const raw = env[name];
+  if (!raw) return fallback;
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value <= 0)
+    throw new ConfigurationError([`${name} must be a positive number`]);
+  return value;
+}
+
 function requireValue(env: Env, name: string): string {
   const value = env[name];
   if (!value) throw new ConfigurationError([`${name} is missing (locally, run \`pnpm setup:local\`)`]);
@@ -63,6 +76,22 @@ export function buildRoot(env: Env): Root {
     ? anthropicCalls(new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, baseURL: ANTHROPIC_BASE_URL }))
     : null;
   const metrics = createStdoutMetrics();
+  // The spending ceiling (06 §8) on every Claude call: D = 1.5 × B / 30 / T. The local default
+  // (B = $10, T = 1) caps a real key at about $0.50 a day.
+  const gate = claude
+    ? createGatedAnthropic(
+        claude,
+        {
+          dailyBudgetUsd: dailyBudgetUsd(
+            positiveNumber(env, "ANTHROPIC_MONTHLY_BUDGET_USD", 10),
+            positiveNumber(env, "ANTHROPIC_MAX_TASKS", 1),
+          ),
+          attemptsPerMinute: positiveNumber(env, "ANTHROPIC_ATTEMPTS_PER_MIN", 120),
+          maxConcurrent: positiveNumber(env, "ANTHROPIC_MAX_CONCURRENT", 50),
+        },
+        createMemorySpendLedger(),
+      )
+    : null;
   assertSafeForEnvironment(
     environment,
     {
@@ -71,7 +100,7 @@ export function buildRoot(env: Env): Root {
       keyProvider: "local",
       devSignIn: env.HIDAMARI_DEV_LOGIN === "1",
       rateLimitStore: "memory",
-      spendCeiling: false, // GatedAnthropic (06 §8) is the next step; production refuses until then
+      spendLedger: "memory", // the Postgres ledger comes with the database (phase 2)
     },
     {
       kmsKeyId: Boolean(env.KMS_KEY_ID),
@@ -91,18 +120,20 @@ export function buildRoot(env: Env): Root {
   const signer = createHmacTokenSigner(parseSigningKeys(requireValue(env, "TOKEN_SIGNING_KEYS")));
   const networkKey = createNetworkKeyer(Buffer.from(requireValue(env, "RATE_LIMIT_HASH_KEY"), "base64"));
   const deps = {
-    chatModel: claude
-      ? createAnthropicChatModel({ calls: claude, model: env.CHAT_MODEL || DEFAULT_CHAT_MODEL, metrics })
+    chatModel: gate
+      ? createAnthropicChatModel({ calls: gate, model: env.CHAT_MODEL || DEFAULT_CHAT_MODEL, metrics })
       : createMockChatModel(),
-    classifier: claude
+    classifier: gate
       ? createAnthropicSafetyClassifier({
-          calls: claude,
+          calls: gate,
           model: env.CLASSIFIER_MODEL || DEFAULT_CLASSIFIER_MODEL,
           metrics,
         })
       : createMockSafetyClassifier(),
     rateLimits: createMemoryRateLimitStore(),
     fallbackRateLimits: createMemoryRateLimitStore(),
+    // The mocks cost nothing, so without a key nothing is ever slowed down.
+    spend: gate ?? { shareUsedToday: () => 0 },
     signer,
     supportResources: SUPPORT_RESOURCES,
     libraryVersion: LIBRARY_VERSION,

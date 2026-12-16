@@ -235,6 +235,7 @@ Every error body is `{ "error": { "code": "<code>" } }`, plus, where it applies,
 | 422 | `unsafe_note` | A memory note contains crisis details or methods | The support card, and a gentle explanation |
 | 429 | `rate_limited` | Too many requests; includes `Retry-After` | 「少し間をおいてから、また話しかけてね」 |
 | 502 / 503 | `upstream_unavailable` | Claude unavailable | 「いまうまくつながりません」. Support contacts stay reachable. |
+| 503 | `resting` | The day's AI budget is used up for this kind of request (06 §8) | 「今日はたくさんの人が話していて、少し休んでいます」, with every contact shown. A crisis conversation never gets this. |
 | 500 | `internal` | Anything else | Same as above |
 
 **Someone else's note or step returns 404, not 403,** so the API never confirms that an ID exists.

@@ -126,6 +126,13 @@ describe("POST /api/chat", () => {
     expect(await response.json()).toEqual({ error: { code: "rate_limited" }, support: CRISIS, state: "t" });
   });
 
+  it("answers 503 resting, with every contact, when the day's budget is used up", async () => {
+    respond = async () => ({ kind: "resting", support: CRISIS, state: "t" });
+    const response = await POST(post(valid));
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ error: { code: "resting" }, support: CRISIS, state: "t" });
+  });
+
   it("answers an unexpected failure before streaming with 500 internal", async () => {
     respond = async () => {
       throw new Error("secret detail");

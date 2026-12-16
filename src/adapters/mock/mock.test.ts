@@ -10,6 +10,7 @@ const input = (content: string, extra: Partial<ChatModelInput> = {}): ChatModelI
   screenLocale: "ja",
   messages: [{ role: "user", content }],
   signal: new AbortController().signal,
+  budget: { priority: "new", conversationId: "c1" },
   ...extra,
 });
 
@@ -116,7 +117,11 @@ describe("mock chat model", () => {
 describe("mock safety classifier", () => {
   const classifier = createMockSafetyClassifier();
   const classify = (content: string, signal = new AbortController().signal) =>
-    classifier.classify({ messages: [{ role: "user", content }], signal });
+    classifier.classify({
+      messages: [{ role: "user", content }],
+      signal,
+      budget: { priority: "new", conversationId: "c1" },
+    });
 
   it("catches indirect wording the rules leave to the classifier", async () => {
     await expect(classify("私なんていなくなった方がいいのかも")).resolves.toEqual({
@@ -136,6 +141,7 @@ describe("mock safety classifier", () => {
       classifier.classify({
         messages: [{ role: "assistant", content: "…" }],
         signal: new AbortController().signal,
+        budget: { priority: "new", conversationId: "c1" },
       }),
     ).resolves.toEqual({ kind: "ok", categories: [], minorLikely: false });
   });

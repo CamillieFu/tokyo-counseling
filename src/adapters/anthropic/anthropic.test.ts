@@ -8,6 +8,7 @@ import {
   toStopReason,
 } from "@/adapters/anthropic/chat-model";
 import type { AnthropicCalls } from "@/adapters/anthropic/client";
+import { GateClosedError } from "@/adapters/anthropic/gated";
 import { failureKind } from "@/adapters/anthropic/errors";
 import { conversationAsData, createAnthropicSafetyClassifier } from "@/adapters/anthropic/safety-classifier";
 import type { ChatModelEvent, ChatModelInput } from "@/ports/chat-model";
@@ -15,6 +16,7 @@ import type { Metrics } from "@/ports/metrics";
 import { CLASSIFIER_TIMEOUT_MS } from "@/ports/safety-classifier";
 
 const metricsSpy = () => ({ count: vi.fn<Metrics["count"]>() });
+const BUDGET = { priority: "new" as const, conversationId: "c1" };
 
 const textDelta = (text: string) =>
   ({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text } }) as RawMessageStreamEvent;
@@ -57,6 +59,7 @@ const input = (extra: Partial<ChatModelInput> = {}): ChatModelInput => ({
     { role: "user", content: "うん" },
   ],
   signal: new AbortController().signal,
+  budget: BUDGET,
   ...extra,
 });
 
@@ -102,7 +105,7 @@ describe("Anthropic chat model", () => {
       output_config: { effort: "low" },
     });
     expect(params).not.toHaveProperty("temperature");
-    expect(options).toEqual({ signal, maxRetries: 1, timeout: REPLY_TIMEOUT_MS });
+    expect(options).toEqual({ signal, maxRetries: 1, timeout: REPLY_TIMEOUT_MS, budget: BUDGET });
   });
 
   it("sends every message as text blocks, caching the system prompt and the latest message, with this turn's context last", async () => {
@@ -199,7 +202,7 @@ const MESSAGES = [{ role: "user" as const, content: "いなくなった方がい
 const classifyWith = (
   classifier: ReturnType<typeof classifierWith>["classifier"],
   signal = new AbortController().signal,
-) => classifier.classify({ messages: MESSAGES, signal });
+) => classifier.classify({ messages: MESSAGES, signal, budget: BUDGET });
 
 describe("Anthropic safety classifier", () => {
   it("returns the categories and minor_likely from structured output", async () => {
@@ -228,7 +231,7 @@ describe("Anthropic safety classifier", () => {
       messages: [{ role: "user", content: conversationAsData(MESSAGES) }],
     });
     expect(params).not.toHaveProperty("temperature");
-    expect(options).toEqual({ signal, maxRetries: 0, timeout: CLASSIFIER_TIMEOUT_MS });
+    expect(options).toEqual({ signal, maxRetries: 0, timeout: CLASSIFIER_TIMEOUT_MS, budget: BUDGET });
   });
 
   it("reports a refusal as a refusal, and counts it by category", async () => {
@@ -266,13 +269,16 @@ describe("Anthropic safety classifier", () => {
   it("counts our own deadline as a timeout, even though the SDK reports it as an abort", async () => {
     const { classifier, metrics } = classifierWith(async () => Promise.reject(new APIUserAbortError()));
     const deadline = AbortSignal.abort(new DOMException("deadline", "TimeoutError"));
-    await expect(classifier.classify({ messages: MESSAGES, signal: deadline })).resolves.toEqual({
+    await expect(
+      classifier.classify({ messages: MESSAGES, signal: deadline, budget: BUDGET }),
+    ).resolves.toEqual({
       kind: "failed",
     });
     expect(metrics.count).toHaveBeenCalledWith("classifier_failure", { kind: "timeout" });
   });
 
   it("names each failure kind distinctly", () => {
+    expect(failureKind(new GateClosedError("budget"))).toEqual({ kind: "gate_closed", reason: "budget" });
     expect(failureKind(new APIError(undefined, undefined, "no status", new Headers()))).toEqual({
       kind: "api_error",
     });

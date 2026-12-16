@@ -381,6 +381,8 @@ A reply that has started always finishes. The static page explains that Hidamari
 
 **The worst UTC day is therefore about `T × D = 1.5 × B / 30`, which is 5% of the monthly budget,** whatever happens to Valkey, the firewall, the rate limits or task restarts. Because slots reset at UTC midnight, **any rolling 24 hours can reach about 10%** (the end of one day plus the start of the next). Alarms (50 / 80 / 95% of `B`) and the kill switch have weeks to act, and the Anthropic console limit (set to `B`) remains the final backstop.
 
+**As built.** The arithmetic is pure code in `src/core/spend/budget.ts` (prices, cost from usage with cache writes at 1.25× and reads at 0.1×, `dailyBudgetUsd`, the slowdown table `admissionFor`, and the reserve rule `maySpend`); an unknown model is priced as the most expensive known one. `GatedAnthropic` (`src/adapters/anthropic/gated.ts`) wraps both Anthropic calls: before each, the daily budget, attempts per minute (reserving 1 + `maxRetries`, so the SDK's retries count) and calls at once, each with a 10% crisis share; after each, the real cost from the usage events, charged however the stream ends, and a crisis conversation's use of the reserve recorded against it. The adapters take only gated calls, so nothing reaches Anthropic ungated. The use case decides priority (crisis-flagged, ongoing per §3, or new), applies the table, answers `resting` (503) at 100% and throttles to 4 a minute via the rate-limit store. The ledger is in memory for now (`spendLedger: "memory"`, refused in production); `PostgresSpendLedger` with leased daily slots comes with the database. Config: `ANTHROPIC_MONTHLY_BUDGET_USD` (B) and `ANTHROPIC_MAX_TASKS` (T) give `D`; local defaults cap a key at about $0.50 a day.
+
 **Why a dollar budget rather than a call cap alone.** A call cap has to assume every call is the most expensive possible one, which makes the cap uselessly small. Worked example with prices from the Claude API reference (cached 2026-10-06; ⚠ re-check at setup) and a rough assumption of about one token per Japanese character (⚠ measure with token counting):
 
 | Call | Worst-case input | Output | Approx. cost per attempt |
@@ -424,7 +426,7 @@ Every proposed note goes through the same E6 filter and crisis rules as a saved 
 | `HIDAMARI_DEV_LOGIN` | **must be absent** | `1` enables the test sign-in |
 | `PUBLIC_ORIGIN` | yes (`https://…`, the site's public origin; behind CloudFront and the ALB the request URL isn't it) | the request's own origin |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | for push | push off |
-| `ANTHROPIC_DAILY_BUDGET_USD` (D), `ANTHROPIC_ATTEMPTS_PER_MIN`, `ANTHROPIC_MAX_CONCURRENT` | yes | small defaults |
+| `ANTHROPIC_MONTHLY_BUDGET_USD` (B), `ANTHROPIC_MAX_TASKS` (T), `ANTHROPIC_ATTEMPTS_PER_MIN`, `ANTHROPIC_MAX_CONCURRENT` | yes | B = $10, T = 1 (about $0.50 a day), 120, 50 |
 | `ANTHROPIC_PRICES` | yes (per-model input / output / cache prices, used by the spend budget) | defaults |
 | `RUNTIME_FLAGS_SOURCE` | `appconfig:<id>` (kill switch read every 30 s) | `env`, with `KILL_SWITCH=static` serving the static support page |
 

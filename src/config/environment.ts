@@ -8,8 +8,8 @@ export interface AdapterSelection {
   keyProvider: "kms" | "local";
   devSignIn: boolean;
   rateLimitStore: "valkey" | "memory";
-  /** The per-instance spending ceiling on every Anthropic call (GatedAnthropic, 06 §8). */
-  spendCeiling: boolean;
+  /** Where today's AI spend is counted (06 §8): memory resets on restart, so production needs Postgres. */
+  spendLedger: "postgres" | "memory";
 }
 
 /** Whether each production-only setting is present (values themselves never reach this module). */
@@ -50,7 +50,8 @@ export function assertSafeForEnvironment(
   if (adapters.keyProvider === "local") problems.push("the local key provider is configured");
   if (adapters.devSignIn) problems.push("the test sign-in is enabled (HIDAMARI_DEV_LOGIN)");
   if (adapters.rateLimitStore === "memory") problems.push("rate limits would be counted in memory");
-  if (!adapters.spendCeiling) problems.push("the Anthropic spending ceiling isn't configured");
+  if (adapters.spendLedger === "memory")
+    problems.push("AI spend would be counted in memory (resets on restart)");
   if (!required.kmsKeyId) problems.push("KMS_KEY_ID is missing");
   if (!required.databaseUrl) problems.push("DATABASE_URL is missing");
   if (!required.redisUrl) problems.push("REDIS_URL is missing");

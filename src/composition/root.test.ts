@@ -47,7 +47,7 @@ describe("buildRoot", () => {
     expect((error as ConfigurationError).problems).not.toContain("the mock chat model is configured");
     expect((error as ConfigurationError).problems).not.toContain("the mock safety classifier is configured");
     expect((error as ConfigurationError).problems).toContain(
-      "the Anthropic spending ceiling isn't configured",
+      "AI spend would be counted in memory (resets on restart)",
     );
   });
 
@@ -67,6 +67,12 @@ describe("buildRoot", () => {
         "the mock safety classifier is configured",
       ]),
     );
+  });
+
+  it.each(["0", "-1", "lots"])("refuses a budget setting that isn't a positive number: %s", (value) => {
+    expect(() =>
+      buildRoot({ ...LOCAL, ANTHROPIC_API_KEY: "sk-ant-test", ANTHROPIC_MONTHLY_BUDGET_USD: value }),
+    ).toThrow(/ANTHROPIC_MONTHLY_BUDGET_USD must be a positive number/);
   });
 
   it.each(["https://hidamari.example/", "https://hidamari.example/app", "not a url"])(

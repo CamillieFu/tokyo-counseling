@@ -1,6 +1,13 @@
 import type { ModelMessage } from "@/core/chat/turn";
 import type { ConversationMode } from "@/core/contracts/chat";
 import type { CrisisCategory } from "@/core/safety/rules";
+import type { Priority } from "@/core/spend/budget";
+
+/** Who a model call is for, so the spending gate can let a crisis conversation use its reserve (06 §8). */
+export interface CallBudget {
+  priority: Priority;
+  conversationId: string;
+}
 
 /** Everything the reply model needs; the adapter assembles the system prompt from it (06 §7). */
 export interface ChatModelInput {
@@ -15,6 +22,7 @@ export interface ChatModelInput {
   messages: readonly ModelMessage[];
   /** Aborted when the person disconnects, so an abandoned reply stops costing money (03 §4 step 8). */
   signal: AbortSignal;
+  budget: CallBudget;
 }
 
 /**

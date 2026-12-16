@@ -1,4 +1,5 @@
 import type { ModelMessage } from "@/core/chat/turn";
+import type { CallBudget } from "@/ports/chat-model";
 
 /** How many recent messages the classifier sees, to catch indirect wording across turns (06 §5). */
 export const CLASSIFIER_CONTEXT_MESSAGES = 6;
@@ -18,5 +19,9 @@ export type ClassifierResult =
 
 /** The parallel safety classifier (03 §4 step 7). Must not throw; failures are returned as `failed`. */
 export interface SafetyClassifier {
-  classify(input: { messages: readonly ModelMessage[]; signal: AbortSignal }): Promise<ClassifierResult>;
+  classify(input: {
+    messages: readonly ModelMessage[];
+    signal: AbortSignal;
+    budget: CallBudget;
+  }): Promise<ClassifierResult>;
 }

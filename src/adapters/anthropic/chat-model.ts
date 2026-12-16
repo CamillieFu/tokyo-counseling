@@ -1,5 +1,5 @@
 import type { StopReason as AnthropicStopReason } from "@anthropic-ai/sdk/resources/messages/messages";
-import type { AnthropicCalls } from "@/adapters/anthropic/client";
+import type { GatedCalls } from "@/adapters/anthropic/gated";
 import { failureKind } from "@/adapters/anthropic/errors";
 import { buildSystemPrompt, buildTurnContext } from "@/principles/prompt";
 import type { ChatModel, ChatModelEvent, StopReason } from "@/ports/chat-model";
@@ -34,7 +34,7 @@ export function createAnthropicChatModel({
   model,
   metrics,
 }: {
-  calls: AnthropicCalls;
+  calls: GatedCalls;
   model: string;
   metrics: Metrics;
 }): ChatModel {
@@ -76,7 +76,7 @@ export function createAnthropicChatModel({
             ],
           },
           // One retry for a dropped connection or overload, never for a refusal; a disconnect cancels it.
-          { signal: input.signal, maxRetries: 1, timeout: REPLY_TIMEOUT_MS },
+          { signal: input.signal, maxRetries: 1, timeout: REPLY_TIMEOUT_MS, budget: input.budget },
         );
         for await (const event of events) {
           if (event.type === "content_block_delta" && event.delta.type === "text_delta") {

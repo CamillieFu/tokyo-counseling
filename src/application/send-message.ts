@@ -11,6 +11,7 @@ import {
 import type { ChatEvent, ChatMessage, ChatRequest, Locale } from "@/core/contracts/chat";
 import {
   isExpired,
+  isOngoing,
   mergeSignals,
   recordSignedReply,
   renewConversation,
@@ -18,10 +19,11 @@ import {
   type ConversationState,
   type TurnSignal,
 } from "@/core/conversation/state";
-import { CONVERSATION_LIMITS, NETWORK_LIMITS } from "@/core/limits/rate-limits";
+import { CONVERSATION_LIMITS, NETWORK_LIMITS, SLOWDOWN_LIMITS } from "@/core/limits/rate-limits";
 import { CRISIS_CATEGORIES } from "@/core/safety/rules";
+import { admissionFor, type Priority } from "@/core/spend/budget";
 import { selectResources, type SupportResource } from "@/core/support/resource";
-import type { ChatModel, ChatModelEvent, StopReason } from "@/ports/chat-model";
+import type { CallBudget, ChatModel, ChatModelEvent, StopReason } from "@/ports/chat-model";
 import type { RateCheck, RateDecision, RateLimitStore } from "@/ports/rate-limit-store";
 import {
   CLASSIFIER_CONTEXT_MESSAGES,
@@ -29,6 +31,7 @@ import {
   type ClassifierResult,
   type SafetyClassifier,
 } from "@/ports/safety-classifier";
+import type { SpendStatus } from "@/ports/spend-status";
 import type { TokenSigner } from "@/ports/token-signer";
 
 // SendMessage (03 §4): one chat turn, from a validated request to a stream of NDJSON events.
@@ -41,6 +44,8 @@ export interface SendMessageDeps {
   /** In-process counters used, at half the limits, when `rateLimits` fails. */
   fallbackRateLimits: RateLimitStore;
   signer: TokenSigner;
+  /** How much of today's AI budget is used, for the gradual slowdown (06 §8). */
+  spend: SpendStatus;
   supportResources: readonly SupportResource[];
   libraryVersion: string;
   /** Current time in whole seconds. */
@@ -90,7 +95,9 @@ export interface Support {
 export type SendMessageResult =
   | { kind: "stream"; events: AsyncGenerator<ChatEvent> }
   /** 429 (03 §11): still carries the card and the new state, so a limit never hides support or loses a flag. */
-  | { kind: "rate_limited"; retryAfterSeconds: number; support: Support; state: string };
+  | { kind: "rate_limited"; retryAfterSeconds: number; support: Support; state: string }
+  /** The day's AI budget is used up for this kind of request: Hidamari rests, every contact shown (06 §8). */
+  | { kind: "resting"; support: Support; state: string };
 
 const KNOWN_CATEGORIES: ReadonlySet<string> = new Set(CRISIS_CATEGORIES);
 
@@ -113,6 +120,7 @@ function classifyWithin(
   classifier: SafetyClassifier,
   messages: readonly ModelMessage[],
   signal: AbortSignal,
+  budget: CallBudget,
 ): Promise<ClassifierResult> {
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(CLASSIFIER_TIMEOUT_MS)]);
   const timedOut = new Promise<ClassifierResult>((resolve) =>
@@ -120,7 +128,11 @@ function classifyWithin(
   );
   const attempt = Promise.resolve()
     .then(() =>
-      classifier.classify({ messages: messages.slice(-CLASSIFIER_CONTEXT_MESSAGES), signal: deadline }),
+      classifier.classify({
+        messages: messages.slice(-CLASSIFIER_CONTEXT_MESSAGES),
+        signal: deadline,
+        budget,
+      }),
     )
     .catch((): ClassifierResult => ({ kind: "failed" }));
   return Promise.race([attempt, timedOut]);
@@ -251,6 +263,30 @@ export async function sendMessage(
     };
   }
 
+  // The gradual slowdown (06 §8): as the day's budget runs low, new conversations slow down first, then
+  // rest; ongoing ones later; a crisis conversation never does (it can use the reserve).
+  const priority: Priority = crisis ? "crisis" : isOngoing(state, now) ? "ongoing" : "new";
+  const admission = admissionFor(deps.spend.shareUsedToday(), priority);
+  if (admission === "rest") {
+    return { kind: "resting", support: { ...support(), show: true }, state: deps.signer.issue(state) };
+  }
+  if (admission === "throttle") {
+    const slow = await consumeWithFallback(
+      deps,
+      [{ key: `slow:${state.cid}`, windows: SLOWDOWN_LIMITS }],
+      now,
+    );
+    if (!slow.allowed) {
+      return {
+        kind: "rate_limited",
+        retryAfterSeconds: slow.retryAfterSeconds,
+        support: { ...support(), show: true },
+        state: deps.signer.issue(state),
+      };
+    }
+  }
+  const budget: CallBudget = { priority, conversationId: state.cid };
+
   const modelMessages = messagesForModel(request.messages, (message) =>
     deps.signer.verifyReply(state.cid, message.content, message.sig),
   );
@@ -288,7 +324,7 @@ export async function sendMessage(
 
     // The classifier keeps the request's signal and its own 2 s deadline: it's still awaited after the
     // reply's stream closes, so aborting it with the stream would lose a card about to arrive.
-    const classifierDone = classifyWithin(deps.classifier, modelMessages, signal);
+    const classifierDone = classifyWithin(deps.classifier, modelMessages, signal, budget);
     // The reply's request is aborted when the turn ends for any reason (finished, stalled, failed, the
     // person left), not only when the browser disconnects.
     const upstream = new AbortController();
@@ -310,6 +346,7 @@ export async function sendMessage(
         screenLocale: request.locale,
         messages: modelMessages,
         signal: turnSignal,
+        budget,
       })
       [Symbol.asyncIterator]();
     type Step =

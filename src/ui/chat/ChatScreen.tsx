@@ -169,7 +169,8 @@ function ChatSession({ contacts, alwaysShown }: ChatScreenProps) {
   const offerSupport =
     conversation.error === "offline" ||
     conversation.error === "internal" ||
-    conversation.error === "upstream_unavailable";
+    conversation.error === "upstream_unavailable" ||
+    conversation.error === "resting";
 
   return (
     <div className={styles.screen} onPointerDown={touch} onKeyDown={touch}>

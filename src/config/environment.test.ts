@@ -13,7 +13,7 @@ const productionAdapters: AdapterSelection = {
   keyProvider: "kms",
   devSignIn: false,
   rateLimitStore: "valkey",
-  spendCeiling: true,
+  spendLedger: "postgres",
 };
 
 const allPresent: RequiredValues = { kmsKeyId: true, databaseUrl: true, redisUrl: true, publicOrigin: true };
@@ -41,7 +41,7 @@ describe("assertSafeForEnvironment in production", () => {
     ["the mock safety classifier", { classifier: "mock" }],
     ["the local key provider", { keyProvider: "local" }],
     ["the test sign-in", { devSignIn: true }],
-    ["in-memory rate limits", { rateLimitStore: "memory", spendCeiling: false }],
+    ["in-memory rate limits", { rateLimitStore: "memory", spendLedger: "memory" }],
   ])("refuses to start with %s", (_name, override) => {
     expect(() =>
       assertSafeForEnvironment("production", { ...productionAdapters, ...override }, allPresent),
@@ -69,7 +69,7 @@ describe("assertSafeForEnvironment in production", () => {
           keyProvider: "local",
           devSignIn: true,
           rateLimitStore: "memory",
-          spendCeiling: false,
+          spendLedger: "memory",
         },
         { kmsKeyId: false, databaseUrl: false, redisUrl: false, publicOrigin: false },
       ),
@@ -90,7 +90,7 @@ describe("assertSafeForEnvironment locally", () => {
           keyProvider: "local",
           devSignIn: true,
           rateLimitStore: "memory",
-          spendCeiling: false,
+          spendLedger: "memory",
         },
         { kmsKeyId: false, databaseUrl: false, redisUrl: false, publicOrigin: false },
       ),

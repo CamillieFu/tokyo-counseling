@@ -95,6 +95,7 @@ function deps(overrides: Partial<SendMessageDeps> = {}): SendMessageDeps {
     rateLimits: limits(),
     fallbackRateLimits: limits(),
     signer: fakeSigner,
+    spend: { shareUsedToday: () => 0 },
     supportResources: RESOURCES,
     libraryVersion: "2026.12.1",
     now: () => NOW,
@@ -542,6 +543,58 @@ describe("stopping the model", () => {
     await result.events.next(); // text a
     await result.events.return(undefined);
     expect(closed).toBe(true);
+  });
+});
+
+describe("the spending ceiling's slowdown (06 §8)", () => {
+  const send = (d: SendMessageDeps, content: string, state?: string) =>
+    sendMessage(d, {
+      request: request([user(content)], state ? { state } : {}),
+      networkKey: "n",
+      signal: new AbortController().signal,
+    });
+  const at = (share: number) => ({ shareUsedToday: () => share });
+
+  it("rests a new conversation once the budget is used up, showing every contact", async () => {
+    const result = await send(deps({ spend: at(1) }), "こんにちは");
+    expect(result).toMatchObject({ kind: "resting", support: { show: true, resourceIds: ["emergency"] } });
+  });
+
+  it("never slows a crisis conversation, and tells the gate it's a crisis", async () => {
+    const chatModel = model(reply("ok"));
+    await run(deps({ spend: at(1), chatModel }), request([user("死にたい")]));
+    expect(chatModel.inputs[0]?.budget).toEqual({ priority: "crisis", conversationId: "new-cid" });
+  });
+
+  it("throttles a new conversation at 70%: four messages a minute", async () => {
+    const rateLimits = limits("slow:");
+    const result = await send(deps({ spend: at(0.75), rateLimits }), "こんにちは");
+    expect(result).toMatchObject({ kind: "rate_limited", support: { show: true } });
+    expect(rateLimits.keys.at(-1)).toEqual(["slow:new-cid"]);
+  });
+
+  it("lets an ongoing conversation carry on at 70%, and marks it ongoing for the gate", async () => {
+    const ongoing = {
+      ...startConversation({ cid: "c1", now: NOW - 60, libraryVersion: "v" }),
+      signedReplies: 2,
+      iat: NOW - 60,
+    };
+    const chatModel = model(reply("ok"));
+    const classify = vi.fn<SafetyClassifier["classify"]>(async () => ({
+      kind: "ok",
+      categories: [],
+      minorLikely: false,
+    }));
+    await run(
+      deps({ spend: at(0.75), chatModel, classifier: { classify } }),
+      request([user("x")], { state: fakeSigner.issue(ongoing) }),
+    );
+    expect(chatModel.inputs[0]?.budget).toEqual({ priority: "ongoing", conversationId: "c1" });
+    expect(classify.mock.calls[0]?.[0].budget).toEqual({ priority: "ongoing", conversationId: "c1" });
+  });
+
+  it("allows a throttled conversation within its four a minute", async () => {
+    await expect(send(deps({ spend: at(0.75) }), "こんにちは")).resolves.toMatchObject({ kind: "stream" });
   });
 });
 
