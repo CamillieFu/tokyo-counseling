@@ -93,6 +93,7 @@ function deps(overrides: Partial<SendMessageDeps> = {}): SendMessageDeps {
     chatModel: model(reply("そうなんだ、", "しんどいね。")),
     classifier: quietClassifier,
     rateLimits: limits(),
+    fallbackRateLimits: limits(),
     signer: fakeSigner,
     supportResources: RESOURCES,
     libraryVersion: "2026.12.1",
@@ -416,16 +417,71 @@ describe("rate limits", () => {
     expect(fakeSigner.read(result.state)?.flags).toEqual(["self_harm"]);
   });
 
-  it("limits a conversation with no crisis flag, still offering the always-shown contacts", async () => {
+  it("limits a conversation with no crisis flag, still showing the card with the always-shown contacts", async () => {
     const result = await send(deps({ rateLimits: limits("cid:") }), "こんにちは");
     expect(result).toMatchObject({
       kind: "rate_limited",
-      support: { show: false, resourceIds: ["emergency"] },
+      support: { show: true, resourceIds: ["emergency"] },
     });
   });
 });
 
 describe("stopping the model", () => {
+  it("ends a reply that stalls with upstream_unavailable, after any card the classifier raised", async () => {
+    const stalled = model(async function* () {
+      yield { type: "text", delta: "a" };
+      await new Promise(() => {}); // never another chunk
+    });
+    const d = deps({
+      chatModel: stalled,
+      modelStallMs: 20,
+      classifier: classifierReturning({ kind: "ok", categories: ["self_harm"], minorLikely: false }),
+    });
+    const events = await run(d, request([user("つらい")]));
+    expect(types(events).slice(-1)).toEqual(["error"]);
+    expect(types(events)).toContain("support");
+  });
+
+  it("ends quietly even when the model ignores the abort signal", async () => {
+    const controller = new AbortController();
+    const deaf = model(async function* () {
+      yield { type: "text", delta: "a" };
+      await new Promise(() => {}); // ignores the signal
+    });
+    const result = await sendMessage(deps({ chatModel: deaf }), {
+      request: request([user("x")]),
+      networkKey: "n",
+      signal: controller.signal,
+    });
+    if (result.kind !== "stream") throw new Error(result.kind);
+    await result.events.next(); // meta
+    await result.events.next(); // text
+    controller.abort();
+    await expect(result.events.next()).resolves.toEqual({ done: true, value: undefined });
+  });
+
+  it("keeps a finished reply finished when closing the model stream throws", async () => {
+    const throwingClose: ChatModel = {
+      stream: () => {
+        const events = reply("ok");
+        let index = 0;
+        return {
+          [Symbol.asyncIterator]: () => ({
+            next: async () =>
+              index < events.length
+                ? { done: false as const, value: events[index++] as ChatModelEvent }
+                : { done: true as const, value: undefined },
+            return: async () => {
+              throw new Error("close failed");
+            },
+          }),
+        };
+      },
+    };
+    const events = await run(deps({ chatModel: throwingClose }), request([user("x")]));
+    expect(events.at(-1)).toMatchObject({ type: "done", sig: expect.any(String) });
+  });
+
   it("closes the model's stream however the turn ends, including when the client stops reading", async () => {
     let closed = false;
     const chatModel = model(async function* () {
@@ -461,7 +517,23 @@ describe("supportForRejectedRequest (413, 500)", () => {
     });
   });
 
-  it("offers the always-shown contacts when there's nothing readable", () => {
+  it("scans only the last few messages, capped, so a hostile body can't stall the server", () => {
+    const earlyCrisis = [
+      { role: "user", content: "死にたい" },
+      ...Array.from({ length: 5 }, () => ({ role: "user", content: "x" })),
+    ];
+    expect(supportForRejectedRequest(d, { messages: earlyCrisis }, "ja").resourceIds).toEqual(["emergency"]);
+    const deepCrisis = [{ role: "user", content: `${"x".repeat(5_000)}死にたい` }];
+    expect(supportForRejectedRequest(d, { messages: deepCrisis }, "ja").resourceIds).toEqual(["emergency"]);
+    const huge = {
+      messages: Array.from({ length: 100 }, () => ({ role: "user", content: "x".repeat(20_000) })),
+    };
+    const started = performance.now();
+    supportForRejectedRequest(d, huge, "ja");
+    expect(performance.now() - started).toBeLessThan(100);
+  });
+
+  it("always shows the card, with the always-shown contacts when there's nothing readable", () => {
     for (const body of [
       undefined,
       null,
@@ -469,7 +541,7 @@ describe("supportForRejectedRequest (413, 500)", () => {
       { messages: "x" },
       { messages: [null, { role: "user", content: 1 }] },
     ]) {
-      expect(supportForRejectedRequest(d, body, "ja")).toEqual({ show: false, resourceIds: ["emergency"] });
+      expect(supportForRejectedRequest(d, body, "ja")).toEqual({ show: true, resourceIds: ["emergency"] });
     }
   });
 });

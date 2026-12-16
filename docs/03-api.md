@@ -219,7 +219,7 @@ In phase 1 there's no database, so both accept the request and do nothing.
 
 ## 10. Errors
 
-Every error body is `{ "error": { "code": "<code>" } }`, plus, where it applies, `support` (`{ show, resourceIds }`) and the new `state`. `429`, `413` and `500` on `/api/chat` always carry `support`: for `413` the crisis rules still run over the text that arrived, so a desperate over-long message still gets its card; `429` also carries `state`, so a flag detected on the limited message isn't lost.
+Every error body is `{ "error": { "code": "<code>" } }`, plus, where it applies, `support` (`{ show, resourceIds }`) and the new `state`. `429`, `413` and `500` on `/api/chat` always carry `support` **with `show: true`** (the always-shown contacts, plus any the crisis rules find): a busy network may stop someone before the classifier could see an indirect crisis, and a long message is often someone reaching out. For `413` the rules scan only the last 3 user messages, 4,000 characters each, so a hostile body can't make this path expensive. `429` also carries `state`, so a flag detected on the limited message isn't lost.
 
 | Status | Code | When | What the user sees (FR9) |
 |---|---|---|---|
@@ -254,7 +254,7 @@ Every error body is `{ "error": { "code": "<code>" } }`, plus, where it applies,
 
 **What "per network" means.** IPv4 addresses are keyed as they are. IPv6 addresses are keyed by their /64 block, so rotating addresses within one connection doesn't reset the limit. Mobile carriers and school Wi-Fi put many people behind one shared address, so the per-network limit is set much higher than the per-conversation one (the conversation ID `cid` in the signed token). One busy classroom can't use up a teen's quota.
 
-**All scopes are checked in one atomic call** and a request is counted only if every scope allows it, so a request rejected by its conversation limit doesn't use up its network's. If the network can't be identified (a missing CloudFront header, i.e. a misconfiguration), the network limit is skipped rather than putting everyone into one bucket. If the counter store fails, the request is let through.
+**All scopes are checked in one atomic call** and a request is counted only if every scope allows it, so a request rejected by its conversation limit doesn't use up its network's. If the network can't be identified (a missing CloudFront header, i.e. a misconfiguration), the network limit is skipped rather than putting everyone into one bucket. **The per-conversation limit only binds honest clients:** a script that drops its token gets a new conversation every time, so the network limit and the spending ceiling (below) are what actually bound scripts.
 
 **Where counts live.** Rate limits are counted in a **shared store from phase 1**: Redis (in Docker locally, ElastiCache in the Terraform design), because each app instance has its own memory. If the store can't be reached, chat keeps working with **stricter** limits counted in memory (half the normal values). That's weak protection when there are several instances, but an outage never blocks someone who needs to talk. The Terraform design adds a firewall (AWS WAF) rate rule in front as an outer layer. The numbers are guesses to tune, not research.
 

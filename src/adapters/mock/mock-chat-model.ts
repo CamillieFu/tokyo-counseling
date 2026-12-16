@@ -4,8 +4,11 @@ import type { ChatModel, ChatModelEvent, ChatModelInput } from "@/ports/chat-mod
 // Triggers in the latest message reach paths a real model rarely shows on demand:
 // [mock:refusal], [mock:max_tokens], [mock:error].
 
-/** The support button's label as the person's screen shows it (05 §9). */
-const SUPPORT_LABEL = { ja: "「話せる場所」", en: "“Talk to someone”" } as const;
+/** The support button as the person's screen shows it (05 §9), glossed when the reply's language differs. */
+function supportLabel(language: "ja" | "en", screenLocale: "ja" | "en"): string {
+  if (screenLocale === "en") return language === "en" ? "“Talk to someone”" : "「Talk to someone」";
+  return language === "en" ? "「話せる場所」 (“Talk to someone”)" : "「話せる場所」";
+}
 
 const REPLIES = {
   ja: {
@@ -14,14 +17,10 @@ const REPLIES = {
       `ひとりで抱えなくていいよ。画面の${label}に、話を聞いてくれる人たちがいるよ。`,
       "よかったら、ここでもう少し聞かせてね。",
     ],
-    teen: [
-      "話してくれてありがとう。",
-      "よかったら、どんなことがあったのか聞かせて。",
-      "急がなくて大丈夫だよ。",
-    ],
+    teen: ["話してくれてありがとう。", "よかったら、もう少し聞かせて。", "急がなくて大丈夫だよ。"],
     everyday: [
       ["そうなんだ。", "それは少し疲れるね。", "いま一番気になっているのは、どんなところ？"],
-      ["うん、ちゃんと読んでるよ。", "言葉にしてみて、どんな感じがする？"],
+      ["そうなんだね。", "言葉にしてみて、どんな感じがする？"],
       ["話してくれてありがとう。", "急がなくて大丈夫。思いついたことから、ゆっくりどうぞ。"],
     ],
   },
@@ -31,10 +30,10 @@ const REPLIES = {
       ` You don't have to hold this alone: under ${label} on your screen there are people who will listen.`,
       " If you'd like, tell me a little more here too.",
     ],
-    teen: ["Thank you for telling me.", " Tell me what happened, if you want.", " There's no rush."],
+    teen: ["Thank you for telling me.", " Tell me a little more, if you want.", " There's no rush."],
     everyday: [
       ["I see.", " That sounds tiring.", " What's weighing on you most?"],
-      ["I'm reading every word.", " How does it feel to put it into words?"],
+      ["I see.", " How does it feel to put it into words?"],
       ["Thanks for sharing that.", " No rush. Start wherever feels easiest."],
     ],
   },
@@ -50,7 +49,7 @@ export function chunk(text: string, size = 4): string[] {
 
 function replyFor(input: ChatModelInput, latest: string): string {
   const lines = REPLIES[input.language];
-  if (input.flags.length > 0) return lines.crisis(SUPPORT_LABEL[input.screenLocale]).join("");
+  if (input.flags.length > 0) return lines.crisis(supportLabel(input.language, input.screenLocale)).join("");
   if (input.mode === "teen") return lines.teen.join("");
   // Deterministic: the same message gets the same reply, so tests and demos are repeatable.
   const pick = [...latest].length % lines.everyday.length;

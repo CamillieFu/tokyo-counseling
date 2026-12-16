@@ -48,6 +48,13 @@ describe("buildRoot", () => {
     );
   });
 
+  it.each(["https://hidamari.example/", "https://hidamari.example/app", "not a url"])(
+    "refuses a PUBLIC_ORIGIN that isn't exactly an origin: %s",
+    (value) => {
+      expect(() => buildRoot({ ...LOCAL, PUBLIC_ORIGIN: value })).toThrow();
+    },
+  );
+
   it.each(["TOKEN_SIGNING_KEYS", "RATE_LIMIT_HASH_KEY"])("says how to fix a missing %s locally", (name) => {
     expect(() => buildRoot({ ...LOCAL, [name]: undefined })).toThrow(/pnpm setup:local/);
   });
@@ -64,7 +71,7 @@ describe("buildRoot", () => {
     expect(crisis.show).toBe(true);
     expect(crisis.resourceIds.slice(0, 2)).toEqual(["emergency-119", "police-110"]);
     expect(root.supportForRejected(undefined, "ja")).toEqual({
-      show: false,
+      show: true,
       resourceIds: ["emergency-119", "police-110", "inochi-sos"],
     });
   });

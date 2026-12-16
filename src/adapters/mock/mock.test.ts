@@ -45,13 +45,17 @@ describe("mock chat model", () => {
       screenLocale: "ja",
       flags: ["self_harm"],
     });
-    expect(textOf(await collect(model.stream(englishOnJapaneseScreen)))).toContain("「話せる場所」");
+    expect(textOf(await collect(model.stream(englishOnJapaneseScreen)))).toContain(
+      "「話せる場所」 (“Talk to someone”)",
+    );
+    const japaneseOnEnglishScreen = input("x", { language: "ja", screenLocale: "en", flags: ["self_harm"] });
+    expect(textOf(await collect(model.stream(japaneseOnEnglishScreen)))).toContain("「Talk to someone」");
   });
 
   it("has a gentle teen reply that doesn't presume what happened", async () => {
     const text = textOf(await collect(model.stream(input("中2だけど宿題だるい", { mode: "teen" }))));
-    expect(text).toContain("聞かせて");
-    expect(text).not.toContain("せいじゃない");
+    expect(text).toContain("もう少し聞かせて");
+    expect(text).not.toMatch(/せいじゃない|どんなことがあった/);
   });
 
   it.each([["[mock:refusal]", [{ type: "stop", reason: "refusal" }]]])(

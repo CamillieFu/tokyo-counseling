@@ -69,12 +69,20 @@ export function buildRoot(env: Env): Root {
     },
   );
 
+  // A trailing slash or a path would make every Origin check fail: refuse to start instead.
+  if (env.PUBLIC_ORIGIN && new URL(env.PUBLIC_ORIGIN).origin !== env.PUBLIC_ORIGIN) {
+    throw new ConfigurationError([
+      `PUBLIC_ORIGIN must be an origin like https://example.jp, not ${env.PUBLIC_ORIGIN}`,
+    ]);
+  }
+
   const signer = createHmacTokenSigner(parseSigningKeys(requireValue(env, "TOKEN_SIGNING_KEYS")));
   const networkKey = createNetworkKeyer(Buffer.from(requireValue(env, "RATE_LIMIT_HASH_KEY"), "base64"));
   const deps = {
     chatModel: createMockChatModel(),
     classifier: createMockSafetyClassifier(),
     rateLimits: createMemoryRateLimitStore(),
+    fallbackRateLimits: createMemoryRateLimitStore(),
     signer,
     supportResources: SUPPORT_RESOURCES,
     libraryVersion: LIBRARY_VERSION,

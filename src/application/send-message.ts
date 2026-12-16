@@ -37,12 +37,35 @@ export interface SendMessageDeps {
   chatModel: ChatModel;
   classifier: SafetyClassifier;
   rateLimits: RateLimitStore;
+  /** In-process counters used, at half the limits, when `rateLimits` fails. */
+  fallbackRateLimits: RateLimitStore;
   signer: TokenSigner;
   supportResources: readonly SupportResource[];
   libraryVersion: string;
   /** Current time in whole seconds. */
   now: () => number;
   newConversationId: () => string;
+  /** How long the reply may go without a new chunk before the turn ends with `upstream_unavailable`. */
+  modelStallMs?: number;
+}
+
+/** A reply silent this long has stalled; real chunks arrive every few hundred milliseconds. */
+export const MODEL_STALL_MS = 30_000;
+
+/** How long to wait for a model stream to close before letting it finish in the background. */
+const CLOSE_WAIT_MS = 1_000;
+
+async function closeWithin(iterator: AsyncIterator<unknown>, ms: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const closed = Promise.resolve()
+    .then(() => iterator.return?.())
+    .then(
+      () => undefined,
+      () => undefined,
+    );
+  const waited = new Promise<void>((resolve) => (timer = setTimeout(resolve, ms)));
+  await Promise.race([closed, waited]);
+  clearTimeout(timer);
 }
 
 export interface SendMessageInput {
@@ -100,17 +123,32 @@ function classifyWithin(
   return Promise.race([attempt, timedOut]);
 }
 
-/** A rate-limit store that fails lets the person talk: an outage must never block someone who needs to. */
-async function consumeOrAllow(
-  store: RateLimitStore,
+/** Half of every window's allowance: the stricter fallback while the shared store is down (03 §11). */
+export function halved(checks: readonly RateCheck[]): RateCheck[] {
+  return checks.map(({ key, windows }) => ({
+    key,
+    windows: windows.map((window) => ({ ...window, max: Math.max(1, Math.floor(window.max / 2)) })),
+  }));
+}
+
+/**
+ * Counts in the shared store; if it fails, in this process's memory at half the limits, so an outage
+ * neither blocks someone who needs to talk nor removes every limit (03 §11).
+ */
+async function consumeWithFallback(
+  deps: Pick<SendMessageDeps, "rateLimits" | "fallbackRateLimits">,
   checks: RateCheck[],
   now: number,
 ): Promise<RateDecision> {
   if (checks.length === 0) return { allowed: true };
   try {
-    return await store.consume(checks, now);
+    return await deps.rateLimits.consume(checks, now);
   } catch {
-    return { allowed: true };
+    try {
+      return await deps.fallbackRateLimits.consume(halved(checks), now);
+    } catch {
+      return { allowed: true };
+    }
   }
 }
 
@@ -128,9 +166,13 @@ function supportFor(
   return { show, resourceIds: [...ordered, ...state.resourceIds.filter((id) => !ordered.includes(id))] };
 }
 
+/** How much of a rejected request's text the crisis rules scan: enough to catch a crisis, cheap to run. */
+const REJECTED_SCAN = { messages: 3, characters: 4_000 } as const;
+
 /**
- * Support for a request rejected before a turn could run (413, 500): the crisis rules still run over
- * whatever user text arrived, so a desperate over-long message still gets its card.
+ * Support for a request rejected before a turn could run (413, 500). The card always shows (a long
+ * message is often someone reaching out), and the crisis rules run over the last few user messages
+ * that arrived, capped so a hostile body can't turn this into a way to stall the server.
  */
 export function supportForRejectedRequest(
   deps: Pick<SendMessageDeps, "supportResources">,
@@ -145,15 +187,15 @@ export function supportForRejectedRequest(
             (m as { role?: unknown } | null)?.role === "user" &&
             typeof (m as { content?: unknown }).content === "string",
         )
-        .slice(-100)
-        .map((m) => ({ role: "user", content: m.content.slice(0, 20_000) }))
+        .slice(-REJECTED_SCAN.messages)
+        .map((m) => ({ role: "user", content: m.content.slice(0, REJECTED_SCAN.characters) }))
     : [];
   const state = mergeSignals(startConversation({ cid: "rejected", now: 0, libraryVersion: "" }), {
     signals: detectSignals(messages),
     resourceIds: [],
     now: 0,
   });
-  return supportFor(deps.supportResources, state, wantsEnglishContacts(locale, messages));
+  return { ...supportFor(deps.supportResources, state, wantsEnglishContacts(locale, messages)), show: true };
 }
 
 export async function sendMessage(
@@ -190,12 +232,14 @@ export async function sendMessage(
     checks.push({ key: `${crisis ? "net-crisis" : "net"}:${input.networkKey}`, windows: NETWORK_LIMITS });
   }
   if (!crisis) checks.push({ key: `cid:${state.cid}`, windows: CONVERSATION_LIMITS });
-  const decision = await consumeOrAllow(deps.rateLimits, checks, now);
+  const decision = await consumeWithFallback(deps, checks, now);
   if (!decision.allowed) {
     return {
       kind: "rate_limited",
       retryAfterSeconds: decision.retryAfterSeconds,
-      support: support(),
+      // The card always shows on a 429: a busy network may be what stopped this person, before the
+      // classifier could see an indirect crisis (03 §11: limits never block safety).
+      support: { ...support(), show: true },
       state: deps.signer.issue(state),
     };
   }
@@ -257,11 +301,27 @@ export async function sendMessage(
       | { kind: "model"; result: IteratorResult<ChatModelEvent> }
       | { kind: "failed" }
       | { kind: "classified"; result: ClassifierResult };
+    const stallMs = deps.modelStallMs ?? MODEL_STALL_MS;
+    /**
+     * The model's next event, or `failed` when it errors, stalls past `stallMs`, or the person leaves:
+     * never waits on a model that ignores its abort signal.
+     */
     const nextStep = (): Promise<Step> =>
-      iterator.next().then(
-        (result): Step => ({ kind: "model", result }),
-        (): Step => ({ kind: "failed" }),
-      );
+      new Promise<Step>((resolve) => {
+        const settle = (step: Step) => {
+          clearTimeout(timer);
+          signal.removeEventListener("abort", onAbort);
+          resolve(step);
+        };
+        const onAbort = () => settle({ kind: "failed" });
+        const timer = setTimeout(() => settle({ kind: "failed" }), stallMs);
+        if (signal.aborted) return onAbort();
+        signal.addEventListener("abort", onAbort, { once: true });
+        iterator.next().then(
+          (result) => settle({ kind: "model", result }),
+          () => settle({ kind: "failed" }),
+        );
+      });
 
     let text = "";
     let stop: StopReason | undefined;
@@ -297,7 +357,8 @@ export async function sendMessage(
       }
     } finally {
       // However the turn ends (finished, failed, or the client went away), stop the model's stream.
-      await iterator.return?.();
+      // Never let closing it fail the turn or hang it: a reply that finished stays finished.
+      await closeWithin(iterator, CLOSE_WAIT_MS);
     }
 
     yield* classifierSupport();
