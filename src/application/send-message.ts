@@ -1,4 +1,5 @@
 import {
+  concernsSomeoneElse,
   detectSignals,
   messagesForModel,
   modeOf,
@@ -82,6 +83,8 @@ export interface SendMessageInput {
 export interface Support {
   show: boolean;
   resourceIds: string[];
+  /** The concern is someone the person knows (FR5.1). */
+  forSomeoneElse?: true;
 }
 
 export type SendMessageResult =
@@ -163,7 +166,11 @@ function supportFor(
   if (!show) return { show, resourceIds: ordered };
   // The token keeps contacts as a sorted set, so order comes from the selection rules; anything
   // shown earlier but no longer selected (e.g. the language changed) follows.
-  return { show, resourceIds: [...ordered, ...state.resourceIds.filter((id) => !ordered.includes(id))] };
+  return {
+    show,
+    resourceIds: [...ordered, ...state.resourceIds.filter((id) => !ordered.includes(id))],
+    ...(concernsSomeoneElse(state.flags) ? { forSomeoneElse: true as const } : {}),
+  };
 }
 
 /** How much of a rejected request's text the crisis rules scan: enough to catch a crisis, cheap to run. */
@@ -255,7 +262,7 @@ export async function sendMessage(
     yield {
       type: "meta",
       mode: metaMode,
-      support: { show: shown.show, resourceIds: shown.show ? shown.resourceIds : [] },
+      support: shown.show ? shown : { show: false, resourceIds: [] },
       state: deps.signer.issue(state),
     };
 
@@ -273,6 +280,7 @@ export async function sendMessage(
         type: "support",
         // Contacts only when the card should show: teen mode switching on by itself isn't a crisis.
         resourceIds: support().show ? support().resourceIds : [],
+        ...(support().forSomeoneElse ? { forSomeoneElse: true as const } : {}),
         ...(mode !== metaMode ? { mode } : {}),
         state: deps.signer.issue(state),
       };

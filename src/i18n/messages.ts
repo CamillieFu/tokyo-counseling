@@ -44,6 +44,8 @@ const ja = {
   supportTitle: "話せる場所",
   supportIntro: "いま、話を聞いてくれる人たちがいる場所です。",
   supportCardLead: "ひとりで抱えなくて大丈夫。話せる場所をここに置いておくね。",
+  supportCardLeadOther:
+    "あなたのことでも、まわりの大切な人のことでも、ここで相談できるよ。誰かを支えるのは重いことだから、ひとりで抱えなくていいからね。",
   seeAll: "すべて見る",
   call: "電話する",
   open: "開く",
@@ -119,6 +121,8 @@ const en: Messages = {
   supportTitle: "Talk to someone",
   supportIntro: "Places where people will listen to you right now.",
   supportCardLead: "You don't have to carry this alone. Here are places you can talk to.",
+  supportCardLeadOther:
+    "Whether it's about you or someone you care about, you can talk to these places. Supporting someone is heavy, and you don't have to carry it alone.",
   seeAll: "See all",
   call: "Call",
   open: "Open",

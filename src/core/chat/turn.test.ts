@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  concernsSomeoneElse,
   detectSignals,
   MAX_MODEL_MESSAGES,
   messagesForModel,
@@ -88,5 +89,20 @@ describe("modeOf and the refusal line", () => {
     for (const line of Object.values(REFUSAL_LINE)) expect(line).not.toMatch(/[0-9]{3}/);
     expect(REFUSAL_LINE.ja).toContain("うまく返せなくてごめんね");
     expect(REFUSAL_LINE.en).toContain("on your screen");
+  });
+});
+
+describe("concernsSomeoneElse (FR5.1)", () => {
+  it("is true whenever someone else is at risk, even when the same words also flag self-harm", () => {
+    expect(concernsSomeoneElse(["other_at_risk"])).toBe(true);
+    expect(concernsSomeoneElse(["other_at_risk", "self_harm"])).toBe(true);
+    expect(concernsSomeoneElse(["abuse", "other_at_risk"])).toBe(true);
+  });
+
+  it("is false with immediate danger, or when nobody else is at risk", () => {
+    expect(concernsSomeoneElse(["danger", "other_at_risk"])).toBe(false);
+    expect(concernsSomeoneElse(["self_harm"])).toBe(false);
+    expect(concernsSomeoneElse(["harm_to_others"])).toBe(false);
+    expect(concernsSomeoneElse([])).toBe(false);
   });
 });

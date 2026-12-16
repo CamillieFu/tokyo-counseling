@@ -24,6 +24,12 @@ export interface SupportState {
   show: boolean;
   /** Display order, as the server decided it. */
   resourceIds: readonly string[];
+  /**
+   * Someone else may be involved (FR5.1), so the card's lead covers both people. Only the reply
+   * stream changes it (the server's latest answer, e.g. immediate danger turns it off); an error
+   * response, which doesn't carry it, leaves it as it was.
+   */
+  forSomeoneElse?: true;
 }
 
 export interface Conversation {
@@ -55,7 +61,7 @@ export type Action =
   | {
       type: "failed";
       code: ErrorCode | "offline";
-      support?: { show: boolean; resourceIds: readonly string[] };
+      support?: SupportState;
       state?: string;
     }
   | { type: "draft"; text: string }
@@ -67,12 +73,17 @@ export type Action =
  * Support only ever grows within a conversation: the server's latest order first, then anything shown
  * earlier that it no longer lists. A later event can add contacts or show the card, never hide it.
  */
-export function mergeSupport(current: SupportState, incoming: SupportState): SupportState {
+export function mergeSupport(
+  current: SupportState,
+  incoming: SupportState,
+  { fromStream = true }: { fromStream?: boolean } = {},
+): SupportState {
   const resourceIds = [
     ...incoming.resourceIds,
     ...current.resourceIds.filter((id) => !incoming.resourceIds.includes(id)),
   ];
-  return { show: current.show || incoming.show, resourceIds };
+  const forSomeoneElse = fromStream && incoming.show ? incoming.forSomeoneElse : current.forSomeoneElse;
+  return { show: current.show || incoming.show, resourceIds, ...(forSomeoneElse ? { forSomeoneElse } : {}) };
 }
 
 function withLastAssistant(messages: readonly UiMessage[], update: (message: UiMessage) => UiMessage) {
@@ -128,7 +139,9 @@ export function reduce(conversation: Conversation, action: Action): Conversation
         status: "idle",
         error: action.code,
         state: action.state ?? conversation.state,
-        support: action.support ? mergeSupport(conversation.support, action.support) : conversation.support,
+        support: action.support
+          ? mergeSupport(conversation.support, action.support, { fromStream: false })
+          : conversation.support,
       };
     case "event":
       return applyEvent(conversation, action.event);
@@ -154,6 +167,7 @@ function applyEvent(conversation: Conversation, event: ChatEvent): Conversation 
         support: mergeSupport(conversation.support, {
           show: event.resourceIds.length > 0,
           resourceIds: event.resourceIds,
+          ...(event.forSomeoneElse ? { forSomeoneElse: true as const } : {}),
         }),
       };
     case "text":

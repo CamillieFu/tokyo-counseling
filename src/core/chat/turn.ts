@@ -1,7 +1,13 @@
 import type { ChatMessage, ConversationMode } from "@/core/contracts/chat";
 import type { ConversationState } from "@/core/conversation/state";
 import { crisisRules } from "@/core/safety/crisis-rules";
-import { compileRules, detect, type CompiledRuleSet, type Signal } from "@/core/safety/rules";
+import {
+  compileRules,
+  detect,
+  type CompiledRuleSet,
+  type CrisisCategory,
+  type Signal,
+} from "@/core/safety/rules";
 import { isLikelyEnglish, JAPANESE_SCRIPT } from "@/core/support/resource";
 
 // Pure rules for one chat turn (03 §4): what the server detects, and what the model is allowed to see.
@@ -90,4 +96,13 @@ export function wantsEnglishContacts(locale: "ja" | "en", messages: readonly Cha
     .filter((message) => message.role === "user")
     .slice(-LANGUAGE_LOOKBACK)
     .some((message) => isLikelyEnglish(message.content));
+}
+
+/**
+ * Someone else may be involved (FR5.1), so the card's lead covers both people: "about you or someone
+ * you care about". The rules can't tell whose 死にたい it is (「友達が死にたいって」 and 「彼女と別れて
+ * 死にたい」 both flag it), so the wording never presumes; immediate danger keeps the direct card.
+ */
+export function concernsSomeoneElse(flags: readonly CrisisCategory[]): boolean {
+  return flags.includes("other_at_risk") && !flags.includes("danger");
 }

@@ -77,6 +77,45 @@ describe("support", () => {
   });
 });
 
+describe("for someone else (FR5.1)", () => {
+  const helperMeta = event({
+    type: "meta",
+    mode: "anonymous",
+    support: { show: true, resourceIds: ["a"], forSomeoneElse: true },
+    state: "t",
+  });
+
+  it("turns the two-sided lead off when the stream says so (e.g. immediate danger flagged later)", () => {
+    const worried = run([{ type: "send", text: "友達が心配" }, helperMeta]);
+    expect(worried.support.forSomeoneElse).toBe(true);
+    const danger = reduce(
+      worried,
+      event({ type: "support", resourceIds: ["emergency-119", "a"], state: "t2" }),
+    );
+    expect(danger.support).toEqual({ show: true, resourceIds: ["emergency-119", "a"] });
+  });
+
+  it("keeps it when a later event carries no contacts (only a mode change)", () => {
+    const after = run([
+      { type: "send", text: "x" },
+      helperMeta,
+      event({ type: "support", resourceIds: [], mode: "teen", state: "t2" }),
+    ]);
+    expect(after.support.forSomeoneElse).toBe(true);
+  });
+
+  it("keeps it when an error response (which doesn't carry it) brings the card", () => {
+    const worried = run([{ type: "send", text: "x" }, helperMeta, event({ type: "done", state: "t" })]);
+    const failed = reduce(worried, { type: "send", text: "y" });
+    const after = reduce(failed, {
+      type: "failed",
+      code: "too_long",
+      support: { show: true, resourceIds: ["a"] },
+    });
+    expect(after.support.forSomeoneElse).toBe(true);
+  });
+});
+
 describe("calm failures (FR9)", () => {
   it("puts unanswered text back in the box when the request fails, with the code and any card", () => {
     const after = run([

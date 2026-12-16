@@ -230,7 +230,9 @@ function ChatSession({ contacts, alwaysShown }: ChatScreenProps) {
             ) : null}
             {conversation.support.show ? (
               <section className={styles.card} aria-label={text.supportTitle}>
-                <p className={styles.cardLead}>{text.supportCardLead}</p>
+                <p className={styles.cardLead}>
+                  {conversation.support.forSomeoneElse ? text.supportCardLeadOther : text.supportCardLead}
+                </p>
                 <SupportContacts ids={cardIds} contacts={contacts} locale={locale} text={text} />
                 {conversation.support.resourceIds.length > CARD_CONTACTS ? (
                   <button type="button" className={styles.secondary} onClick={() => setSheet("support")}>

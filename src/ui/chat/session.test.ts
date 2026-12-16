@@ -102,6 +102,13 @@ describe("saving and restoring", () => {
     expect(restoreSession(storage, T0 + 10 * IDLE_LIMIT_MS)).toEqual(restored);
   });
 
+  it("keeps the 'for someone else' card through the wipe", () => {
+    const storage = memoryStorage();
+    const helper = { show: true, resourceIds: ["yorisoi"], forSomeoneElse: true as const };
+    wipeConversation(storage, helper);
+    expect(restoreSession(storage, T0)).toEqual({ kind: "supportOnly", support: helper });
+  });
+
   it("wipes while the tab is open the same way", () => {
     const storage = memoryStorage();
     expect(wipeConversation(storage, talked.support)).toEqual({ kind: "empty" });
@@ -123,6 +130,10 @@ describe("saving and restoring", () => {
       }),
     ],
     ["a bad support shape", JSON.stringify({ v: 1, supportOnly: { show: "yes" } })],
+    [
+      "a bad forSomeoneElse",
+      JSON.stringify({ v: 1, supportOnly: { show: true, resourceIds: [], forSomeoneElse: "yes" } }),
+    ],
   ])("starts fresh from %s, and removes it", (_name, raw) => {
     const storage = memoryStorage();
     storage.setItem("hidamari:conversation:v1", raw);
