@@ -1,5 +1,7 @@
 # Hidamari 陽だまり
 
+<p align="center"><img src="docs/assets/brand/hidamari-logo.svg" width="160" alt="Hidamari: a sleepy sun resting on a patch of light"></p>
+
 A quiet place to think out loud: a bilingual (Japanese / English) chat companion for people in Japan who rarely ask for help.
 
 _Hidamari_ (陽だまり) is a warm patch of sunlight, a calm place to sit for a while. Asking for help is ordinary, not a weakness. Hidamari makes it feel that way, with Japan's cultural context (遠慮, 我慢, 迷惑をかけたくない) built into how it listens rather than spelled out. It's an AI, not a therapist: it never diagnoses, and when someone may be at risk it puts verified human support in front of them.

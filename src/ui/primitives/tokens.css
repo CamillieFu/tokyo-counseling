@@ -2,17 +2,18 @@
 :root {
   color-scheme: light dark;
 
-  --color-bg: #fbf7f0;
+  /* The neutral brand palette (docs/assets/brand): Paper, Charcoal, Rust, Sand. Every text pair is
+     WCAG AA or better: Rust 6.8:1 with white, 6.0:1 as text on Paper and on the support card. */
+  --color-bg: #f6f1ea;
   --color-surface: #ffffff;
-  --color-text: #2d2a26;
-  --color-text-muted: #6b645b;
-  /* 5.4:1 with white text, 5.0:1 as text on the background and the support card (WCAG AA). */
-  --color-accent: #9a5b14;
+  --color-text: #33291f;
+  --color-text-muted: #6b5e50;
+  --color-accent: #8a4b12;
   --color-accent-text: #ffffff;
-  --color-support-bg: #fff4e3;
-  --color-border: #e8dfd2;
-  --color-bubble-user: #f1e4d0;
-  --color-focus: #8a5a1c;
+  --color-support-bg: #fbf1e2;
+  --color-border: #e6d9c6;
+  --color-bubble-user: #efdcc0;
+  --color-focus: #8a4b12;
 
   --space-1: 0.25rem;
   --space-2: 0.5rem;
@@ -35,16 +36,18 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --color-bg: #1d1b18;
-    --color-surface: #26231f;
-    --color-text: #f1ebe2;
-    --color-text-muted: #b5ab9e;
-    --color-accent: #e0a35a;
-    --color-accent-text: #1d1b18;
-    --color-support-bg: #33291b;
-    --color-border: #3a352e;
-    --color-bubble-user: #3a3127;
-    --color-focus: #f0c389;
+    /* Charcoal with Amber: 5.9:1 for Amber text and for Charcoal text on Amber buttons. */
+    --color-bg: #33291f;
+    --color-surface: #3e3227;
+    --color-text: #f6f1ea;
+    --color-text-muted: #c9bba8;
+    --color-accent: #e8952f;
+    --color-accent-text: #33291f;
+    /* Darker than it looks necessary: Amber text stays ≥ 4.5:1 here even with protanopia (4.68:1). */
+    --color-support-bg: #40311f;
+    --color-border: #54463a;
+    --color-bubble-user: #54463a;
+    --color-focus: #e8952f;
   }
 }
 
@@ -67,6 +70,15 @@ body {
 :focus-visible {
   outline: 3px solid var(--color-focus);
   outline-offset: 2px;
+}
+
+/* Windows high-contrast mode replaces every colour: keep buttons and button-like links outlined, so
+   tap targets that relied on a filled background stay visible (WCAG 1.4.11). */
+@media (forced-colors: active) {
+  button,
+  a[class] {
+    border: 1px solid ButtonText;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

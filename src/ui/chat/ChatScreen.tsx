@@ -21,6 +21,7 @@ import {
   type IdlePhase,
 } from "@/ui/chat/session";
 import { SupportContacts } from "@/ui/chat/SupportContacts";
+import { HidamariMark } from "@/ui/primitives/HidamariMark";
 import { Sheet } from "@/ui/primitives/Sheet";
 import styles from "./chat.module.css";
 
@@ -173,7 +174,10 @@ function ChatSession({ contacts, alwaysShown }: ChatScreenProps) {
   return (
     <div className={styles.screen} onPointerDown={touch} onKeyDown={touch}>
       <header className={styles.header}>
-        <h1 className={styles.appName}>{text.appName}</h1>
+        <h1 className={styles.appName}>
+          <HidamariMark size={30} />
+          {text.appName}
+        </h1>
         <div className={styles.headerActions}>
           <button
             type="button"
