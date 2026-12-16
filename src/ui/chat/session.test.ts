@@ -7,6 +7,7 @@ import {
   idlePhase,
   restoreSession,
   saveConversation,
+  touchSession,
   wipeConversation,
 } from "@/ui/chat/session";
 
@@ -127,6 +128,22 @@ describe("saving and restoring", () => {
     storage.setItem("hidamari:conversation:v1", raw);
     expect(restoreSession(storage, T0)).toEqual({ kind: "empty" });
     expect(storage.length).toBe(0);
+  });
+
+  it("records reading or typing as activity, so a reload after a long read keeps the conversation", () => {
+    const storage = memoryStorage();
+    saveConversation(storage, talked, T0);
+    touchSession(storage, T0 + IDLE_LIMIT_MS - 1_000);
+    expect(restoreSession(storage, T0 + IDLE_LIMIT_MS + 1_000)).toMatchObject({ kind: "conversation" });
+  });
+
+  it("doesn't touch a support-only screen or an empty tab", () => {
+    const storage = memoryStorage();
+    touchSession(storage, T0);
+    expect(storage.length).toBe(0);
+    wipeConversation(storage, flagged.support);
+    touchSession(storage, T0);
+    expect(restoreSession(storage, T0)).toEqual({ kind: "supportOnly", support: flagged.support });
   });
 
   it("keeps working when storage is unavailable or throws", () => {

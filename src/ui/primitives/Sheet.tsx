@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 import styles from "./Sheet.module.css";
 
 /**
@@ -21,6 +21,7 @@ export function Sheet({
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId(); // one per sheet, so each dialog is announced by its own title
 
   useEffect(() => {
     const dialog = ref.current;
@@ -30,9 +31,9 @@ export function Sheet({
   }, [open]);
 
   return (
-    <dialog ref={ref} className={styles.sheet} aria-labelledby="sheet-title" onClose={onClose}>
+    <dialog ref={ref} className={styles.sheet} aria-labelledby={titleId} onClose={onClose}>
       <div className={styles.header}>
-        <h2 id="sheet-title" className={styles.title}>
+        <h2 id={titleId} className={styles.title}>
           {title}
         </h2>
         <button type="button" className={styles.close} onClick={onClose}>

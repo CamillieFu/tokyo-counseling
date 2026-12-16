@@ -140,3 +140,12 @@ export function restoreSession(storage: Storage | undefined, now: number): Resto
     return wipeConversation(storage, stored.conversation.support);
   return { kind: "conversation", conversation: stored.conversation, lastActivity: stored.lastActivity };
 }
+
+/**
+ * Records that the person is still here (reading, typing) without a new message, so a reload after a
+ * long read doesn't wipe a conversation the open tab treated as active.
+ */
+export function touchSession(storage: Storage | undefined, now: number): void {
+  const stored = parse(read(storage));
+  if (stored && !("supportOnly" in stored)) write(storage, { ...stored, lastActivity: now });
+}

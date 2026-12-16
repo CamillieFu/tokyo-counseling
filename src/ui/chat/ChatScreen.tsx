@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import type { Locale } from "@/core/contracts/chat";
 import type { SupportContact } from "@/core/contracts/support";
@@ -9,12 +8,15 @@ import { runTurn } from "@/ui/chat/client";
 import { Composer } from "@/ui/chat/Composer";
 import { EMPTY_CONVERSATION, reduce, type SupportState } from "@/ui/chat/conversation";
 import { MessageList } from "@/ui/chat/MessageList";
+import { PrivacySummary } from "@/ui/chat/PrivacySummary";
+import { QuickExit } from "@/ui/chat/QuickExit";
 import { quickExit } from "@/ui/chat/quick-exit";
 import {
   clearSession,
   idlePhase,
   restoreSession,
   saveConversation,
+  touchSession,
   wipeConversation,
   type IdlePhase,
 } from "@/ui/chat/session";
@@ -25,6 +27,8 @@ import styles from "./chat.module.css";
 /** How many contacts the inline card shows; the rest are one tap away in the sheet. */
 const CARD_CONTACTS = 4;
 const IDLE_CHECK_MS = 10_000;
+/** How often reading or typing (without sending) is recorded, so a reload keeps an active conversation. */
+const TOUCH_SAVE_MS = 30_000;
 
 const storage = (): Storage | undefined => {
   try {
@@ -67,25 +71,44 @@ function ChatSession({ contacts, alwaysShown }: ChatScreenProps) {
   const [supportOnly, setSupportOnly] = useState<SupportState | null>(
     restored.kind === "supportOnly" ? restored.support : null,
   );
-  const [sheet, setSheet] = useState<"support" | "startOver" | null>(null);
+  const [sheet, setSheet] = useState<"support" | "startOver" | "privacy" | null>(null);
   const [idle, setIdle] = useState<IdlePhase>("active");
   const lastActivity = useRef(restored.kind === "conversation" ? restored.lastActivity : 0);
   const turn = useRef<AbortController | null>(null);
+  const lastTouchSaved = useRef(0);
+  /** Set by the quick exit: nothing may be written back to storage once the person has left. */
+  const exiting = useRef(false);
+  const input = useRef<HTMLTextAreaElement>(null);
   const text = MESSAGES[locale];
+
+  // Leaving the screen (another page, unmount) stops the reply, so it can't finish half-saved.
+  useEffect(() => () => turn.current?.abort(), []);
 
   useEffect(() => {
     document.documentElement.lang = locale;
   }, [locale]);
 
   const touch = useCallback(() => {
-    lastActivity.current = Date.now();
+    const now = Date.now();
+    lastActivity.current = now;
     setIdle("active");
+    if (now - lastTouchSaved.current > TOUCH_SAVE_MS && !exiting.current) {
+      lastTouchSaved.current = now;
+      touchSession(storage(), now);
+    }
   }, []);
 
   useEffect(() => {
-    if (supportOnly) return;
+    if (supportOnly || exiting.current) return;
     saveConversation(storage(), conversation, lastActivity.current || Date.now());
   }, [conversation, supportOnly]);
+
+  /** Quick exit from the chat: stop the reply and every save first, so nothing is written back afterwards. */
+  const leave = useCallback(() => {
+    exiting.current = true;
+    turn.current?.abort();
+    quickExit();
+  }, []);
 
   // The idle wipe (01 §8): a gentle warning first, then clear, leaving the contacts if the card was shown.
   useEffect(() => {
@@ -103,22 +126,13 @@ function ChatSession({ contacts, alwaysShown }: ChatScreenProps) {
     return () => clearInterval(timer);
   }, [conversation.messages.length, conversation.support]);
 
-  // Quick exit on Esc when no sheet is open (FR5.2); an open sheet takes Esc to close itself.
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.isComposing && !document.querySelector("dialog[open]"))
-        quickExit();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
-
-  const send = (value: string) => {
+  /** `fromDraft`: sent from the box (which then empties); a starter tap keeps whatever was typed. */
+  const send = (value: string, fromDraft: boolean) => {
     if (conversation.status !== "idle" || value.trim() === "") return;
     touch();
     const controller = new AbortController();
     turn.current = controller;
-    void runTurn({ text: value, conversation, locale, dispatch, signal: controller.signal });
+    void runTurn({ text: value, fromDraft, conversation, locale, dispatch, signal: controller.signal });
   };
 
   const startOver = () => {
@@ -127,16 +141,34 @@ function ChatSession({ contacts, alwaysShown }: ChatScreenProps) {
     dispatch({ type: "reset" });
     setSupportOnly(null);
     setSheet(null);
+    // The 「はじめから」 button that opened the sheet is gone now; put focus somewhere useful.
+    requestAnimationFrame(() => input.current?.focus());
   };
 
   const last = conversation.messages.at(-1);
   // Announced once the reply has finished, not every streamed piece (a live region ignores what was
   // already there on load, so a reloaded conversation isn't read out again).
-  const announcement = conversation.status === "idle" && last?.role === "assistant" ? last.content : "";
+  // The card appearing is announced too, so a screen-reader user in crisis knows it's there mid-reply.
+  // A trailing space on odd turns makes an identical reply (such as the refusal line) a change again.
+  const repeat = conversation.messages.length % 4 === 0 ? "" : " ";
+  const announcement =
+    conversation.status !== "idle"
+      ? conversation.support.show
+        ? text.supportAppeared
+        : ""
+      : last?.role === "assistant"
+        ? `${last.content}${repeat}`
+        : "";
   const thinking =
     conversation.status === "sending" || (conversation.status === "streaming" && last?.content === "");
   const support = supportOnly ?? conversation.support;
   const sheetIds = support.show ? support.resourceIds : alwaysShown[locale];
+  // Only contacts this page knows, so the card always shows four real ones.
+  const cardIds = conversation.support.resourceIds.filter((id) => contacts[id]).slice(0, CARD_CONTACTS);
+  const offerSupport =
+    conversation.error === "offline" ||
+    conversation.error === "internal" ||
+    conversation.error === "upstream_unavailable";
 
   return (
     <div className={styles.screen} onPointerDown={touch} onKeyDown={touch}>
@@ -153,15 +185,7 @@ function ChatSession({ contacts, alwaysShown }: ChatScreenProps) {
           <button type="button" className={styles.supportLink} onClick={() => setSheet("support")}>
             {text.talkToSomeone}
           </button>
-          <button
-            type="button"
-            className={styles.exit}
-            onClick={() => quickExit()}
-            aria-label={text.quickExit}
-            title={text.quickExitHelp}
-          >
-            ×
-          </button>
+          <QuickExit label={text.quickExit} help={text.quickExitHelp} onExit={leave} />
         </div>
       </header>
 
@@ -185,16 +209,18 @@ function ChatSession({ contacts, alwaysShown }: ChatScreenProps) {
             {conversation.messages.length === 0 ? (
               <section className={styles.welcome}>
                 <p className={styles.notice}>
-                  {text.notice}{" "}
-                  <Link href="/privacy" className={styles.link}>
+                  <span className={styles.noticeLead}>{text.noticeLead}</span> {text.notice}{" "}
+                  {/* A sheet, not a page: no history entry for Back to return to after a quick exit. */}
+                  <button type="button" className={styles.link} onClick={() => setSheet("privacy")}>
                     {text.noticeLink}
-                  </Link>
+                  </button>
                 </p>
+                <p className={styles.notice}>{text.quickExitHint}</p>
                 <p>{text.welcome}</p>
                 <ul className={styles.starters} aria-label={text.startersLabel}>
                   {text.starters.map((starter) => (
                     <li key={starter}>
-                      <button type="button" className={styles.starter} onClick={() => send(starter)}>
+                      <button type="button" className={styles.starter} onClick={() => send(starter, false)}>
                         {starter}
                       </button>
                     </li>
@@ -205,12 +231,7 @@ function ChatSession({ contacts, alwaysShown }: ChatScreenProps) {
             {conversation.support.show ? (
               <section className={styles.card} aria-label={text.supportTitle}>
                 <p className={styles.cardLead}>{text.supportCardLead}</p>
-                <SupportContacts
-                  ids={conversation.support.resourceIds.slice(0, CARD_CONTACTS)}
-                  contacts={contacts}
-                  locale={locale}
-                  text={text}
-                />
+                <SupportContacts ids={cardIds} contacts={contacts} locale={locale} text={text} />
                 {conversation.support.resourceIds.length > CARD_CONTACTS ? (
                   <button type="button" className={styles.secondary} onClick={() => setSheet("support")}>
                     {text.seeAll}
@@ -221,7 +242,7 @@ function ChatSession({ contacts, alwaysShown }: ChatScreenProps) {
           </MessageList>
 
           {idle === "warning" ? (
-            <div className={styles.banner} role="alert">
+            <div className={styles.banner} role="status">
               <span>{text.idleWarning}</span>
               <button type="button" className={styles.secondary} onClick={touch}>
                 {text.idleContinue}
@@ -232,8 +253,18 @@ function ChatSession({ contacts, alwaysShown }: ChatScreenProps) {
             <div className={styles.banner} role="alert">
               <span>{conversation.error === "offline" ? text.offline : text.errors[conversation.error]}</span>
               {conversation.draft ? (
-                <button type="button" className={styles.secondary} onClick={() => send(conversation.draft)}>
+                <button
+                  type="button"
+                  className={styles.secondary}
+                  onClick={() => send(conversation.draft, true)}
+                >
                   {text.retry}
+                </button>
+              ) : null}
+              {/* Phone links work without a connection: help stays one tap away when chat can't. */}
+              {offerSupport ? (
+                <button type="button" className={styles.secondary} onClick={() => setSheet("support")}>
+                  {text.talkToSomeone}
                 </button>
               ) : null}
             </div>
@@ -250,7 +281,8 @@ function ChatSession({ contacts, alwaysShown }: ChatScreenProps) {
               busy={conversation.status !== "idle"}
               text={text}
               onDraft={(value) => dispatch({ type: "draft", text: value })}
-              onSend={send}
+              onSend={(value) => send(value, true)}
+              ref={input}
             />
           </footer>
         </main>
@@ -280,6 +312,14 @@ function ChatSession({ contacts, alwaysShown }: ChatScreenProps) {
             {text.startOverNo}
           </button>
         </div>
+      </Sheet>
+      <Sheet
+        open={sheet === "privacy"}
+        title={text.privacyTitle}
+        closeLabel={text.close}
+        onClose={() => setSheet(null)}
+      >
+        <PrivacySummary text={text} />
       </Sheet>
     </div>
   );

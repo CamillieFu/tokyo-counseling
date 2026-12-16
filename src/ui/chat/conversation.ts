@@ -1,4 +1,5 @@
 import {
+  chatMessageSchema,
   MAX_MESSAGES,
   type ChatEvent,
   type ChatMessage,
@@ -47,7 +48,8 @@ export const EMPTY_CONVERSATION: Conversation = {
 };
 
 export type Action =
-  | { type: "send"; text: string }
+  /** `fromDraft`: the text came from the box (clear it); a starter tap leaves whatever was typed. */
+  | { type: "send"; text: string; fromDraft?: boolean }
   | { type: "event"; event: ChatEvent }
   /** The request failed before any reply text arrived. */
   | {
@@ -79,12 +81,18 @@ function withLastAssistant(messages: readonly UiMessage[], update: (message: UiM
   return [...messages.slice(0, -1), update(last)];
 }
 
-/** Undo an unanswered send: the person's text goes back into the box, ready to retry (FR9). */
-function restoreUnanswered(conversation: Conversation): Pick<Conversation, "messages" | "draft"> {
+/**
+ * Undo an unanswered send: the person's text goes back into the box, ready to retry (FR9), ahead of
+ * anything they typed while waiting, so nothing they wrote is lost.
+ */
+function restoreUnanswered(
+  conversation: Pick<Conversation, "messages" | "draft">,
+): Pick<Conversation, "messages" | "draft"> {
   const messages = [...conversation.messages];
   if (messages.at(-1)?.role === "assistant" && messages.at(-1)?.content === "") messages.pop();
   const unanswered = messages.at(-1)?.role === "user" ? messages.pop() : undefined;
-  return { messages, draft: unanswered?.content ?? conversation.draft };
+  const draft = [unanswered?.content, conversation.draft].filter((text) => text).join("\n");
+  return { messages, draft };
 }
 
 export function reduce(conversation: Conversation, action: Action): Conversation {
@@ -94,10 +102,12 @@ export function reduce(conversation: Conversation, action: Action): Conversation
     case "reset":
       return EMPTY_CONVERSATION;
     case "restore":
+      // A reply that was streaming when the page closed never finished: its question goes back into
+      // the box, so later replies can't be paired with the wrong question.
       return {
         ...EMPTY_CONVERSATION,
         ...action.conversation,
-        messages: action.conversation.messages.filter((message) => message.content !== ""),
+        ...restoreUnanswered({ messages: action.conversation.messages, draft: "" }),
       };
     case "send":
       return {
@@ -109,7 +119,7 @@ export function reduce(conversation: Conversation, action: Action): Conversation
         ],
         status: "sending",
         error: undefined,
-        draft: "",
+        draft: action.fromDraft ? "" : conversation.draft,
       };
     case "failed":
       return {
@@ -140,7 +150,11 @@ function applyEvent(conversation: Conversation, event: ChatEvent): Conversation 
         ...conversation,
         mode: event.mode ?? conversation.mode,
         state: event.state,
-        support: mergeSupport(conversation.support, { show: true, resourceIds: event.resourceIds }),
+        // The card shows only when there are contacts; teen mode switching on alone sends none.
+        support: mergeSupport(conversation.support, {
+          show: event.resourceIds.length > 0,
+          resourceIds: event.resourceIds,
+        }),
       };
     case "text":
       return {
@@ -181,14 +195,17 @@ function applyEvent(conversation: Conversation, event: ChatEvent): Conversation 
 export function historyFor(messages: readonly UiMessage[], text: string): ChatMessage[] {
   const history: ChatMessage[] = [];
   for (const message of messages) {
-    if (message.content.trim() === "") continue;
     const expected = history.length % 2 === 0 ? "user" : "assistant";
     if (message.role !== expected) continue;
-    history.push(
+    // The server's own rules (length, invisible-only text): one bad message must not block every turn after it.
+    const parsed = chatMessageSchema.safeParse(
       message.role === "assistant"
         ? { role: "assistant", content: message.content, ...(message.sig ? { sig: message.sig } : {}) }
         : { role: "user", content: message.content },
     );
+    if (parsed.success) history.push(parsed.data);
+    // An unusable reply takes its question with it, so every question stays paired with its own answer.
+    else if (message.role === "assistant") history.pop();
   }
   if (history.at(-1)?.role === "user") history.pop();
   history.push({ role: "user", content: text });

@@ -13,7 +13,7 @@
   color: var(--color-accent);
 }
 
-.draft {
-  color: var(--color-text-muted);
-  font-size: var(--text-sm);
+.exit {
+  display: flex;
+  justify-content: flex-end;
 }

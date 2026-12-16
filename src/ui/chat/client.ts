@@ -92,6 +92,8 @@ export async function postChat(
  */
 export async function runTurn(input: {
   text: string;
+  /** The text came from the box, which then empties; a starter tap keeps what was typed. */
+  fromDraft?: boolean;
   conversation: Conversation;
   locale: ChatRequest["locale"];
   dispatch: (action: Action) => void;
@@ -99,7 +101,7 @@ export async function runTurn(input: {
   fetchImpl?: typeof fetch;
 }): Promise<void> {
   const { text, conversation, locale, dispatch, signal } = input;
-  dispatch({ type: "send", text });
+  dispatch({ type: "send", text, ...(input.fromDraft ? { fromDraft: true } : {}) });
   const request: ChatRequest = {
     messages: historyFor(conversation.messages, text),
     locale,

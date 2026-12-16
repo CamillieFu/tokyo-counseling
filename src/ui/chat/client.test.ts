@@ -111,6 +111,20 @@ describe("runTurn", () => {
     expect(state.messages.at(-1)).toEqual({ role: "assistant", content: "うん", sig: "s" });
   });
 
+  it("tells the reducer whether the text came from the box", async () => {
+    const actions: Action[] = [];
+    await runTurn({
+      text: "x",
+      fromDraft: true,
+      conversation: EMPTY_CONVERSATION,
+      locale: "ja",
+      signal: new AbortController().signal,
+      fetchImpl: async () => new Response(lines(meta, done)),
+      dispatch: (action) => actions.push(action),
+    });
+    expect(actions[0]).toEqual({ type: "send", text: "x", fromDraft: true });
+  });
+
   it("dispatches a calm failure when the request fails", async () => {
     const { state } = await turn(Response.json({ error: { code: "too_long" } }, { status: 413 }));
     expect(state).toMatchObject({ error: "too_long", draft: "眠れない", messages: [] });

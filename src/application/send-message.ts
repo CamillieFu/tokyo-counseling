@@ -271,7 +271,8 @@ export async function sendMessage(
       const mode = modeOf(state);
       return {
         type: "support",
-        resourceIds: support().resourceIds,
+        // Contacts only when the card should show: teen mode switching on by itself isn't a crisis.
+        resourceIds: support().show ? support().resourceIds : [],
         ...(mode !== metaMode ? { mode } : {}),
         state: deps.signer.issue(state),
       };

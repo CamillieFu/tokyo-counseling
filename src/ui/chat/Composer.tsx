@@ -1,6 +1,7 @@
 "use client";
 
-import { useRef, type FormEvent, type KeyboardEvent } from "react";
+import type { FormEvent, KeyboardEvent, Ref } from "react";
+import { isImeKeyEvent } from "@/ui/chat/keyboard";
 import type { Messages } from "@/i18n/messages";
 import styles from "./chat.module.css";
 
@@ -14,33 +15,32 @@ export function Composer({
   text,
   onDraft,
   onSend,
+  ref,
 }: {
   draft: string;
   busy: boolean;
   text: Messages;
   onDraft: (value: string) => void;
   onSend: (value: string) => void;
+  /** The text box, so the screen can return focus to it (after start over). */
+  ref?: Ref<HTMLTextAreaElement>;
 }) {
-  const field = useRef<HTMLTextAreaElement>(null);
   const canSend = !busy && draft.trim() !== "";
 
   const submit = (event?: FormEvent) => {
     event?.preventDefault();
     if (!canSend) return;
     onSend(draft.trim());
-    field.current?.focus();
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    // keyCode 229 covers Safari, which ends composition before keydown but still reports it this way.
-    const composing = event.nativeEvent.isComposing || event.keyCode === 229;
-    if (event.key === "Enter" && !event.shiftKey && !composing) submit(event);
+    if (event.key === "Enter" && !event.shiftKey && !isImeKeyEvent(event.nativeEvent)) submit(event);
   };
 
   return (
     <form className={styles.composer} onSubmit={submit}>
       <textarea
-        ref={field}
+        ref={ref}
         className={styles.input}
         value={draft}
         rows={1}
