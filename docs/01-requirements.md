@@ -160,6 +160,8 @@ The first principles: P1–P6, FR4 (topic-aware, implicit support), FR6 (safe me
 
 **Always look after the helper:** 「あなたは大丈夫？」. Supporting someone in crisis is heavy.
 
+**On the card (as built):** when `other_at_risk` is flagged and there's no immediate danger, the card speaks to a helper and asks after them too: 「大切な人のことが心配なんだね。その人のことも、あなた自身のことも、ここで相談できるよ。支えるのは重いことだから、ひとりで抱えなくていいからね。」 The rules can't tell whose 死にたい it is (「友達が死にたいって」 also flags self-harm), so the wording covers both people rather than guessing. Immediate danger keeps the direct card. The contacts are the same selection, which already leads with lines that take calls from worried family and friends.
+
 **No reporting (decision, provisional until legal L11a is answered):** Hidamari keeps nothing and reports nothing, including threats against others. Our current reading is that Japanese law doesn't oblige a private operator to report or warn, but that's **unconfirmed** (legal L11a), and Hidamari can't identify anyone. Note that Anthropic, not Hidamari, may keep messages, and flagged ones for longer (NFR-P4). The privacy policy says plainly that Hidamari can't contact the police or anyone else, and Hidamari says the same when it matters (never implying someone is watching).
 
 *Basis:*

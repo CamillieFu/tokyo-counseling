@@ -113,6 +113,19 @@ describe("chatEventSchema (03 §4: NDJSON events)", () => {
     ["meta", { type: "meta", mode: "anonymous", support: { show: false, resourceIds: [] }, state: "t" }],
     ["text", { type: "text", delta: "そうなんだ、" }],
     ["support", { type: "support", resourceIds: ["inochi"], mode: "teen", state: "t" }],
+    [
+      "support for someone else",
+      { type: "support", resourceIds: ["yorisoi"], forSomeoneElse: true, state: "t" },
+    ],
+    [
+      "meta for someone else",
+      {
+        type: "meta",
+        mode: "anonymous",
+        support: { show: true, resourceIds: ["a"], forSomeoneElse: true },
+        state: "t",
+      },
+    ],
     ["done", { type: "done", sig: "k1.s", state: "t" }],
     ["error", { type: "error", code: "upstream_unavailable" }],
   ])("accepts a %s event", (_name, event) => {

@@ -5,7 +5,7 @@ import {
   type ChatRequest,
   type ErrorCode,
 } from "@/core/contracts/chat";
-import { historyFor, type Action, type Conversation } from "@/ui/chat/conversation";
+import { historyFor, type Action, type Conversation, type SupportState } from "@/ui/chat/conversation";
 
 // Talking to POST /api/chat (03 §4): send the history and the token, read the NDJSON stream, and turn
 // everything that can go wrong into a calm code. Nothing here logs message content.
@@ -15,7 +15,7 @@ export type PostResult =
   | {
       kind: "failed";
       code: ErrorCode | "offline";
-      support?: { show: boolean; resourceIds: readonly string[] };
+      support?: SupportState;
       state?: string;
     };
 

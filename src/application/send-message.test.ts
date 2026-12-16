@@ -154,6 +154,36 @@ describe("an ordinary turn", () => {
   });
 });
 
+describe("for someone else (FR5.1)", () => {
+  const resources = [...RESOURCES, resource("friends-line", "24h", [["other_at_risk"]])];
+
+  it("marks the card as for someone else when only another person is at risk", async () => {
+    const events = await run(
+      deps({ supportResources: resources }),
+      request([user("友達が死にたいって言ってる")]),
+    );
+    expect(events[0]).toMatchObject({ support: { show: true, forSomeoneElse: true } });
+  });
+
+  it("uses the direct card when there's immediate danger", async () => {
+    const events = await run(
+      deps({ supportResources: resources }),
+      request([user("友達が死にたいって言ってる。今から飛び降りる")]),
+    );
+    expect(events[0]).toMatchObject({ support: { show: true } });
+    expect(events[0]).not.toHaveProperty("support.forSomeoneElse");
+  });
+
+  it("marks a classifier's support event too", async () => {
+    const d = deps({
+      supportResources: resources,
+      classifier: classifierReturning({ kind: "ok", categories: ["other_at_risk"], minorLikely: false }),
+    });
+    const events = await run(d, request([user("友達のことが心配")]));
+    expect(events.find((event) => event.type === "support")).toMatchObject({ forSomeoneElse: true });
+  });
+});
+
 describe("crisis support", () => {
   it("shows the card in the first event when the rules flag the message, in display order", async () => {
     const events = await run(deps(), request([user("もう消えたい")]));

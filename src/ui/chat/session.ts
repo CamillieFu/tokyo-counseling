@@ -31,8 +31,12 @@ const isStrings = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every((item) => typeof item === "string");
 
 function isSupport(value: unknown): value is SupportState {
-  const support = value as Partial<SupportState> | null;
-  return typeof support?.show === "boolean" && isStrings(support.resourceIds);
+  const support = value as { show?: unknown; resourceIds?: unknown; forSomeoneElse?: unknown } | null;
+  return (
+    typeof support?.show === "boolean" &&
+    isStrings(support.resourceIds) &&
+    (support.forSomeoneElse === undefined || support.forSomeoneElse === true)
+  );
 }
 
 function isMessage(value: unknown): value is UiMessage {

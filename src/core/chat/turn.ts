@@ -1,7 +1,13 @@
 import type { ChatMessage, ConversationMode } from "@/core/contracts/chat";
 import type { ConversationState } from "@/core/conversation/state";
 import { crisisRules } from "@/core/safety/crisis-rules";
-import { compileRules, detect, type CompiledRuleSet, type Signal } from "@/core/safety/rules";
+import {
+  compileRules,
+  detect,
+  type CompiledRuleSet,
+  type CrisisCategory,
+  type Signal,
+} from "@/core/safety/rules";
 import { isLikelyEnglish, JAPANESE_SCRIPT } from "@/core/support/resource";
 
 // Pure rules for one chat turn (03 §4): what the server detects, and what the model is allowed to see.
@@ -90,4 +96,13 @@ export function wantsEnglishContacts(locale: "ja" | "en", messages: readonly Cha
     .filter((message) => message.role === "user")
     .slice(-LANGUAGE_LOOKBACK)
     .some((message) => isLikelyEnglish(message.content));
+}
+
+/**
+ * The card speaks to a helper (FR5.1) when someone else is at risk, unless there's immediate danger.
+ * The rules can't tell whose 死にたい it is (「友達が死にたいって」 also flags self-harm), so the
+ * helper's wording covers both people rather than guessing; immediate danger keeps the direct card.
+ */
+export function concernsSomeoneElse(flags: readonly CrisisCategory[]): boolean {
+  return flags.includes("other_at_risk") && !flags.includes("danger");
 }

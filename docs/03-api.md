@@ -116,9 +116,9 @@ This defines every HTTP endpoint between the browser and Hidamari's server, and 
 
 | Event | When | Fields |
 |---|---|---|
-| `meta` | Always first, before any text | `mode`; `support.show` and `support.resourceIds` (the client looks these up in the bundled list); the new `state` |
+| `meta` | Always first, before any text | `mode`; `support.show`, `support.resourceIds` (the client looks these up in the bundled list) and `support.forSomeoneElse` when someone else is at risk (FR5.1); the new `state` |
 | `text` | As the reply streams | `delta` |
-| `support` | The safety classifier raised a flag the server rules didn't catch, or switched teen mode on (any time before `done`) | `resourceIds` (empty when only the mode changed and nothing is flagged: the card shows only when there are contacts), `mode` if it changed, the new `state`. Can only **add** to what `meta` showed, never remove. |
+| `support` | The safety classifier raised a flag the server rules didn't catch, or switched teen mode on (any time before `done`) | `resourceIds` (empty when only the mode changed and nothing is flagged: the card shows only when there are contacts), `forSomeoneElse` (FR5.1), `mode` if it changed, the new `state`. Can only **add** to what `meta` showed, never remove. |
 | `done` | The reply finished | `sig` for a complete reply; `cutOff: true` when the reply hit its length cap mid-sentence (no `sig`); the final `state` |
 | `error` | Claude failed after streaming started | `code`. The client shows what arrived and offers a retry (FR9). The partial reply has no `sig`, so the server leaves it out next time. Flags already received are kept. |
 

@@ -24,6 +24,11 @@ export interface SupportState {
   show: boolean;
   /** Display order, as the server decided it. */
   resourceIds: readonly string[];
+  /**
+   * The concern is someone the person knows (FR5.1). Unlike the rest, this follows the server's latest
+   * answer: if the person turns out to be at risk too, the card speaks to them again.
+   */
+  forSomeoneElse?: true;
 }
 
 export interface Conversation {
@@ -55,7 +60,7 @@ export type Action =
   | {
       type: "failed";
       code: ErrorCode | "offline";
-      support?: { show: boolean; resourceIds: readonly string[] };
+      support?: SupportState;
       state?: string;
     }
   | { type: "draft"; text: string }
@@ -72,7 +77,8 @@ export function mergeSupport(current: SupportState, incoming: SupportState): Sup
     ...incoming.resourceIds,
     ...current.resourceIds.filter((id) => !incoming.resourceIds.includes(id)),
   ];
-  return { show: current.show || incoming.show, resourceIds };
+  const forSomeoneElse = incoming.show ? incoming.forSomeoneElse : current.forSomeoneElse;
+  return { show: current.show || incoming.show, resourceIds, ...(forSomeoneElse ? { forSomeoneElse } : {}) };
 }
 
 function withLastAssistant(messages: readonly UiMessage[], update: (message: UiMessage) => UiMessage) {
@@ -154,6 +160,7 @@ function applyEvent(conversation: Conversation, event: ChatEvent): Conversation 
         support: mergeSupport(conversation.support, {
           show: event.resourceIds.length > 0,
           resourceIds: event.resourceIds,
+          ...(event.forSomeoneElse ? { forSomeoneElse: true as const } : {}),
         }),
       };
     case "text":

@@ -77,6 +77,37 @@ describe("support", () => {
   });
 });
 
+describe("for someone else (FR5.1)", () => {
+  it("follows the server's latest answer, so a helper who turns out to be at risk is spoken to directly", () => {
+    const worried = run([
+      { type: "send", text: "友達が心配" },
+      event({
+        type: "meta",
+        mode: "anonymous",
+        support: { show: true, resourceIds: ["a"], forSomeoneElse: true },
+        state: "t",
+      }),
+    ]);
+    expect(worried.support.forSomeoneElse).toBe(true);
+    const alsoAtRisk = reduce(worried, event({ type: "support", resourceIds: ["a", "b"], state: "t2" }));
+    expect(alsoAtRisk.support).toEqual({ show: true, resourceIds: ["a", "b"] });
+  });
+
+  it("keeps it when a later event carries no contacts (only a mode change)", () => {
+    const worried = run([
+      { type: "send", text: "x" },
+      event({
+        type: "meta",
+        mode: "anonymous",
+        support: { show: true, resourceIds: ["a"], forSomeoneElse: true },
+        state: "t",
+      }),
+      event({ type: "support", resourceIds: [], mode: "teen", state: "t2" }),
+    ]);
+    expect(worried.support.forSomeoneElse).toBe(true);
+  });
+});
+
 describe("calm failures (FR9)", () => {
   it("puts unanswered text back in the box when the request fails, with the code and any card", () => {
     const after = run([
