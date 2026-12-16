@@ -17,6 +17,11 @@ describe("UI text", () => {
     for (const line of shown(MESSAGES)) expect(line).not.toMatch(/error|exception|status|[0-9]{3}-/i);
   });
 
+  it("the 'someone else' lead never presumes whose crisis it is: it speaks to both people (FR5.1)", () => {
+    expect(MESSAGES.ja.supportCardLeadOther).toMatch(/あなたのことでも.*大切な人のことでも/);
+    expect(MESSAGES.en.supportCardLeadOther).toMatch(/about you or someone you care about/);
+  });
+
   it("follows the browser's first ja or en preference, defaulting to Japanese (FR2)", () => {
     expect(localeFromLanguages(["en-US", "ja"])).toBe("en");
     expect(localeFromLanguages(["ja-JP", "en"])).toBe("ja");

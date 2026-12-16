@@ -99,9 +99,9 @@ export function wantsEnglishContacts(locale: "ja" | "en", messages: readonly Cha
 }
 
 /**
- * The card speaks to a helper (FR5.1) when someone else is at risk, unless there's immediate danger.
- * The rules can't tell whose 死にたい it is (「友達が死にたいって」 also flags self-harm), so the
- * helper's wording covers both people rather than guessing; immediate danger keeps the direct card.
+ * Someone else may be involved (FR5.1), so the card's lead covers both people: "about you or someone
+ * you care about". The rules can't tell whose 死にたい it is (「友達が死にたいって」 and 「彼女と別れて
+ * 死にたい」 both flag it), so the wording never presumes; immediate danger keeps the direct card.
  */
 export function concernsSomeoneElse(flags: readonly CrisisCategory[]): boolean {
   return flags.includes("other_at_risk") && !flags.includes("danger");

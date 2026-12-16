@@ -78,33 +78,41 @@ describe("support", () => {
 });
 
 describe("for someone else (FR5.1)", () => {
-  it("follows the server's latest answer, so a helper who turns out to be at risk is spoken to directly", () => {
-    const worried = run([
-      { type: "send", text: "友達が心配" },
-      event({
-        type: "meta",
-        mode: "anonymous",
-        support: { show: true, resourceIds: ["a"], forSomeoneElse: true },
-        state: "t",
-      }),
-    ]);
+  const helperMeta = event({
+    type: "meta",
+    mode: "anonymous",
+    support: { show: true, resourceIds: ["a"], forSomeoneElse: true },
+    state: "t",
+  });
+
+  it("turns the two-sided lead off when the stream says so (e.g. immediate danger flagged later)", () => {
+    const worried = run([{ type: "send", text: "友達が心配" }, helperMeta]);
     expect(worried.support.forSomeoneElse).toBe(true);
-    const alsoAtRisk = reduce(worried, event({ type: "support", resourceIds: ["a", "b"], state: "t2" }));
-    expect(alsoAtRisk.support).toEqual({ show: true, resourceIds: ["a", "b"] });
+    const danger = reduce(
+      worried,
+      event({ type: "support", resourceIds: ["emergency-119", "a"], state: "t2" }),
+    );
+    expect(danger.support).toEqual({ show: true, resourceIds: ["emergency-119", "a"] });
   });
 
   it("keeps it when a later event carries no contacts (only a mode change)", () => {
-    const worried = run([
+    const after = run([
       { type: "send", text: "x" },
-      event({
-        type: "meta",
-        mode: "anonymous",
-        support: { show: true, resourceIds: ["a"], forSomeoneElse: true },
-        state: "t",
-      }),
+      helperMeta,
       event({ type: "support", resourceIds: [], mode: "teen", state: "t2" }),
     ]);
-    expect(worried.support.forSomeoneElse).toBe(true);
+    expect(after.support.forSomeoneElse).toBe(true);
+  });
+
+  it("keeps it when an error response (which doesn't carry it) brings the card", () => {
+    const worried = run([{ type: "send", text: "x" }, helperMeta, event({ type: "done", state: "t" })]);
+    const failed = reduce(worried, { type: "send", text: "y" });
+    const after = reduce(failed, {
+      type: "failed",
+      code: "too_long",
+      support: { show: true, resourceIds: ["a"] },
+    });
+    expect(after.support.forSomeoneElse).toBe(true);
   });
 });
 

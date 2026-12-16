@@ -25,8 +25,9 @@ export interface SupportState {
   /** Display order, as the server decided it. */
   resourceIds: readonly string[];
   /**
-   * The concern is someone the person knows (FR5.1). Unlike the rest, this follows the server's latest
-   * answer: if the person turns out to be at risk too, the card speaks to them again.
+   * Someone else may be involved (FR5.1), so the card's lead covers both people. Only the reply
+   * stream changes it (the server's latest answer, e.g. immediate danger turns it off); an error
+   * response, which doesn't carry it, leaves it as it was.
    */
   forSomeoneElse?: true;
 }
@@ -72,12 +73,16 @@ export type Action =
  * Support only ever grows within a conversation: the server's latest order first, then anything shown
  * earlier that it no longer lists. A later event can add contacts or show the card, never hide it.
  */
-export function mergeSupport(current: SupportState, incoming: SupportState): SupportState {
+export function mergeSupport(
+  current: SupportState,
+  incoming: SupportState,
+  { fromStream = true }: { fromStream?: boolean } = {},
+): SupportState {
   const resourceIds = [
     ...incoming.resourceIds,
     ...current.resourceIds.filter((id) => !incoming.resourceIds.includes(id)),
   ];
-  const forSomeoneElse = incoming.show ? incoming.forSomeoneElse : current.forSomeoneElse;
+  const forSomeoneElse = fromStream && incoming.show ? incoming.forSomeoneElse : current.forSomeoneElse;
   return { show: current.show || incoming.show, resourceIds, ...(forSomeoneElse ? { forSomeoneElse } : {}) };
 }
 
@@ -134,7 +139,9 @@ export function reduce(conversation: Conversation, action: Action): Conversation
         status: "idle",
         error: action.code,
         state: action.state ?? conversation.state,
-        support: action.support ? mergeSupport(conversation.support, action.support) : conversation.support,
+        support: action.support
+          ? mergeSupport(conversation.support, action.support, { fromStream: false })
+          : conversation.support,
       };
     case "event":
       return applyEvent(conversation, action.event);
