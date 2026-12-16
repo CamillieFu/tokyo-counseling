@@ -127,7 +127,7 @@ export interface SelectionContext {
   english: boolean;
 }
 
-const JAPANESE_SCRIPT = /[぀-ヿ㐀-鿿ｦ-ﾟ]/;
+export const JAPANESE_SCRIPT = /[぀-ヿ㐀-鿿ｦ-ﾟ]/;
 
 /**
  * A message written in English: no Japanese script and at least two Latin words, so "help me" counts
@@ -135,14 +135,6 @@ const JAPANESE_SCRIPT = /[぀-ヿ㐀-鿿ｦ-ﾟ]/;
  */
 export function isLikelyEnglish(text: string): boolean {
   return !JAPANESE_SCRIPT.test(text) && (text.match(/[a-z]{2,}/gi) ?? []).length >= 2;
-}
-
-/**
- * English contacts follow the screen language *or* the language the person writes in, so someone
- * typing English on a Japanese browser still gets an English-capable line (FR2, FR5).
- */
-export function wantsEnglishContacts(locale: "ja" | "en", latestUserMessage: string): boolean {
-  return locale === "en" || isLikelyEnglish(latestUserMessage);
 }
 
 function holds(trigger: Trigger, context: SelectionContext): boolean {

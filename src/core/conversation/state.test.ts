@@ -5,6 +5,7 @@ import {
   isOngoing,
   mergeSignals,
   recordSignedReply,
+  renewConversation,
   startConversation,
   type ConversationState,
 } from "@/core/conversation/state";
@@ -132,5 +133,23 @@ describe("conversationStateSchema", () => {
     ["an over-long cid", { ...fresh(), cid: "x".repeat(65) }],
   ])("rejects %s", (_name, value) => {
     expect(conversationStateSchema.safeParse(value).success).toBe(false);
+  });
+});
+
+describe("renewConversation", () => {
+  it("starts a new conversation that keeps the expired one's flags, teen mode and contacts", () => {
+    const expired = {
+      ...startConversation({ cid: "old", now: 0, libraryVersion: "v1" }),
+      teen: true,
+      flags: ["abuse" as const],
+      resourceIds: ["jidou-189"],
+      signedReplies: 12,
+    };
+    expect(renewConversation(expired, { cid: "new", now: 100_000, libraryVersion: "v2" })).toEqual({
+      ...startConversation({ cid: "new", now: 100_000, libraryVersion: "v2" }),
+      teen: true,
+      flags: ["abuse"],
+      resourceIds: ["jidou-189"],
+    });
   });
 });

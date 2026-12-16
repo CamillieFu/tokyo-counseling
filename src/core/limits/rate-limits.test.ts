@@ -30,24 +30,18 @@ describe("slidingCount", () => {
 describe("retryAfterSeconds", () => {
   const window = { seconds: 60, max: 10 };
 
-  it("waits for the previous window's weight to slide out when that comes first", () => {
-    // 5 now + 10 × (1 − 15/60) = 12.5 ≥ 10; below 10 once 10 × (1 − t/60) < 5, at t = 30.
-    expect(retryAfterSeconds(5, 10, 15, window)).toBe(15);
+  it("waits for the previous window's weight to slide out so one more fits", () => {
+    // 5 now + 10 × (1 − t/60) ≤ 9 at t = 36, which is 21 s after 15 s.
+    expect(retryAfterSeconds(5, 10, 15, window)).toBe(21);
   });
 
-  it("waits until the window rolls over when the current window alone is full", () => {
-    expect(retryAfterSeconds(10, 0, 20, window)).toBe(40);
+  it("is one second when nothing came before and the window has room", () => {
+    expect(retryAfterSeconds(5, 0, 15, window)).toBe(1);
   });
 
-  it("rounds a fractional wait up: 9 now and 40 before frees a place at 58.5 s, 8.5 s after 50 s", () => {
-    expect(retryAfterSeconds(9, 40, 50, window)).toBe(9);
-  });
-
-  it("waits for the rollover when the current window is full, whatever came before", () => {
-    expect(retryAfterSeconds(10, 30, 20, window)).toBe(40);
-  });
-
-  it("is always at least one second", () => {
-    expect(retryAfterSeconds(10, 0, 59.9, window)).toBe(1);
+  it("when the current window alone is full, waits past the rollover until its weight slides out", () => {
+    // Rollover in 40 s; then 10 × (1 − t/60) ≤ 9 at t = 6.
+    expect(retryAfterSeconds(10, 0, 20, window)).toBe(46);
+    expect(retryAfterSeconds(1, 0, 20, { seconds: 60, max: 1 })).toBe(100);
   });
 });

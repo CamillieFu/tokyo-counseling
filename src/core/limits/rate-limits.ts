@@ -40,9 +40,8 @@ export function slidingCount(
 }
 
 /**
- * Seconds until a request would be allowed in this window, rounded up and at least 1 (for `Retry-After`).
- * While the current window has room, that's when enough of the previous window's weight has slid out
- * (always before the rollover); when the current window alone is full, it's the rollover.
+ * Seconds until one more request fits this window (sliding count + 1 ≤ max), rounded up and at least 1,
+ * for `Retry-After`. Retrying exactly then succeeds, unless other requests got in first.
  */
 export function retryAfterSeconds(
   current: number,
@@ -50,10 +49,15 @@ export function retryAfterSeconds(
   elapsedInCurrent: number,
   window: Window,
 ): number {
-  if (current < window.max && previous > 0) {
-    // Solve current + previous × (1 − t / seconds) < max for t.
-    const slidOut = window.seconds * (1 - (window.max - current) / previous);
-    return Math.max(1, Math.ceil(slidOut - elapsedInCurrent));
+  const room = window.max - 1; // the sliding count must fall to this for one more to fit
+  if (current <= room) {
+    if (previous === 0) return 1;
+    // Solve current + previous × (1 − t / seconds) ≤ room for t; always within this window.
+    const t = window.seconds * (1 - (room - current) / previous);
+    return Math.max(1, Math.ceil(t - elapsedInCurrent));
   }
-  return Math.max(1, Math.ceil(window.seconds - elapsedInCurrent));
+  // The current window alone is full. After the rollover it weighs current × (1 − t / seconds),
+  // so one more fits once that falls to `room`.
+  const afterRollover = window.seconds * (1 - room / current);
+  return Math.max(1, Math.ceil(window.seconds - elapsedInCurrent + afterRollover));
 }

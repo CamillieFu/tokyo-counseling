@@ -84,7 +84,24 @@ export function isOngoing(state: ConversationState, now: number): boolean {
   return state.signedReplies >= 1 && now - state.iat <= ONGOING_WINDOW_SECONDS;
 }
 
-/** Tokens older than 24 hours, or issued implausibly far in the future, are ignored. */
+/**
+ * A new conversation that keeps an expired token's safety fields (flags, teen mode, contacts shown).
+ * Expiry renews the conversation ID and its signed replies; it never forgets a crisis or a teen
+ * (03 §4: nothing is ever removed). The token is still authentic, and it grants no access.
+ */
+export function renewConversation(
+  expired: ConversationState,
+  next: { cid: string; now: number; libraryVersion: string },
+): ConversationState {
+  return {
+    ...startConversation(next),
+    teen: expired.teen,
+    flags: expired.flags,
+    resourceIds: expired.resourceIds,
+  };
+}
+
+/** Tokens older than 24 hours, or issued implausibly far in the future, are renewed (`renewConversation`). */
 export function isExpired(state: ConversationState, now: number): boolean {
   return now - state.iat > MAX_TOKEN_AGE_SECONDS || state.iat - now > MAX_CLOCK_SKEW_SECONDS;
 }

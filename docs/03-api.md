@@ -80,7 +80,7 @@ This defines every HTTP endpoint between the browser and Hidamari's server, and 
 
 **What the server does**
 1. Validates the body.
-2. Verifies `state` and each reply's signature (below). An invalid token is ignored, as if none had been sent.
+2. Verifies `state` and each reply's signature (below). An invalid token is ignored, as if none had been sent. An **expired** but genuinely signed token starts a new conversation (new `cid`, signed replies reset) that **keeps its flags, teen mode and contacts shown**: expiry never forgets a crisis or a teen.
 3. Runs crisis detection and teen detection on **every** user message sent (cheap pattern checks) and combines the result with the verified token using OR. The token can only **add** flags for older messages that were trimmed away. It can never remove a flag that the messages show. Teen mode can switch on but never off within a conversation (FR13.1).
 4. Checks the rate limit (§11). Limits only stop inhuman request rates; **a conversation with any crisis flag is exempt** from the per-conversation limits.
 5. If signed in and not in teen mode (for this conversation **or** marked on the account, §6), loads the user's selected memory notes and their open next step: one indexed query **on every signed-in message**, because the server keeps no per-conversation state. The user's unwrapped data key is cached in memory for 5 minutes, so this doesn't call KMS each time (05 §7). Notes are re-checked against the crisis rules and the E6 filter as they load.
@@ -89,7 +89,7 @@ This defines every HTTP endpoint between the browser and Hidamari's server, and 
    - *Why not a tool on the main reply:* when Claude calls a tool, its turn ends there, so the reply would need a second round trip, or the flag would only arrive after the reply. A parallel classifier avoids both.
    - If the classifier fails or times out (2 s hard abort, no SDK retries), the reply carries on. The server rules alone still apply (P4).
 8. **If the user disconnects,** the server aborts the Anthropic stream (the request's abort signal is passed to the SDK), so an abandoned reply doesn't run to `max_tokens`.
-9. **If the reply model refuses** (`stop_reason: "refusal"`): server-side fallback is enabled, but on Sonnet 5.5 it only retries `cyber` and `frontier_llm` declines, **not `general_harms`**, which is the category most likely in self-harm conversations. So any refusal that reaches us is treated as a crisis signal: there's no retry on another model, and the server sends a `support` event with the general crisis contacts and a calm fixed line (「ごめんね、うまく言葉にできなかった。でも、話してくれてありがとう。いま話せる場所をここに出しておくね」), never a raw error. Refusals are counted by category (05 §8).
+9. **If the reply model refuses** (`stop_reason: "refusal"`): server-side fallback is enabled, but on Sonnet 5.5 it only retries `cyber` and `frontier_llm` declines, **not `general_harms`**, which is the category most likely in self-harm conversations. So any refusal that reaches us is treated as a crisis signal: there's no retry on another model, and the server sends a `support` event with the general crisis contacts and a calm fixed line (「うまく返せなくてごめんね。話してくれてありがとう。いま話せる場所を、画面に出しておくね。」: the apology is ours, so nobody reads it as their own failure to explain), never a raw error. Refusals are counted by category (05 §8).
 
 **Conversation state token.** The server stays stateless but still has to remember that teen mode is on and which support contacts have been shown, even after old messages are trimmed. It does this with a small token signed by the server (HMAC):
 ```json
@@ -119,7 +119,7 @@ This defines every HTTP endpoint between the browser and Hidamari's server, and 
 | `meta` | Always first, before any text | `mode`; `support.show` and `support.resourceIds` (the client looks these up in the bundled list); the new `state` |
 | `text` | As the reply streams | `delta` |
 | `support` | The safety classifier raised a flag the server rules didn't catch (any time before `done`) | `resourceIds`, `mode` if it changed, the new `state`. Can only **add** to what `meta` showed, never remove. |
-| `done` | The reply finished | `sig` for this reply, and the final `state` |
+| `done` | The reply finished | `sig` for a complete reply; `cutOff: true` when the reply hit its length cap mid-sentence (no `sig`); the final `state` |
 | `error` | Claude failed after streaming started | `code`. The client shows what arrived and offers a retry (FR9). The partial reply has no `sig`, so the server leaves it out next time. Flags already received are kept. |
 
 **Why NDJSON rather than plain text:** support details have to arrive *before* the reply, and an error after streaming has started needs a way to reach the client. NDJSON handles both and needs no extra libraries. Server-Sent Events (`EventSource`) only supports GET, so it isn't used.
@@ -219,7 +219,7 @@ In phase 1 there's no database, so both accept the request and do nothing.
 
 ## 10. Errors
 
-Every error body is `{ "error": { "code": "<code>" } }`.
+Every error body is `{ "error": { "code": "<code>" } }`, plus, where it applies, `support` (`{ show, resourceIds }`) and the new `state`. `429`, `413` and `500` on `/api/chat` always carry `support`: for `413` the crisis rules still run over the text that arrived, so a desperate over-long message still gets its card; `429` also carries `state`, so a flag detected on the limited message isn't lost.
 
 | Status | Code | When | What the user sees (FR9) |
 |---|---|---|---|
@@ -246,13 +246,15 @@ Every error body is `{ "error": { "code": "<code>" } }`.
 | Reply length | `max_tokens` 1,024; replies are told to be short, and the cap only stops runaways (06 §6) | NFR-SEC2, NFR-U3 |
 | Rate limit, per conversation and per account | **20 per minute, 120 per 10 minutes, 1,500 per day** (one message every 5 seconds, sustained) | **Only inhuman request rates are limited.** Someone who talks a lot never notices. Spending is bounded separately (layers 3–8 below), so these limits only stop scripts. |
 | Rate limit, per network | 600 per 10 minutes, 10,000 per day | Floods only; high enough for shared addresses (schools, mobile carriers) |
-| **Crisis conversations** | **Exempt** from the per-conversation and per-account limits; only the per-network flood limit and the per-instance caps apply | **Someone in crisis is never rate-limited for talking** |
+| **Crisis conversations** | **Exempt** from the per-conversation and per-account limits, and counted in a **separate per-network bucket** (same limits), so a busy shared network can't crowd them out; the per-instance caps still apply | **Someone in crisis is never rate-limited for talking**. A script that adds crisis words gains at most one extra bucket, and spending is bounded separately. |
 | Daily token budget | ⚠ per network and per account, generous; stops scripts sending maximum-length messages | Long messages cost more than short ones |
 | Wrap-up | 10 per hour per conversation or account | Each call sends the whole conversation |
 | Monthly spend | Hard limit set in the Anthropic console | Last line of defence (NFR-SEC2) |
 | Memory note length | 200 characters | |
 
 **What "per network" means.** IPv4 addresses are keyed as they are. IPv6 addresses are keyed by their /64 block, so rotating addresses within one connection doesn't reset the limit. Mobile carriers and school Wi-Fi put many people behind one shared address, so the per-network limit is set much higher than the per-conversation one (the conversation ID `cid` in the signed token). One busy classroom can't use up a teen's quota.
+
+**All scopes are checked in one atomic call** and a request is counted only if every scope allows it, so a request rejected by its conversation limit doesn't use up its network's. If the network can't be identified (a missing CloudFront header, i.e. a misconfiguration), the network limit is skipped rather than putting everyone into one bucket. If the counter store fails, the request is let through.
 
 **Where counts live.** Rate limits are counted in a **shared store from phase 1**: Redis (in Docker locally, ElastiCache in the Terraform design), because each app instance has its own memory. If the store can't be reached, chat keeps working with **stricter** limits counted in memory (half the normal values). That's weak protection when there are several instances, but an outage never blocks someone who needs to talk. The Terraform design adds a firewall (AWS WAF) rate rule in front as an outer layer. The numbers are guesses to tune, not research.
 

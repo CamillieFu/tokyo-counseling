@@ -7,8 +7,10 @@ export interface ChatModelInput {
   mode: ConversationMode;
   /** Active flags, for the turn context (which safety behaviours apply now). */
   flags: readonly CrisisCategory[];
-  /** Language of the latest user message; the reply follows it (FR2). */
+  /** The reply's language: the person's recent messages decide it (FR2, `replyLanguage`). */
   language: "ja" | "en";
+  /** The screen's language, so the reply names on-screen labels as the person sees them. */
+  screenLocale: "ja" | "en";
   /** Already trimmed and signature-checked (`messagesForModel`); ends with a user message. */
   messages: readonly ModelMessage[];
   /** Aborted when the person disconnects, so an abandoned reply stops costing money (03 §4 step 8). */

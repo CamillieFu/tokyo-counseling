@@ -8,15 +8,24 @@ import type { ChatEvent } from "@/core/contracts/chat";
 // A plain stand-in rather than vi.fn: this vitest reports an error thrown inside a vi.fn
 // implementation as a test failure even when the route catches it.
 const calls: unknown[] = [];
-let respond: () => Promise<SendMessageResult> = () => Promise.reject(new Error("not set"));
+let respond: (input: { signal: AbortSignal }) => Promise<SendMessageResult> = () =>
+  Promise.reject(new Error("not set"));
+let rootFails = false;
+const ALWAYS = { show: false, resourceIds: ["emergency-119"] };
+const CRISIS = { show: true, resourceIds: ["emergency-119", "inochi-sos"] };
 vi.mock("@/composition/root", () => ({
-  getRoot: () => ({
-    sendMessage: (input: unknown) => {
-      calls.push(input);
-      return respond();
-    },
-    isAllowedOrigin: (origin: string | null) => origin === "http://localhost:3000",
-  }),
+  getRoot: () => {
+    if (rootFails) throw new Error("TOKEN_SIGNING_KEYS is missing");
+    return {
+      sendMessage: (input: { signal: AbortSignal }) => {
+        calls.push(input);
+        return respond(input);
+      },
+      supportForRejected: (body: unknown) =>
+        JSON.stringify(body ?? "").includes("死にたい") ? CRISIS : ALWAYS,
+      isAllowedOrigin: (origin: string | null) => origin === "http://localhost:3000",
+    };
+  },
 }));
 
 const { POST } = await import("./route");
@@ -38,6 +47,7 @@ async function* from(events: ChatEvent[]): AsyncGenerator<ChatEvent> {
 
 beforeEach(() => {
   calls.length = 0;
+  rootFails = false;
 });
 
 describe("POST /api/chat", () => {
@@ -69,14 +79,6 @@ describe("POST /api/chat", () => {
     ],
     ["broken JSON", post("{not json"), 400, "invalid_request"],
     ["a body that fails validation", post({ messages: [], locale: "ja" }), 400, "invalid_request"],
-    [
-      "a message over 2,000 characters",
-      post({ messages: [{ role: "user", content: "あ".repeat(2_001) }], locale: "ja" }),
-      413,
-      "too_long",
-    ],
-    ["a declared body over the limit", post(valid, { "content-length": "3000000" }), 413, "too_long"],
-    ["an actual body over the limit", post(`"${"x".repeat(2_000_001)}"`), 413, "too_long"],
   ])("rejects %s with a code, never a message", async (_name, request, status, code) => {
     const response = await POST(request);
     expect(response.status).toBe(status);
@@ -84,19 +86,44 @@ describe("POST /api/chat", () => {
     expect(calls).toHaveLength(0);
   });
 
+  it.each<[string, Request, object]>([
+    [
+      "a desperate message over 2,000 characters, with its card",
+      post({ messages: [{ role: "user", content: `${"あ".repeat(2_001)}死にたい` }], locale: "ja" }),
+      CRISIS,
+    ],
+    [
+      "an ordinary message over 2,000 characters",
+      post({ messages: [{ role: "user", content: "あ".repeat(2_001) }], locale: "en" }),
+      ALWAYS,
+    ],
+    ["a declared body over the limit", post(valid, { "content-length": "3000000" }), ALWAYS],
+    ["an actual body over the limit", post(`"${"x".repeat(2_000_001)}"`), ALWAYS],
+  ])("answers 413 for %s, still carrying support", async (_name, request, support) => {
+    const response = await POST(request);
+    expect(response.status).toBe(413);
+    expect(await response.json()).toEqual({ error: { code: "too_long" }, support });
+    expect(calls).toHaveLength(0);
+  });
+
+  it("answers a configuration error with the calm JSON body, not the framework's page", async () => {
+    rootFails = true;
+    const response = await POST(post(valid));
+    expect(response.status).toBe(500);
+    expect(await response.json()).toEqual({ error: { code: "internal" } });
+  });
+
   it("answers a rate limit with 429, Retry-After and the contacts already shown", async () => {
     respond = async () => ({
       kind: "rate_limited",
       retryAfterSeconds: 42,
-      resourceIds: ["emergency-119"],
+      support: CRISIS,
+      state: "t",
     });
     const response = await POST(post(valid));
     expect(response.status).toBe(429);
     expect(response.headers.get("retry-after")).toBe("42");
-    expect(await response.json()).toEqual({
-      error: { code: "rate_limited" },
-      support: { resourceIds: ["emergency-119"] },
-    });
+    expect(await response.json()).toEqual({ error: { code: "rate_limited" }, support: CRISIS, state: "t" });
   });
 
   it("answers an unexpected failure before streaming with 500 internal", async () => {
@@ -105,7 +132,7 @@ describe("POST /api/chat", () => {
     };
     const response = await POST(post(valid));
     expect(response.status).toBe(500);
-    expect(await response.text()).toBe(JSON.stringify({ error: { code: "internal" } }));
+    expect(await response.json()).toEqual({ error: { code: "internal" }, support: ALWAYS });
   });
 
   it("ends a stream that breaks after it started with an internal error line, not a stack trace", async () => {
@@ -120,6 +147,25 @@ describe("POST /api/chat", () => {
     expect(text).toBe(
       `${JSON.stringify({ type: "text", delta: "a" })}\n${JSON.stringify({ type: "error", code: "internal" })}\n`,
     );
+  });
+
+  it("aborts the model call at once when the client goes away, even mid-chunk", async () => {
+    let signal: AbortSignal | undefined;
+    respond = async (input) => {
+      signal = input.signal;
+      return {
+        kind: "stream",
+        events: (async function* (): AsyncGenerator<ChatEvent> {
+          yield { type: "text", delta: "a" };
+          await new Promise(() => {}); // a model stuck between chunks
+        })(),
+      };
+    };
+    const reader = (await POST(post(valid))).body?.getReader();
+    await reader?.read();
+    void reader?.cancel();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(signal?.aborted).toBe(true);
   });
 
   it("stops the turn when the client goes away", async () => {

@@ -15,6 +15,8 @@ export interface RequiredValues {
   kmsKeyId: boolean;
   databaseUrl: boolean;
   redisUrl: boolean;
+  /** The site's public origin, for the Origin check; behind CloudFront the request URL isn't it. */
+  publicOrigin: boolean;
 }
 
 export class ConfigurationError extends Error {
@@ -49,6 +51,7 @@ export function assertSafeForEnvironment(
   if (!required.kmsKeyId) problems.push("KMS_KEY_ID is missing");
   if (!required.databaseUrl) problems.push("DATABASE_URL is missing");
   if (!required.redisUrl) problems.push("REDIS_URL is missing");
+  if (!required.publicOrigin) problems.push("PUBLIC_ORIGIN is missing");
 
   if (problems.length > 0) throw new ConfigurationError(problems);
 }

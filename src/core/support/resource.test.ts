@@ -10,7 +10,6 @@ import {
   supportResourceListSchema,
   supportResourceSchema,
   verificationProblems,
-  wantsEnglishContacts,
   type SupportResource,
   type Tier,
 } from "@/core/support/resource";
@@ -172,12 +171,6 @@ describe("English contacts", () => {
     ["😢", false],
   ])("isLikelyEnglish(%j) → %s", (text, expected) => {
     expect(isLikelyEnglish(text)).toBe(expected);
-  });
-
-  it("follows the screen language or the language the person writes in", () => {
-    expect(wantsEnglishContacts("en", "つらい")).toBe(true);
-    expect(wantsEnglishContacts("ja", "I can't sleep")).toBe(true);
-    expect(wantsEnglishContacts("ja", "眠れない")).toBe(false);
   });
 });
 

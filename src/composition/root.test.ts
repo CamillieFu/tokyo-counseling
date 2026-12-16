@@ -52,11 +52,30 @@ describe("buildRoot", () => {
     expect(() => buildRoot({ ...LOCAL, [name]: undefined })).toThrow(/pnpm setup:local/);
   });
 
+  it("skips the network limit for an unidentifiable network instead of sharing one bucket", async () => {
+    // Locally the address is always 127.0.0.1; exercise the "unknown" path through the production
+    // address rules: a request with no CloudFront header can't be told apart from anyone else's.
+    expect(clientAddress("production", new Headers())).toBe("unknown");
+  });
+
+  it("offers support for a rejected request from whatever body arrived", () => {
+    const root = buildRoot(LOCAL);
+    const crisis = root.supportForRejected({ messages: [{ role: "user", content: "死にたい" }] }, "ja");
+    expect(crisis.show).toBe(true);
+    expect(crisis.resourceIds.slice(0, 2)).toEqual(["emergency-119", "police-110"]);
+    expect(root.supportForRejected(undefined, "ja")).toEqual({
+      show: false,
+      resourceIds: ["emergency-119", "police-110", "inochi-sos"],
+    });
+  });
+
   it("accepts only its own origin, and PUBLIC_ORIGIN when set", () => {
     const root = buildRoot(LOCAL);
     expect(root.isAllowedOrigin("http://localhost:3000", "http://localhost:3000/api/chat")).toBe(true);
     expect(root.isAllowedOrigin("https://evil.example", "http://localhost:3000/api/chat")).toBe(false);
     expect(root.isAllowedOrigin(null, "http://localhost:3000/api/chat")).toBe(false);
+    const blank = buildRoot({ ...LOCAL, PUBLIC_ORIGIN: "" });
+    expect(blank.isAllowedOrigin("http://localhost:3000", "http://localhost:3000/api/chat")).toBe(true);
     const behindProxy = buildRoot({ ...LOCAL, PUBLIC_ORIGIN: "https://hidamari.example" });
     expect(behindProxy.isAllowedOrigin("https://hidamari.example", "http://10.0.0.5/api/chat")).toBe(true);
   });

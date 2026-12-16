@@ -5,7 +5,13 @@ import { addressFromViewerHeader, createNetworkKeyer } from "@/adapters/crypto/n
 import { createMemoryRateLimitStore } from "@/adapters/memory/memory-rate-limit-store";
 import { createMockChatModel } from "@/adapters/mock/mock-chat-model";
 import { createMockSafetyClassifier } from "@/adapters/mock/mock-safety-classifier";
-import { sendMessage, type SendMessageInput, type SendMessageResult } from "@/application/send-message";
+import {
+  sendMessage,
+  supportForRejectedRequest,
+  type SendMessageInput,
+  type SendMessageResult,
+  type Support,
+} from "@/application/send-message";
 import {
   assertSafeForEnvironment,
   ConfigurationError,
@@ -20,6 +26,8 @@ import { SUPPORT_RESOURCES } from "@/content/support-resources";
 
 export interface Root {
   sendMessage(input: Omit<SendMessageInput, "networkKey"> & { headers: Headers }): Promise<SendMessageResult>;
+  /** Support for a request rejected before a turn could run (413, 500), from whatever body arrived. */
+  supportForRejected(body: unknown, locale: "ja" | "en"): Support;
   /** Changes must come from Hidamari's own pages (03 §1). */
   isAllowedOrigin(origin: string | null, requestUrl: string): boolean;
 }
@@ -57,6 +65,7 @@ export function buildRoot(env: Env): Root {
       kmsKeyId: Boolean(env.KMS_KEY_ID),
       databaseUrl: Boolean(env.DATABASE_URL),
       redisUrl: Boolean(env.REDIS_URL),
+      publicOrigin: Boolean(env.PUBLIC_ORIGIN),
     },
   );
 
@@ -74,10 +83,15 @@ export function buildRoot(env: Env): Root {
   };
 
   return {
-    sendMessage: ({ headers, ...input }) =>
-      sendMessage(deps, { ...input, networkKey: networkKey(clientAddress(environment, headers)) }),
+    sendMessage: ({ headers, ...input }) => {
+      const address = clientAddress(environment, headers);
+      // An unidentifiable network skips the network limit (a misconfigured header must not put
+      // everyone into one bucket); the per-conversation limit and the spend caps still apply.
+      return sendMessage(deps, { ...input, networkKey: address === "unknown" ? null : networkKey(address) });
+    },
+    supportForRejected: (body, locale) => supportForRejectedRequest(deps, body, locale),
     isAllowedOrigin: (origin, requestUrl) =>
-      origin !== null && origin === (env.PUBLIC_ORIGIN ?? new URL(requestUrl).origin),
+      origin !== null && origin === (env.PUBLIC_ORIGIN || new URL(requestUrl).origin),
   };
 }
 

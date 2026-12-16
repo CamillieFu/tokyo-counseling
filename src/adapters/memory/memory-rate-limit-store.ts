@@ -1,5 +1,5 @@
-import { retryAfterSeconds, slidingCount, type Window } from "@/core/limits/rate-limits";
-import type { RateDecision, RateLimitStore } from "@/ports/rate-limit-store";
+import { retryAfterSeconds, slidingCount } from "@/core/limits/rate-limits";
+import type { RateCheck, RateDecision, RateLimitStore } from "@/ports/rate-limit-store";
 
 // Rate-limit counters in this process's memory: the local adapter, and the fallback when Valkey is
 // unreachable (03 §11, with halved limits there). Same sliding-window-counter algorithm as the Valkey
@@ -30,22 +30,27 @@ export function createMemoryRateLimitStore({ maxKeys = 100_000 }: { maxKeys?: nu
   };
 
   return {
-    async consume(key: string, windows: readonly Window[], now: number): Promise<RateDecision> {
+    async consume(checks: readonly RateCheck[], now: number): Promise<RateDecision> {
       let wait = 0;
-      for (const window of windows) {
-        const bucket = Math.floor(now / window.seconds);
-        const base = `${key}:${window.seconds}`;
-        const current = read(`${base}:${bucket}`, bucket);
-        const previous = read(`${base}:${bucket - 1}`, bucket - 1);
-        const elapsed = now - bucket * window.seconds;
-        if (slidingCount(current, previous, elapsed, window.seconds) + 1 > window.max) {
-          wait = Math.max(wait, retryAfterSeconds(current, previous, elapsed, window));
+      for (const { key, windows } of checks) {
+        for (const window of windows) {
+          const bucket = Math.floor(now / window.seconds);
+          const base = `${key}:${window.seconds}`;
+          const current = read(`${base}:${bucket}`, bucket);
+          const previous = read(`${base}:${bucket - 1}`, bucket - 1);
+          const elapsed = now - bucket * window.seconds;
+          // The tolerance keeps float error (3 × ⅔ = 2.0000000000000004) from denying an on-time retry.
+          if (slidingCount(current, previous, elapsed, window.seconds) + 1 > window.max + 1e-9) {
+            wait = Math.max(wait, retryAfterSeconds(current, previous, elapsed, window));
+          }
         }
       }
       if (wait > 0) return { allowed: false, retryAfterSeconds: wait };
-      for (const window of windows) {
-        const bucket = Math.floor(now / window.seconds);
-        increment(`${key}:${window.seconds}:${bucket}`, bucket);
+      for (const { key, windows } of checks) {
+        for (const window of windows) {
+          const bucket = Math.floor(now / window.seconds);
+          increment(`${key}:${window.seconds}:${bucket}`, bucket);
+        }
       }
       return { allowed: true };
     },

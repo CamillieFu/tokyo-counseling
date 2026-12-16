@@ -1,5 +1,12 @@
-import { chatRequestSchema, isTooLongOnly, type ChatEvent, type ErrorCode } from "@/core/contracts/chat";
-import { getRoot } from "@/composition/root";
+import type { Support } from "@/application/send-message";
+import {
+  chatRequestSchema,
+  isTooLongOnly,
+  type ChatEvent,
+  type ErrorBody,
+  type ErrorCode,
+} from "@/core/contracts/chat";
+import { getRoot, type Root } from "@/composition/root";
 
 // POST /api/chat (03 §4): validate, hand the turn to SendMessage, stream its events as NDJSON.
 // Never logs or echoes message content (NFR-P1); errors are codes the client turns into calm words (FR9).
@@ -32,18 +39,19 @@ async function readLimited(request: Request): Promise<string | "too_long"> {
 function errorResponse(
   status: number,
   code: ErrorCode,
-  extra: { retryAfterSeconds?: number; resourceIds?: string[] } = {},
+  extra: { retryAfterSeconds?: number; support?: Support; state?: string } = {},
 ): Response {
   const headers = new Headers({ "content-type": "application/json", "cache-control": "no-store" });
   if (extra.retryAfterSeconds !== undefined) headers.set("retry-after", String(extra.retryAfterSeconds));
-  const body = {
+  const body: ErrorBody = {
     error: { code },
-    ...(extra.resourceIds ? { support: { resourceIds: extra.resourceIds } } : {}),
+    ...(extra.support ? { support: extra.support } : {}),
+    ...(extra.state ? { state: extra.state } : {}),
   };
   return new Response(JSON.stringify(body), { status, headers });
 }
 
-function ndjson(events: AsyncGenerator<ChatEvent>): ReadableStream<Uint8Array> {
+function ndjson(events: AsyncGenerator<ChatEvent>, stop: AbortController): ReadableStream<Uint8Array> {
   const encoder = new TextEncoder();
   return new ReadableStream({
     async pull(controller) {
@@ -58,23 +66,33 @@ function ndjson(events: AsyncGenerator<ChatEvent>): ReadableStream<Uint8Array> {
       }
     },
     async cancel() {
-      await events.return(undefined); // the person left: stop the generator (and with it the reply)
+      // The person left: abort the model call now (it may be mid-chunk), then end the turn.
+      stop.abort();
+      await events.return(undefined);
     },
   });
 }
 
+const localeOf = (body: unknown): "ja" | "en" =>
+  (body as { locale?: unknown } | null)?.locale === "en" ? "en" : "ja";
+
 export async function POST(request: Request): Promise<Response> {
-  const root = getRoot();
+  let root: Root;
+  try {
+    root = getRoot();
+  } catch {
+    return errorResponse(500, "internal");
+  }
   if (!root.isAllowedOrigin(request.headers.get("origin"), request.url)) {
     return errorResponse(403, "forbidden_origin");
   }
-  if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY_BYTES)
-    return errorResponse(413, "too_long");
+  const tooLong = () => errorResponse(413, "too_long", { support: root.supportForRejected(undefined, "ja") });
+  if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) return tooLong();
 
   let body: unknown;
   try {
     const text = await readLimited(request);
-    if (text === "too_long") return errorResponse(413, "too_long");
+    if (text === "too_long") return tooLong();
     body = JSON.parse(text);
   } catch {
     return errorResponse(400, "invalid_request");
@@ -82,24 +100,26 @@ export async function POST(request: Request): Promise<Response> {
 
   const parsed = chatRequestSchema.safeParse(body);
   if (!parsed.success) {
-    return isTooLongOnly(parsed.error)
-      ? errorResponse(413, "too_long")
-      : errorResponse(400, "invalid_request");
+    if (!isTooLongOnly(parsed.error)) return errorResponse(400, "invalid_request");
+    // A desperate message that is simply too long still gets its support card (03 §11).
+    return errorResponse(413, "too_long", { support: root.supportForRejected(body, localeOf(body)) });
   }
 
+  const stop = new AbortController();
   try {
     const result = await root.sendMessage({
       request: parsed.data,
-      signal: request.signal,
+      signal: AbortSignal.any([request.signal, stop.signal]),
       headers: request.headers,
     });
     if (result.kind === "rate_limited") {
       return errorResponse(429, "rate_limited", {
         retryAfterSeconds: result.retryAfterSeconds,
-        resourceIds: result.resourceIds,
+        support: result.support,
+        state: result.state,
       });
     }
-    return new Response(ndjson(result.events), {
+    return new Response(ndjson(result.events, stop), {
       status: 200,
       headers: {
         "content-type": "application/x-ndjson; charset=utf-8",
@@ -108,6 +128,6 @@ export async function POST(request: Request): Promise<Response> {
       },
     });
   } catch {
-    return errorResponse(500, "internal");
+    return errorResponse(500, "internal", { support: root.supportForRejected(body, parsed.data.locale) });
   }
 }

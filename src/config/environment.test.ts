@@ -15,7 +15,7 @@ const productionAdapters: AdapterSelection = {
   rateLimitStore: "valkey",
 };
 
-const allPresent: RequiredValues = { kmsKeyId: true, databaseUrl: true, redisUrl: true };
+const allPresent: RequiredValues = { kmsKeyId: true, databaseUrl: true, redisUrl: true, publicOrigin: true };
 
 describe("resolveEnvironment", () => {
   it("returns local only when the value is exactly 'local'", () => {
@@ -50,6 +50,7 @@ describe("assertSafeForEnvironment in production", () => {
   it.each<[string, Partial<RequiredValues>]>([
     ["KMS_KEY_ID", { kmsKeyId: false }],
     ["DATABASE_URL", { databaseUrl: false }],
+    ["PUBLIC_ORIGIN", { publicOrigin: false }],
     ["REDIS_URL", { redisUrl: false }],
   ])("refuses to start without %s", (name, override) => {
     expect(() =>
@@ -68,11 +69,11 @@ describe("assertSafeForEnvironment in production", () => {
           devSignIn: true,
           rateLimitStore: "memory",
         },
-        { kmsKeyId: false, databaseUrl: false, redisUrl: false },
+        { kmsKeyId: false, databaseUrl: false, redisUrl: false, publicOrigin: false },
       ),
     );
     expect(error).toBeInstanceOf(ConfigurationError);
-    expect((error as ConfigurationError).problems).toHaveLength(8);
+    expect((error as ConfigurationError).problems).toHaveLength(9);
   });
 });
 
@@ -88,7 +89,7 @@ describe("assertSafeForEnvironment locally", () => {
           devSignIn: true,
           rateLimitStore: "memory",
         },
-        { kmsKeyId: false, databaseUrl: false, redisUrl: false },
+        { kmsKeyId: false, databaseUrl: false, redisUrl: false, publicOrigin: false },
       ),
     ).not.toThrow();
   });

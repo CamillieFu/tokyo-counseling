@@ -7,6 +7,7 @@ const input = (content: string, extra: Partial<ChatModelInput> = {}): ChatModelI
   mode: "anonymous",
   flags: [],
   language: "ja",
+  screenLocale: "ja",
   messages: [{ role: "user", content }],
   signal: new AbortController().signal,
   ...extra,
@@ -31,16 +32,26 @@ describe("mock chat model", () => {
   });
 
   it("is deterministic, replies in the requested language, and never writes a phone number", async () => {
-    const a = textOf(await collect(model.stream(input("hello", { language: "en", flags: ["self_harm"] }))));
-    const b = textOf(await collect(model.stream(input("hello", { language: "en", flags: ["self_harm"] }))));
-    expect(a).toBe(b);
+    const crisisEn = input("hello", { language: "en", screenLocale: "en", flags: ["self_harm"] });
+    const a = textOf(await collect(model.stream(crisisEn)));
+    expect(textOf(await collect(model.stream(crisisEn)))).toBe(a);
     expect(a).toMatch(/Talk to someone/);
     expect(a).not.toMatch(/[0-9]{3}/);
   });
 
-  it("has a gentler reply in teen mode", async () => {
-    const text = textOf(await collect(model.stream(input("学校がつらい", { mode: "teen" }))));
-    expect(text).toContain("あなたのせいじゃないよ");
+  it("names the support button as the person's screen shows it, whatever language the reply is in", async () => {
+    const englishOnJapaneseScreen = input("hello", {
+      language: "en",
+      screenLocale: "ja",
+      flags: ["self_harm"],
+    });
+    expect(textOf(await collect(model.stream(englishOnJapaneseScreen)))).toContain("「話せる場所」");
+  });
+
+  it("has a gentle teen reply that doesn't presume what happened", async () => {
+    const text = textOf(await collect(model.stream(input("中2だけど宿題だるい", { mode: "teen" }))));
+    expect(text).toContain("聞かせて");
+    expect(text).not.toContain("せいじゃない");
   });
 
   it.each([["[mock:refusal]", [{ type: "stop", reason: "refusal" }]]])(
