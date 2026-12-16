@@ -1,0 +1,92 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { buildRoot, clientAddress, getRoot } from "@/composition/root";
+import { ConfigurationError } from "@/config/environment";
+import type { ChatEvent } from "@/core/contracts/chat";
+
+const key = (byte: number) => Buffer.alloc(32, byte).toString("base64");
+const LOCAL = { HIDAMARI_ENV: "local", TOKEN_SIGNING_KEYS: `k1:${key(1)}`, RATE_LIMIT_HASH_KEY: key(2) };
+
+async function events(root: ReturnType<typeof buildRoot>, content: string) {
+  const result = await root.sendMessage({
+    request: { messages: [{ role: "user", content }], locale: "ja" },
+    signal: new AbortController().signal,
+    headers: new Headers(),
+  });
+  if (result.kind !== "stream") throw new Error(result.kind);
+  const collected: ChatEvent[] = [];
+  for await (const event of result.events) collected.push(event);
+  return collected;
+}
+
+describe("buildRoot", () => {
+  it("wires the local adapters end to end: a crisis message gets the real support contacts", async () => {
+    const collected = await events(buildRoot(LOCAL), "もう消えたい");
+    expect(collected[0]).toMatchObject({ type: "meta", support: { show: true } });
+    const first = collected[0];
+    expect(first?.type === "meta" && first.support.resourceIds.slice(0, 2)).toEqual([
+      "emergency-119",
+      "police-110",
+    ]);
+    expect(collected.at(-1)).toMatchObject({ type: "done", sig: expect.stringMatching(/^k1\./) });
+  });
+
+  it("refuses to start in production with the local adapters, listing every problem (ADR 0008)", () => {
+    const error = (() => {
+      try {
+        buildRoot({ ...LOCAL, HIDAMARI_ENV: undefined });
+      } catch (caught) {
+        return caught;
+      }
+      return undefined;
+    })();
+    expect(error).toBeInstanceOf(ConfigurationError);
+    expect((error as ConfigurationError).problems).toEqual(
+      expect.arrayContaining([
+        "the mock chat model is configured",
+        "the mock safety classifier is configured",
+      ]),
+    );
+  });
+
+  it.each(["TOKEN_SIGNING_KEYS", "RATE_LIMIT_HASH_KEY"])("says how to fix a missing %s locally", (name) => {
+    expect(() => buildRoot({ ...LOCAL, [name]: undefined })).toThrow(/pnpm setup:local/);
+  });
+
+  it("accepts only its own origin, and PUBLIC_ORIGIN when set", () => {
+    const root = buildRoot(LOCAL);
+    expect(root.isAllowedOrigin("http://localhost:3000", "http://localhost:3000/api/chat")).toBe(true);
+    expect(root.isAllowedOrigin("https://evil.example", "http://localhost:3000/api/chat")).toBe(false);
+    expect(root.isAllowedOrigin(null, "http://localhost:3000/api/chat")).toBe(false);
+    const behindProxy = buildRoot({ ...LOCAL, PUBLIC_ORIGIN: "https://hidamari.example" });
+    expect(behindProxy.isAllowedOrigin("https://hidamari.example", "http://10.0.0.5/api/chat")).toBe(true);
+  });
+});
+
+describe("clientAddress", () => {
+  it("trusts only CloudFront's viewer address in production, never X-Forwarded-For", () => {
+    const headers = new Headers({
+      "cloudfront-viewer-address": "203.0.113.7:443",
+      "x-forwarded-for": "198.51.100.1",
+    });
+    expect(clientAddress("production", headers)).toBe("203.0.113.7");
+    expect(clientAddress("production", new Headers({ "x-forwarded-for": "198.51.100.1" }))).toBe("unknown");
+  });
+
+  it("treats every local request as one network", () => {
+    expect(clientAddress("local", new Headers({ "cloudfront-viewer-address": "203.0.113.7:443" }))).toBe(
+      "127.0.0.1",
+    );
+  });
+});
+
+describe("getRoot", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    Reflect.deleteProperty(globalThis, Symbol.for("hidamari.root"));
+  });
+
+  it("builds once per process, so hot reloads and repeated imports share it", () => {
+    for (const [name, value] of Object.entries(LOCAL)) vi.stubEnv(name, value);
+    expect(getRoot()).toBe(getRoot());
+  });
+});

@@ -420,6 +420,7 @@ Every proposed note goes through the same E6 filter and crisis rules as a saved 
 | `SUBJECT_HASH_KEY`, `RATE_LIMIT_HASH_KEY` | yes | written once by `pnpm setup:local` |
 | `LINE_*`, `GOOGLE_*`, `APPLE_*` client IDs and secrets | yes | provider hidden |
 | `HIDAMARI_DEV_LOGIN` | **must be absent** | `1` enables the test sign-in |
+| `PUBLIC_ORIGIN` | yes (`https://…`, the site's public origin; behind CloudFront and the ALB the request URL isn't it) | the request's own origin |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | for push | push off |
 | `ANTHROPIC_DAILY_BUDGET_USD` (D), `ANTHROPIC_ATTEMPTS_PER_MIN`, `ANTHROPIC_MAX_CONCURRENT` | yes | small defaults |
 | `ANTHROPIC_PRICES` | yes (per-model input / output / cache prices, used by the spend budget) | defaults |
@@ -428,6 +429,8 @@ Every proposed note goes through the same E6 filter and crisis rules as a saved 
 **Per-process schemas.** `src/config` exports `webConfig` and `jobsConfig`, which share the `HIDAMARI_ENV` guard. Jobs need only `HIDAMARI_ENV`, `DATABASE_URL`, `SUBJECT_HASH_KEY` (auto-deletion writes ConsentProofs), the VAPID keys and `RUNTIME_FLAGS_SOURCE`. They decrypt nothing (pushes are content-free and deletion only deletes rows), so they get **no KMS access**, and they never receive `ANTHROPIC_API_KEY`, OAuth secrets or token-signing keys, so each ECS task definition gets only its own secrets (least privilege, 05 §10).
 
 The config module validates all of this with zod at startup. Unless `HIDAMARI_ENV=local`, a missing required value, or any value marked "must be absent", stops the app (05 §5). There's no shared job secret: jobs run as containers, not over HTTP.
+
+**Chat endpoint, as built (phase 1).** The composition root (`src/composition/root.ts`) is the only place adapters are chosen. Phase 1 so far has only local adapters (the scripted mock model and classifier, in-memory rate limits), so a production process refuses to start there rather than run with them; the guard now also names the mock classifier. The client address used for the per-network limit is CloudFront's `CloudFront-Viewer-Address` in production (never `X-Forwarded-For`, which any client can set) and one shared local network otherwise. The route reads at most 2 MB of body, stopping as soon as a streamed body passes it, and answers 413 `too_long` for that and for a message over its character limit. The model sees the last 30 *messages* (03 §11's "30 turns"), after unsigned replies are dropped and the user messages around them joined. Locally, `[mock:refusal]`, `[mock:max_tokens]`, `[mock:error]`, `[mock:classifier-refusal]`, `[mock:classifier-timeout]` and `[mock:classifier-minor]` in a message exercise those paths on demand.
 
 **Local keys are generated once, not at every start.** `pnpm setup:local` creates `.env.local` (gitignored) with random keys if it doesn't exist and never overwrites existing values. Generating keys at startup would break every reply signature, make earlier ConsentProof hashes unverifiable and leave encrypted notes undecryptable after each restart. With `HIDAMARI_ENV=local` and a key missing, the app stops with "run `pnpm setup:local`".
 

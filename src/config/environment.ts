@@ -4,6 +4,7 @@ export type HidamariEnv = "local" | "production";
 /** Which adapter the composition root has chosen for each fallback-capable port. */
 export interface AdapterSelection {
   chatModel: "anthropic" | "mock";
+  classifier: "anthropic" | "mock";
   keyProvider: "kms" | "local";
   devSignIn: boolean;
   rateLimitStore: "valkey" | "memory";
@@ -41,6 +42,7 @@ export function assertSafeForEnvironment(
 
   const problems: string[] = [];
   if (adapters.chatModel === "mock") problems.push("the mock chat model is configured");
+  if (adapters.classifier === "mock") problems.push("the mock safety classifier is configured");
   if (adapters.keyProvider === "local") problems.push("the local key provider is configured");
   if (adapters.devSignIn) problems.push("the test sign-in is enabled (HIDAMARI_DEV_LOGIN)");
   if (adapters.rateLimitStore === "memory") problems.push("rate limits would be counted in memory");

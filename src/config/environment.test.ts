@@ -9,6 +9,7 @@ import {
 
 const productionAdapters: AdapterSelection = {
   chatModel: "anthropic",
+  classifier: "anthropic",
   keyProvider: "kms",
   devSignIn: false,
   rateLimitStore: "valkey",
@@ -36,6 +37,7 @@ describe("assertSafeForEnvironment in production", () => {
 
   it.each<[string, Partial<AdapterSelection>]>([
     ["the mock model", { chatModel: "mock" }],
+    ["the mock safety classifier", { classifier: "mock" }],
     ["the local key provider", { keyProvider: "local" }],
     ["the test sign-in", { devSignIn: true }],
     ["in-memory rate limits", { rateLimitStore: "memory" }],
@@ -59,12 +61,18 @@ describe("assertSafeForEnvironment in production", () => {
     const error = captureError(() =>
       assertSafeForEnvironment(
         "production",
-        { chatModel: "mock", keyProvider: "local", devSignIn: true, rateLimitStore: "memory" },
+        {
+          chatModel: "mock",
+          classifier: "mock",
+          keyProvider: "local",
+          devSignIn: true,
+          rateLimitStore: "memory",
+        },
         { kmsKeyId: false, databaseUrl: false, redisUrl: false },
       ),
     );
     expect(error).toBeInstanceOf(ConfigurationError);
-    expect((error as ConfigurationError).problems).toHaveLength(7);
+    expect((error as ConfigurationError).problems).toHaveLength(8);
   });
 });
 
@@ -73,7 +81,13 @@ describe("assertSafeForEnvironment locally", () => {
     expect(() =>
       assertSafeForEnvironment(
         "local",
-        { chatModel: "mock", keyProvider: "local", devSignIn: true, rateLimitStore: "memory" },
+        {
+          chatModel: "mock",
+          classifier: "mock",
+          keyProvider: "local",
+          devSignIn: true,
+          rateLimitStore: "memory",
+        },
         { kmsKeyId: false, databaseUrl: false, redisUrl: false },
       ),
     ).not.toThrow();

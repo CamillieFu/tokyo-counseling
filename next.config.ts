@@ -8,6 +8,9 @@ const nextConfig: NextConfig = {
   // buffer the NDJSON reply stream (05 §2, ADR 0006).
   compress: false,
   reactStrictMode: true,
+  // The repo documents itself (README, docs/); don't generate AGENTS.md on every dev start.
+  agentRules: false,
+  experimental: { agentUpgrade: false },
 };
 
 export default nextConfig;

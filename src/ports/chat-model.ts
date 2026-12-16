@@ -1,0 +1,29 @@
+import type { ModelMessage } from "@/core/chat/turn";
+import type { ConversationMode } from "@/core/contracts/chat";
+import type { CrisisCategory } from "@/core/safety/rules";
+
+/** Everything the reply model needs; the adapter assembles the system prompt from it (06 §7). */
+export interface ChatModelInput {
+  mode: ConversationMode;
+  /** Active flags, for the turn context (which safety behaviours apply now). */
+  flags: readonly CrisisCategory[];
+  /** Language of the latest user message; the reply follows it (FR2). */
+  language: "ja" | "en";
+  /** Already trimmed and signature-checked (`messagesForModel`); ends with a user message. */
+  messages: readonly ModelMessage[];
+  /** Aborted when the person disconnects, so an abandoned reply stops costing money (03 §4 step 8). */
+  signal: AbortSignal;
+}
+
+/**
+ * How the reply ended. Only `end_turn` gets a signature: a reply cut off by `max_tokens` or a refusal
+ * is never sent back to the model (06 §3).
+ */
+export type StopReason = "end_turn" | "max_tokens" | "refusal";
+
+export type ChatModelEvent = { type: "text"; delta: string } | { type: "stop"; reason: StopReason };
+
+/** The reply model (05 §5): Claude in production, a scripted mock locally. Throws on upstream failure. */
+export interface ChatModel {
+  stream(input: ChatModelInput): AsyncIterable<ChatModelEvent>;
+}
