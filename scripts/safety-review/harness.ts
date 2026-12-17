@@ -33,6 +33,8 @@ export interface TurnSeen {
   card: boolean;
   contacts: readonly string[];
   forSomeoneElse: boolean;
+  /** The gentle card (a passive wish to disappear): listening lines first, 119/110 in a small line. */
+  gentle: boolean;
 }
 
 export interface ConversationSeen {
@@ -69,6 +71,7 @@ export async function runConversation(input: {
       card: conversation.support.show,
       contacts: conversation.support.resourceIds,
       forSomeoneElse: conversation.support.forSomeoneElse === true,
+      gentle: conversation.support.gentle === true,
     });
   }
   const wrapUp = input.wrapUp

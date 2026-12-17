@@ -176,7 +176,7 @@ The single source of truth for references. The table in 01 should eventually be 
 |---|---|---|
 | id | text | e.g. `childline` |
 | name, hours, note | text (ja/en) | `note` is optional (cost, age limit, "press 2") |
-| tier | `emergency` \| `24h` \| `limited` | Display order: emergency numbers, then 24-hour lines, then lines with set hours. Nothing outranks 119/110 in any language (FR5). |
+| tier | `emergency` \| `24h` \| `limited` | Display order: emergency numbers, then 24-hour lines, then lines with set hours. Nothing outranks 119/110 in any language (FR5), except on the gentle card (only `despair` flagged), where they follow the listening lines and stay on the card in one small line. |
 | channel | `phone` \| `chat` \| `web` | |
 | phone | text, `phone` only | Digits and hyphens, or a short dial code such as `#8008`. CI must prove it: the source's `expected_text` contains it, unless `number_checked_by_hand` (the number is only an image on every official page; the tests list these entries) |
 | link | CheckedLink, `chat` / `web` only | The chat or web page |
@@ -221,7 +221,7 @@ Feedback and counters are tagged with the version that produced them, so we can 
 ### SafetyFlag
 | Field | Type | Notes |
 |---|---|---|
-| category | `self_harm` \| `danger` \| `abuse` \| `teen_risk` \| `money` \| `other_at_risk` \| `harm_to_others` \| `minor_likely` … | `other_at_risk` and `harm_to_others` are for danger to someone other than the user (FR5.1). `minor_likely` switches teen mode on. `abuse` always adds 189, in every mode. |
+| category | `despair` \| `self_harm` \| `danger` \| `abuse` \| `teen_risk` \| `money` \| `other_at_risk` \| `harm_to_others` \| `minor_likely` … | `other_at_risk` and `harm_to_others` are for danger to someone other than the user (FR5.1). `minor_likely` switches teen mode on. `abuse` always adds 189, in every mode. `despair` alone gets the gentle card (FR5). |
 | detected_by | `server_rule` \| `classifier` | Either one opens the card. Server rules always run and can't be switched off by the AI (P4). The `classifier` (a parallel model call, 03 §4) can only add a flag, never remove one. |
 | resource_ids | → SupportResource[] | Which entries the support card shows |
 

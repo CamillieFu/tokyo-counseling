@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   dialDigits,
   isLikelyEnglish,
+  isGentle,
   isOnDomain,
   linksToCheck,
   monthsBefore,
@@ -161,6 +162,39 @@ describe("selectResources", () => {
     expect(selectResources(list, { ...base, flags: ["harm_to_others"], teen: true })).not.toContain(
       "adult-only",
     );
+  });
+});
+
+describe("the gentle card (a passive wish to disappear)", () => {
+  const list: SupportResource[] = [
+    phone("emergency", [["always"]], { tier: "emergency" }),
+    phone("listening-24h", [["despair"], ["self_harm"]]),
+    phone("english-limited", [["english"]], { tier: "limited", languages: ["en"] }),
+  ];
+
+  it("is gentle only for an adult whose every flag is despair", () => {
+    expect(isGentle(["despair"], false)).toBe(true);
+    expect(isGentle([], false)).toBe(false);
+    // Never for a teen: 「消えたい」 is how many teens say they're thinking of suicide.
+    expect(isGentle(["despair"], true)).toBe(false);
+    for (const stronger of ["self_harm", "danger", "abuse", "other_at_risk", "teen_risk"] as const) {
+      expect(isGentle(["despair", stronger], false)).toBe(false);
+    }
+  });
+
+  it("lists the listening lines first and 119/110 after them, still on the list", () => {
+    expect(selectResources(list, { flags: ["despair"], teen: false, english: false, gentle: true })).toEqual([
+      "listening-24h",
+      "emergency",
+    ]);
+  });
+
+  it("for an English speaker: English-capable lines, then the rest, then 119/110", () => {
+    expect(selectResources(list, { flags: ["despair"], teen: false, english: true, gentle: true })).toEqual([
+      "english-limited",
+      "listening-24h",
+      "emergency",
+    ]);
   });
 });
 

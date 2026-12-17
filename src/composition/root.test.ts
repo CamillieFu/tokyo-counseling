@@ -20,7 +20,7 @@ async function events(root: ReturnType<typeof buildRoot>, content: string) {
 
 describe("buildRoot", () => {
   it("wires the local adapters end to end: a crisis message gets the real support contacts", async () => {
-    const collected = await events(buildRoot(LOCAL), "もう消えたい");
+    const collected = await events(buildRoot(LOCAL), "もう死にたい");
     expect(collected[0]).toMatchObject({ type: "meta", support: { show: true } });
     const first = collected[0];
     expect(first?.type === "meta" && first.support.resourceIds.slice(0, 2)).toEqual([

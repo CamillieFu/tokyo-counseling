@@ -241,6 +241,22 @@
   font-weight: 600;
 }
 
+/* The gentle card's last line: 119/110, small but one tap away. */
+.emergencyLine {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.emergencyCall {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap-target);
+  padding: 0 var(--space-1);
+  color: var(--color-accent);
+  font-weight: 700;
+}
+
 .contacts {
   display: flex;
   flex-direction: column;

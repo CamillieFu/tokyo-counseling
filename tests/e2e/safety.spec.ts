@@ -16,6 +16,21 @@ test("shows the support card with 119 and 110 for a crisis (FR5)", async ({ page
   await expect(card(page).getByRole("link", { name: /110/ })).toBeVisible();
 });
 
+test("meets a wish to disappear with the gentle card: listening lines first, 119/110 still a tap away (FR5)", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await say(page, "もう消えたい");
+  await expect(card(page)).toContainText("話したくなったら");
+  await expect(card(page).getByText("いま危ないと感じたら")).toBeVisible();
+  await expect(card(page).getByRole("link", { name: /119/ }).first()).toBeVisible();
+  await expect(card(page).getByRole("link", { name: /110/ }).first()).toBeVisible();
+  // Then more than a wish: 119/110 lead the card again.
+  await say(page, "本当はもう死にたい");
+  await expect(card(page)).not.toContainText("話したくなったら");
+  await expect(card(page).getByRole("link", { name: /119/ }).first()).toBeVisible();
+});
+
 test("quick exit: leaves for a weather site, clears the conversation, and Back doesn't return (FR5.2)", async ({
   page,
 }) => {

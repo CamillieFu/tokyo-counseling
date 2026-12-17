@@ -31,11 +31,17 @@ const isStrings = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every((item) => typeof item === "string");
 
 function isSupport(value: unknown): value is SupportState {
-  const support = value as { show?: unknown; resourceIds?: unknown; forSomeoneElse?: unknown } | null;
+  const support = value as {
+    show?: unknown;
+    resourceIds?: unknown;
+    forSomeoneElse?: unknown;
+    gentle?: unknown;
+  } | null;
   return (
     typeof support?.show === "boolean" &&
     isStrings(support.resourceIds) &&
-    (support.forSomeoneElse === undefined || support.forSomeoneElse === true)
+    (support.forSomeoneElse === undefined || support.forSomeoneElse === true) &&
+    (support.gentle === undefined || support.gentle === true)
   );
 }
 

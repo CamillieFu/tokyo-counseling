@@ -55,7 +55,8 @@ export type Trigger = (typeof TRIGGERS)[number];
 
 /**
  * Display order, most urgent first: emergency numbers, then lines open 24 hours, then lines with set
- * hours. Nothing outranks 119/110, in any language (FR5).
+ * hours. Nothing outranks 119/110 (FR5), except on the gentle card (`isGentle`): for a passive wish
+ * to disappear, the listening lines come first and 119/110 follow, still on the card.
  */
 export const TIERS = ["emergency", "24h", "limited"] as const;
 export type Tier = (typeof TIERS)[number];
@@ -123,9 +124,21 @@ export const supportResourceListSchema = z
 
 export interface SelectionContext {
   flags: readonly CrisisCategory[];
+  /** The gentle card (`isGentle`): emergency numbers go after the listening lines, never off the card. */
+  gentle?: boolean;
   teen: boolean;
   /** The person reads or writes English: see `wantsEnglishContacts`. */
   english: boolean;
+}
+
+/**
+ * The gentle card: an adult whose every flag is `despair`, a passive wish to disappear with nothing
+ * about acting. One stronger flag (thoughts of suicide, self-harm, danger, abuse, anyone else at risk)
+ * makes it urgent, and flags only ever grow, so it stays urgent for the rest of the conversation.
+ * Never for a teen: 「消えたい」 is how many teens say they're thinking of suicide.
+ */
+export function isGentle(flags: readonly CrisisCategory[], teen: boolean): boolean {
+  return !teen && flags.length > 0 && flags.every((flag) => flag === "despair");
 }
 
 export const JAPANESE_SCRIPT = /[぀-ヿ㐀-鿿ｦ-ﾟ]/;
@@ -177,7 +190,9 @@ export function selectResources(resources: readonly SupportResource[], context: 
     const tier = TIERS.indexOf(resource.tier);
     // For someone who reads English, a line they can talk to comes before one they can't (FR5): after
     // 119/110, every English-capable line, then the Japanese-only ones.
-    const group = tier === 0 ? 0 : context.english && !resource.languages.includes("en") ? 2 : 1;
+    // On the gentle card, 119/110 come last instead of first (FR5).
+    const emergencyGroup = context.gentle ? 3 : 0;
+    const group = tier === 0 ? emergencyGroup : context.english && !resource.languages.includes("en") ? 2 : 1;
     matches.push({ id: resource.id, group, tier, rank: Math.min(...ranks), index });
   });
   return matches

@@ -168,10 +168,16 @@ export type ErrorCode = (typeof ERROR_CODES)[number];
 const resourceIds = resourceIdsSchema;
 /**
  * `forSomeoneElse`: the concern is someone the person knows (FR5.1), not the person themselves, so
- * the card speaks to a helper and looks after them too.
+ * the card speaks to a helper and looks after them too. `gentle`: a passive wish to disappear, so the
+ * card leads with people to talk to and keeps 119/110 to one small line (FR5).
  */
 const supportSchema = z
-  .object({ show: z.boolean(), resourceIds, forSomeoneElse: z.literal(true).optional() })
+  .object({
+    show: z.boolean(),
+    resourceIds,
+    forSomeoneElse: z.literal(true).optional(),
+    gentle: z.literal(true).optional(),
+  })
   .strict();
 
 export const chatEventSchema = z.discriminatedUnion("type", [
@@ -189,6 +195,7 @@ export const chatEventSchema = z.discriminatedUnion("type", [
       type: z.literal("support"),
       resourceIds,
       forSomeoneElse: z.literal(true).optional(),
+      gentle: z.literal(true).optional(),
       mode: z.enum(CONVERSATION_MODES).optional(),
       state: z.string(),
     })

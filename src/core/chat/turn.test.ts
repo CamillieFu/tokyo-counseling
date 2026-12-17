@@ -18,7 +18,7 @@ const signedIf = (message: { sig?: string }) => message.sig === "good";
 
 describe("detectSignals", () => {
   it("scans every user message, not only the latest", () => {
-    const messages = [user("もう消えたい"), assistant("…", "good"), user("今日は寒いね")];
+    const messages = [user("もう死にたい"), assistant("…", "good"), user("今日は寒いね")];
     expect(detectSignals(messages)).toEqual(["self_harm"]);
   });
 

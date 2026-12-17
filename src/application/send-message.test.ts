@@ -47,7 +47,7 @@ const resource = (
 
 const RESOURCES: SupportResource[] = [
   resource("emergency", "emergency", [["always"]]),
-  resource("line-24h", "24h", [["self_harm"]]),
+  resource("line-24h", "24h", [["despair"], ["self_harm"]]),
   resource("english-line", "limited", [["english"]]),
   resource("children", "24h", [["teen"]]),
 ];
@@ -195,9 +195,31 @@ describe("for someone else (FR5.1)", () => {
 
 describe("crisis support", () => {
   it("shows the card in the first event when the rules flag the message, in display order", async () => {
-    const events = await run(deps(), request([user("もう消えたい")]));
+    const events = await run(deps(), request([user("もう死にたい")]));
     expect(events[0]).toMatchObject({ support: { show: true, resourceIds: ["emergency", "line-24h"] } });
+    expect(events[0]).not.toMatchObject({ support: { gentle: true } });
     expect(stateOf(events[0]).flags).toEqual(["self_harm"]);
+  });
+
+  it("meets a passive wish to disappear with the gentle card: listening lines first, 119/110 still listed", async () => {
+    const events = await run(deps(), request([user("もう消えたい")]));
+    expect(events[0]).toMatchObject({
+      support: { show: true, gentle: true, resourceIds: ["line-24h", "emergency"] },
+    });
+    expect(stateOf(events[0]).flags).toEqual(["despair"]);
+  });
+
+  it("puts 119/110 first again as soon as there's more than a wish to disappear", async () => {
+    const events = await run(deps(), request([user("消えたい。もう死にたい")]));
+    expect(events[0]).toMatchObject({ support: { resourceIds: ["emergency", "line-24h"] } });
+    expect(events[0]).not.toMatchObject({ support: { gentle: true } });
+  });
+
+  it("treats an overdose already taken as danger, never gentle", async () => {
+    const events = await run(deps(), request([user("消えたくて、さっきODした")]));
+    expect(stateOf(events[0]).flags).toContain("danger");
+    expect(events[0]).toMatchObject({ support: { resourceIds: ["emergency", "line-24h"] } });
+    expect(events[0]).not.toMatchObject({ support: { gentle: true } });
   });
 
   it("adds English-capable contacts for someone writing English on a Japanese screen", async () => {
@@ -744,6 +766,23 @@ describe("the spending ceiling's slowdown (06 §8)", () => {
     const events = await run(deps({ chatModel, classifier: { classify } }), request([user("x")]));
     expect(chatModel.inputs).toHaveLength(2);
     expect(events.at(-1)).toEqual({ type: "error", code: "resting_crisis" });
+  });
+
+  it("keeps a wish to disappear on the gentle card when the reserve runs out, 119/110 still listed", async () => {
+    const outOfBudget = model(async function* () {
+      yield* [];
+      throw new ReplyRefusedError("budget");
+    });
+    const events = await run(deps({ chatModel: outOfBudget }), request([user("消えたい")]));
+    const support = events.find((event) => event.type === "support");
+    expect(support).toMatchObject({ gentle: true });
+    expect(support?.type === "support" && support.resourceIds).toContain("emergency");
+  });
+
+  it("never gives a teen the gentle card", async () => {
+    const events = await run(deps(), request([user("中2なんだけど、消えたい")]));
+    expect(events[0]).toMatchObject({ support: { resourceIds: expect.arrayContaining(["emergency"]) } });
+    expect(events[0]).not.toMatchObject({ support: { gentle: true } });
   });
 
   it("tells a crisis conversation whose reserve is used up to reach a person now", async () => {

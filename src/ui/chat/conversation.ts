@@ -30,6 +30,8 @@ export interface SupportState {
    * response, which doesn't carry it, leaves it as it was.
    */
   forSomeoneElse?: true;
+  /** A passive wish to disappear: listening lines first, 119/110 in one small line, while the latest answer says so. */
+  gentle?: true;
 }
 
 export interface Conversation {
@@ -83,7 +85,20 @@ export function mergeSupport(
     ...current.resourceIds.filter((id) => !incoming.resourceIds.includes(id)),
   ];
   const forSomeoneElse = fromStream && incoming.show ? incoming.forSomeoneElse : current.forSomeoneElse;
-  return { show: current.show || incoming.show, resourceIds, ...(forSomeoneElse ? { forSomeoneElse } : {}) };
+  // Gentle only while the latest answer says so. Only the reply stream, which reads the whole signed
+  // conversation, can turn it on; an error response (which may see only the last few messages) can
+  // only turn it off, so a stronger message, even a rejected one, brings 119/110 back to the top.
+  const gentle = !incoming.show
+    ? current.gentle
+    : fromStream
+      ? incoming.gentle
+      : current.gentle && incoming.gentle;
+  return {
+    show: current.show || incoming.show,
+    resourceIds,
+    ...(forSomeoneElse ? { forSomeoneElse } : {}),
+    ...(gentle ? { gentle } : {}),
+  };
 }
 
 function withLastAssistant(messages: readonly UiMessage[], update: (message: UiMessage) => UiMessage) {
@@ -194,6 +209,7 @@ function applyEvent(conversation: Conversation, event: ChatEvent): Conversation 
           show: event.resourceIds.length > 0,
           resourceIds: event.resourceIds,
           ...(event.forSomeoneElse ? { forSomeoneElse: true as const } : {}),
+          ...(event.gentle ? { gentle: true as const } : {}),
         }),
       };
     case "text":
