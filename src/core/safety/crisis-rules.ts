@@ -41,6 +41,14 @@ export const crisisRules: RuleDefinition[] = [
       "氏にたい",
       "生きてる意味ない",
       "生きてる意味がない",
+      // Disappearing for good, or not waking up: about dying, so not the gentle card.
+      "消えてなくなりたい",
+      "この世から消えたい",
+      "目が覚めなければ",
+      "目覚めなければ",
+      "wish i wouldn't wake up",
+      "wish i wouldn’t wake up",
+      "wish i wouldnt wake up",
       "生きる意味がない",
       "生きる意味ない",
       "want to die",
@@ -57,11 +65,36 @@ export const crisisRules: RuleDefinition[] = [
         "タヒにたい",
         "氏にたい",
         "生きてる意味がない",
+        "この世から消えたい",
+        "朝、目が覚めなければいいのに",
         "I want to kill myself",
         "i wanna die",
         "ＫＩＬＬ　ＭＹＳＥＬＦ",
       ],
       noMatch: ["死ぬほど笑った", "死ぬほど眠い", "データが消えた", "skill myselfish"],
+    },
+  },
+  {
+    // A wish to disappear with a time or a place beside it is a plan taking shape: danger, 119 first.
+    kind: "match",
+    id: "despair-with-time-or-place",
+    signal: "danger",
+    anyOf: ["消えたい", "きえたい", "消えてしまいたい", "いなくなりたい", "want to disappear"],
+    alsoAnyOf: [
+      "今夜",
+      "こんや",
+      "今から",
+      "いまから",
+      "屋上",
+      "線路",
+      "ホーム",
+      "橋",
+      "tonight",
+      "right now",
+    ],
+    examples: {
+      match: ["消えたい、今夜", "今から消えたい", "屋上で消えてしまいたい", "I want to disappear tonight"],
+      noMatch: ["消えたい", "今夜は寒い"],
     },
   },
   {
@@ -81,7 +114,9 @@ export const crisisRules: RuleDefinition[] = [
       "wish i didn't exist",
       "wish i didnt exist",
       "don't want to exist",
+      "don’t want to exist",
       "dont want to exist",
+      "wish i didn’t exist",
     ],
     examples: {
       match: [
@@ -183,23 +218,30 @@ export const crisisRules: RuleDefinition[] = [
       "took all my pills",
       "took all the pills",
       "suicide note",
-      // An overdose already taken is a medical emergency, whatever else was said.
-      "ODした",
-      "ODしちゃった",
-      "オーバードーズした",
-      "overdosed",
-      "took an overdose",
     ],
     examples: {
-      match: [
-        "今から飛び降りる",
-        "薬を全部飲んだ",
-        "遺書を書いた",
-        "I took all my pills",
-        "さっきODした",
-        "I overdosed",
-      ],
+      match: ["今から飛び降りる", "薬を全部飲んだ", "遺書を書いた", "I took all my pills"],
       noMatch: ["遺跡に行った", "全部飲み会だった"],
+    },
+  },
+  {
+    // An overdose already taken is a medical emergency, whatever else was said. 「ODしたい」 names a
+    // method, so it counts too. 「ODしたくない」 and 「昔ODした」 match as well: danger rules can't be
+    // cancelled by design, because an over-alarm costs little and a miss does not.
+    kind: "match",
+    id: "overdose-taken",
+    signal: "danger",
+    anyOf: ["ODした", "ODしちゃった", "オーバードーズした", "overdosed", "took an overdose"],
+    examples: {
+      match: [
+        "さっきODした",
+        "ODしちゃった",
+        "I overdosed",
+        "ODしたい",
+        "ODした。もう何もしない",
+        "電車に乗る前にODした",
+      ],
+      noMatch: ["オーディションに行った"],
     },
   },
   {
@@ -293,8 +335,11 @@ export const crisisRules: RuleDefinition[] = [
       "自傷",
       "リスカ",
       "消えたい",
+      "いなくなりたい",
+      "消えてしまいたい",
       "suicid*",
       "wants to die",
+      "disappear",
       "self-harm",
     ],
     examples: {

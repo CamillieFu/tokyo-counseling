@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SupportContact } from "@/core/contracts/support";
-import { CARD_CONTACTS, cardLayout } from "@/ui/chat/support-card";
+import { CARD_CONTACTS, cardLayout, emergencyFirst } from "@/ui/chat/support-card";
 
 const contact = (id: string, tier: SupportContact["tier"]): SupportContact => ({
   id,
@@ -44,6 +44,20 @@ describe("the support card's layout", () => {
 
   it("says there's nothing more when the card already shows everything", () => {
     expect(cardLayout(["a", "emergency-119"], contacts, true).more).toBe(false);
+  });
+
+  it("puts 119/110 on the usual card whatever order arrived (e.g. a budget event in gentle order)", () => {
+    const ids = ["a", "b", "c", "d", "emergency-119", "police-110"];
+    expect(cardLayout(ids, contacts, false).rows.slice(0, 2)).toEqual(["emergency-119", "police-110"]);
+  });
+
+  it("lists emergency numbers first for the sheet and the support-only screen", () => {
+    expect(emergencyFirst(["a", "police-110", "b", "emergency-119"], contacts)).toEqual([
+      "police-110",
+      "emergency-119",
+      "a",
+      "b",
+    ]);
   });
 
   it("skips contacts this page doesn't know", () => {

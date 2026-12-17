@@ -174,7 +174,7 @@ function supportFor(
   english: boolean,
 ): Support {
   const show = state.flags.length > 0;
-  const gentle = isGentle(state.flags);
+  const gentle = isGentle(state.flags, state.teen);
   const ordered = selectResources(resources, { flags: state.flags, teen: state.teen, english, gentle });
   if (!show) return { show, resourceIds: ordered };
   // The token keeps contacts as a sorted set, so order comes from the selection rules; anything
@@ -455,6 +455,7 @@ export async function sendMessage(
               type: "support",
               resourceIds: every.resourceIds,
               ...(every.forSomeoneElse ? { forSomeoneElse: true as const } : {}),
+              ...(every.gentle ? { gentle: true as const } : {}),
               state: deps.signer.issue(state),
             };
             yield { type: "error", code: state.flags.length > 0 ? "resting_crisis" : "resting" };

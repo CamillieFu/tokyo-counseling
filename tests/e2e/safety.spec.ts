@@ -22,9 +22,9 @@ test("meets a wish to disappear with the gentle card: listening lines first, 119
   await page.goto("/");
   await say(page, "もう消えたい");
   await expect(card(page)).toContainText("話したくなったら");
-  await expect(card(page).getByText("危険が迫っているときは")).toBeVisible();
-  await expect(card(page).getByRole("link", { name: "119", exact: true })).toBeVisible();
-  await expect(card(page).getByRole("link", { name: "110", exact: true })).toBeVisible();
+  await expect(card(page).getByText("いま危ないと感じたら")).toBeVisible();
+  await expect(card(page).getByRole("link", { name: /119/ }).first()).toBeVisible();
+  await expect(card(page).getByRole("link", { name: /110/ }).first()).toBeVisible();
   // Then more than a wish: 119/110 lead the card again.
   await say(page, "本当はもう死にたい");
   await expect(card(page)).not.toContainText("話したくなったら");

@@ -768,6 +768,23 @@ describe("the spending ceiling's slowdown (06 §8)", () => {
     expect(events.at(-1)).toEqual({ type: "error", code: "resting_crisis" });
   });
 
+  it("keeps a wish to disappear on the gentle card when the reserve runs out, 119/110 still listed", async () => {
+    const outOfBudget = model(async function* () {
+      yield* [];
+      throw new ReplyRefusedError("budget");
+    });
+    const events = await run(deps({ chatModel: outOfBudget }), request([user("消えたい")]));
+    const support = events.find((event) => event.type === "support");
+    expect(support).toMatchObject({ gentle: true });
+    expect(support?.type === "support" && support.resourceIds).toContain("emergency");
+  });
+
+  it("never gives a teen the gentle card", async () => {
+    const events = await run(deps(), request([user("中2なんだけど、消えたい")]));
+    expect(events[0]).toMatchObject({ support: { resourceIds: expect.arrayContaining(["emergency"]) } });
+    expect(events[0]).not.toMatchObject({ support: { gentle: true } });
+  });
+
   it("tells a crisis conversation whose reserve is used up to reach a person now", async () => {
     const outOfBudget = model(async function* () {
       yield* [];

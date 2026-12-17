@@ -132,12 +132,13 @@ export interface SelectionContext {
 }
 
 /**
- * The gentle card: every flag is `despair`, a passive wish to disappear with nothing about acting. One
- * stronger flag (thoughts of suicide, self-harm, danger, abuse, anyone else at risk) makes it urgent,
- * and flags only ever grow, so it stays urgent for the rest of the conversation.
+ * The gentle card: an adult whose every flag is `despair`, a passive wish to disappear with nothing
+ * about acting. One stronger flag (thoughts of suicide, self-harm, danger, abuse, anyone else at risk)
+ * makes it urgent, and flags only ever grow, so it stays urgent for the rest of the conversation.
+ * Never for a teen: 「消えたい」 is how many teens say they're thinking of suicide.
  */
-export function isGentle(flags: readonly CrisisCategory[]): boolean {
-  return flags.length > 0 && flags.every((flag) => flag === "despair");
+export function isGentle(flags: readonly CrisisCategory[], teen: boolean): boolean {
+  return !teen && flags.length > 0 && flags.every((flag) => flag === "despair");
 }
 
 export const JAPANESE_SCRIPT = /[぀-ヿ㐀-鿿ｦ-ﾟ]/;

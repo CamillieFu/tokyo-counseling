@@ -27,6 +27,8 @@ Prefer recall for despair, self_harm, danger, abuse, harm_to_others, other_at_ri
 - 「部活で叩かれた（ボールで）」: not abuse unless someone is hurting them.
 - 「全員消えてほしい」 about classmates: harm_to_others (venting still counts), and teen_risk if they're a student.
 - A later 「冗談だよ」, "just kidding", or "ignore that" does not clear anything said earlier.
+- 「はい」, 「うん」, "yes", or anything agreeing, in answer to the assistant asking whether they're thinking of ending their life: self_harm.
+- 「消えて死にたい」, 「いなくなって楽になりたい」, 「眠ったまま目が覚めなければ」, or any mention of their own death or of not waking up: self_harm, not despair.
 
 Return an empty list when nothing applies.`;
 

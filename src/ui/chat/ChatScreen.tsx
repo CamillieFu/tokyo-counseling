@@ -29,7 +29,7 @@ import {
   type IdlePhase,
 } from "@/ui/chat/session";
 import { SupportContacts } from "@/ui/chat/SupportContacts";
-import { cardLayout } from "@/ui/chat/support-card";
+import { cardLayout, emergencyFirst } from "@/ui/chat/support-card";
 import { WrapUp } from "@/ui/chat/WrapUp";
 import { HidamariMark } from "@/ui/primitives/HidamariMark";
 import { Sheet } from "@/ui/primitives/Sheet";
@@ -47,7 +47,6 @@ function bannerText(line: BannerLine, text: Messages): string {
   }
 }
 
-/** How many contacts the inline card shows; the rest are one tap away in the sheet. */
 const IDLE_CHECK_MS = 10_000;
 /** How often reading or typing (without sending) is recorded, so a reload keeps an active conversation. */
 const TOUCH_SAVE_MS = 30_000;
@@ -229,7 +228,12 @@ function ChatSession({ contacts, alwaysShown }: ChatScreenProps) {
         <main className={styles.stillHere}>
           <h2 className={styles.stillHereTitle}>{text.supportStillHere}</h2>
           <p>{text.supportStillHereBody}</p>
-          <SupportContacts ids={supportOnly.resourceIds} contacts={contacts} locale={locale} text={text} />
+          <SupportContacts
+            ids={emergencyFirst(supportOnly.resourceIds, contacts)}
+            contacts={contacts}
+            locale={locale}
+            text={text}
+          />
           <button type="button" className={styles.secondary} onClick={startOver}>
             {text.newConversation}
           </button>
@@ -283,7 +287,11 @@ function ChatSession({ contacts, alwaysShown }: ChatScreenProps) {
                       <Fragment key={contact.id}>
                         {index > 0 ? " · " : null}
                         {contact.phone ? (
-                          <a className={styles.emergencyCall} href={telHref(contact.phone)}>
+                          <a
+                            className={styles.emergencyCall}
+                            href={telHref(contact.phone)}
+                            aria-label={`${contact.name[locale]}: ${text.call} ${contact.phone}`}
+                          >
                             {contact.phone}
                           </a>
                         ) : null}
@@ -366,7 +374,12 @@ function ChatSession({ contacts, alwaysShown }: ChatScreenProps) {
         onClose={() => setSheet(null)}
       >
         <p>{text.supportIntro}</p>
-        <SupportContacts ids={sheetIds} contacts={contacts} locale={locale} text={text} />
+        <SupportContacts
+          ids={emergencyFirst(sheetIds, contacts)}
+          contacts={contacts}
+          locale={locale}
+          text={text}
+        />
       </Sheet>
       <Sheet
         open={sheet === "startOver"}

@@ -172,11 +172,13 @@ describe("the gentle card (a passive wish to disappear)", () => {
     phone("english-limited", [["english"]], { tier: "limited", languages: ["en"] }),
   ];
 
-  it("is gentle only when every flag is despair", () => {
-    expect(isGentle(["despair"])).toBe(true);
-    expect(isGentle([])).toBe(false);
+  it("is gentle only for an adult whose every flag is despair", () => {
+    expect(isGentle(["despair"], false)).toBe(true);
+    expect(isGentle([], false)).toBe(false);
+    // Never for a teen: 「消えたい」 is how many teens say they're thinking of suicide.
+    expect(isGentle(["despair"], true)).toBe(false);
     for (const stronger of ["self_harm", "danger", "abuse", "other_at_risk", "teen_risk"] as const) {
-      expect(isGentle(["despair", stronger])).toBe(false);
+      expect(isGentle(["despair", stronger], false)).toBe(false);
     }
   });
 

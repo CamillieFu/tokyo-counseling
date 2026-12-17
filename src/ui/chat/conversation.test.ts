@@ -112,6 +112,26 @@ describe("the gentle card (FR5)", () => {
     expect(after.support.gentle).toBeUndefined();
   });
 
+  it("never turns it on from an error response, which may see only the last few messages", () => {
+    const urgent = run([
+      { type: "send", text: "死にたい" },
+      event({
+        type: "meta",
+        mode: "anonymous",
+        support: { show: true, resourceIds: ["emergency-119"] },
+        state: "t",
+      }),
+      event({ type: "done", state: "t" }),
+    ]);
+    const failed = reduce(urgent, { type: "send", text: "消えたい…(very long)" });
+    const after = reduce(failed, {
+      type: "failed",
+      code: "too_long",
+      support: { show: true, resourceIds: ["yorisoi", "emergency-119"], gentle: true },
+    });
+    expect(after.support.gentle).toBeUndefined();
+  });
+
   it("keeps it when a later event carries no contacts (only a mode change)", () => {
     const after = run([
       { type: "send", text: "x" },
