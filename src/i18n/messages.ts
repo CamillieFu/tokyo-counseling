@@ -73,6 +73,26 @@ const ja = {
     upstream_unavailable: "いまうまくつながりません。少ししてから、もう一度送ってみてください。",
     internal: "いまうまくつながりません。少ししてから、もう一度送ってみてください。",
   } satisfies Record<ErrorCode, string>,
+  wrapUp: "今日はここまで",
+  wrapUpTitle: "きもちメモ",
+  wrapUpLoading: "メモをまとめているよ…",
+  wrapUpIntro: "今日話したことを、あなたの言葉でまとめたよ。",
+  wrapUpKeep:
+    "コピーかスクショで残せるよ。このまま大人に見せてもいいし、次に来たときに貼りつければ、続きから話せるよ。陽だまりにはメモを残さないよ。",
+  /** When an adult at home may be the problem (FR5.2): nothing left where they could find it. */
+  wrapUpKeepPrivate:
+    "陽だまりにはメモを残さないよ。おうちの人に見つけられたくないときは、スクショやコピーはしないで、いちばん大事な一行だけ覚えておこう。信頼できる大人に見せたいときは、この画面をそのまま見せてね。話せる大人は、学校の先生やチャイルドラインにもいるよ。",
+  /** Fixed lines, never written by the model, shown above a flagged teen's memo (FR13.11). */
+  wrapUpDanger: "いま危ないと感じたら、110（警察）か119（救急）に電話してね。話せる場所もここにあるよ。",
+  wrapUpSupport: "つらい気持ちを話せる場所も、ここにあるよ。",
+  wrapUpFriend: "友だちのことを、ひとりでかかえなくていいよ。学校の先生や、チャイルドラインにも話せるよ。",
+  /** Under a failed memo, for a teen whose card is showing: help is still one tap away. */
+  wrapUpFailedSupport: "いま話したい気持ちがあるなら、「話せる場所」にも連絡できるよ。",
+  wrapUpCopyAnyway: "それでもコピーする",
+  wrapUpCopyWarning: "コピーは、ほかの人に見られる場所に残ることがあるよ。",
+  wrapUpCopy: "コピーする",
+  wrapUpCopied: "コピーしたよ",
+  wrapUpFailed: "いまはメモを作れなかった。少ししてから、もう一度ためしてみてね。",
   /** Between sentences joined into one message: none in Japanese. */
   sentenceSeparator: "",
   /** Added to `resting_crisis` only when the contacts shown include a chat. */
@@ -163,6 +183,25 @@ const en: Messages = {
     upstream_unavailable: "Can't connect right now. Please try sending again in a little while.",
     internal: "Can't connect right now. Please try sending again in a little while.",
   },
+  wrapUp: "That's enough for today",
+  wrapUpTitle: "Feelings note",
+  wrapUpLoading: "Putting your note together…",
+  wrapUpIntro: "Here's what you talked about today, in your own words.",
+  wrapUpKeep:
+    "You can copy it or take a screenshot. You can show it to an adult as it is, or paste it in next time to pick up where you left off. Hidamari doesn't save this note.",
+  wrapUpKeepPrivate:
+    "Hidamari doesn't save this note. If you don't want someone at home to find it, skip the screenshot and the copy, and remember just the one line that matters most. If you want to show a safe adult, just show them this screen. There are people to talk to at school or on a children's line too.",
+  wrapUpDanger:
+    "If you're in danger right now, call 110 (police) or 119 (ambulance). There are people you can talk to here, too.",
+  wrapUpSupport: "You don't have to hold this alone. There are people you can talk to here.",
+  wrapUpFriend:
+    "You don't have to carry worry about a friend alone. A teacher or a children's line can help too.",
+  wrapUpFailedSupport: 'If you want to talk to someone now, you can reach them under "Talk to someone".',
+  wrapUpCopyAnyway: "Copy anyway",
+  wrapUpCopyWarning: "Copying can leave it where others can see, too.",
+  wrapUpCopy: "Copy",
+  wrapUpCopied: "Copied",
+  wrapUpFailed: "I couldn't make the note right now. Please try again in a little while.",
   sentenceSeparator: " ",
   restingCrisisChat: "If calling feels hard, some of them take chat.",
   draftKept: "What you wrote is still in the box.",

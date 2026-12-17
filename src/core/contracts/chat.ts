@@ -101,6 +101,47 @@ export const chatRequestSchema = z
 
 export type ChatRequest = z.infer<typeof chatRequestSchema>;
 
+/** The longest きもちメモ, in characters (06 §9). */
+export const KIMOCHI_MEMO_MAX_CHARS = 300;
+
+/**
+ * `POST /api/chat/wrap-up` (03 §4): the conversation so far, alternating from the person, ending with
+ * either side (it usually ends with Hidamari's reply), and its token. Nothing is saved (FR13.6).
+ */
+export const wrapUpRequestSchema = z
+  .object({
+    messages: z
+      .array(chatMessageSchema)
+      .min(1)
+      .max(MAX_MESSAGES)
+      .superRefine((messages, ctx) => {
+        messages.forEach((message, index) => {
+          const expected = index % 2 === 0 ? "user" : "assistant";
+          if (message.role !== expected) {
+            ctx.addIssue({ code: "custom", message: `message ${index} must be from the ${expected}` });
+          }
+        });
+      }),
+    state: z.string().min(1).max(MAX_STATE_TOKEN_LENGTH),
+    locale: z.enum(LOCALES),
+  })
+  .strict();
+export type WrapUpRequest = z.infer<typeof wrapUpRequestSchema>;
+
+/**
+ * The teen's きもちメモ (FR13.6). `care` when the conversation was flagged, so the screen adds a fixed line
+ * pointing to help (FR13.11): `danger` leads with 110/119; `support` points to people to talk to and
+ * treats the memo as private (FR5.2); `friend` (only worried about someone else) points to an adult and
+ * keeps it open, since the memo is how they'll tell one.
+ */
+export const wrapUpResponseSchema = z
+  .object({
+    kimochiMemo: z.string().min(1).max(KIMOCHI_MEMO_MAX_CHARS),
+    care: z.enum(["danger", "support", "friend"]).optional(),
+  })
+  .strict();
+export type WrapUpResponse = z.infer<typeof wrapUpResponseSchema>;
+
 export const CONVERSATION_MODES = ["anonymous", "signed_in", "teen"] as const;
 export type ConversationMode = (typeof CONVERSATION_MODES)[number];
 

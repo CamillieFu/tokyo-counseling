@@ -6,6 +6,9 @@ export type MetricName =
   | "classifier_refusal"
   | "reply_failure"
   | "reply_refusal"
+  /** The wrap-up couldn't write a きもちメモ (by kind), or the model declined (by category). */
+  | "wrap_up_failure"
+  | "wrap_up_refusal"
   /** A request whose network couldn't be identified: in production, the viewer header is missing. */
   | "network_unknown"
   /** A rate-limit check that couldn't reach Valkey and fell back to the in-memory limits. */
