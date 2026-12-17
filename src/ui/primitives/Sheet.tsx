@@ -40,7 +40,11 @@ export function Sheet({
           {closeLabel}
         </button>
       </div>
-      <div className={styles.body}>{children}</div>
+      {/* Focusable, so a keyboard can scroll a long sheet even when it holds no buttons or links
+          (WCAG 2.1.1; found by axe in Safari on Linux, where the text runs taller). */}
+      <div className={styles.body} tabIndex={0}>
+        {children}
+      </div>
     </dialog>
   );
 }

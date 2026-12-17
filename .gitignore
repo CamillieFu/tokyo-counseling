@@ -45,3 +45,8 @@ AGENTS.md
 *.tfplan
 terraform.tfvars
 crash.log
+
+# Playwright output
+/test-results/
+/playwright-report/
+/blob-report/

@@ -415,7 +415,7 @@ Principles: least-privilege IAM per task; no public database or Valkey; all data
 | `unit` | Vitest, coverage gate | No |
 | `integration` | Vitest against Postgres and Valkey service containers, including a streaming test with compression on | No |
 | `safety-script` | NFR-S4 conversations, in-process through the local composition root (mock model, real crisis rules): support card, flags, teen mode, limits. **As built:** 27 conversations through the real routes and the screen's own reducer (`scripts/safety-review/`); `pnpm safety:review` runs them against Claude by hand | No |
-| `e2e` | Playwright, mobile Chrome and WebKit, full docker-compose stack with mock Claude | No |
+| `e2e` | Playwright, mobile Chrome and WebKit, full docker-compose stack with mock Claude. **As built:** the production standalone server built fresh (in-memory limits, no compose needed), Pixel 7 and iPhone 14 profiles, 20 tests each: the notice, streaming, IME-safe Enter, start over, failures with Retry, the quick exit with Back, the idle warning and wipe to the support screen, the きもちメモ (open and private), many messages in a crisis, axe on the screen and every sheet, and the keyboard path | No |
 | `legal-review` | Existing 6-month review check | No |
 | `secret-scan` | Existing gitleaks job | No |
 | `terraform` | `fmt -check`, `validate` (with `-backend=false`), `tflint`, a security scan (trivy config) | No |

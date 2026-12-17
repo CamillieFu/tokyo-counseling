@@ -24,7 +24,8 @@
     "legal:check": "node scripts/legal-review/check.mjs",
     "support:check": "tsx scripts/support-links/run.ts",
     "claude:smoke": "tsx scripts/claude-smoke.ts",
-    "safety:review": "tsx --conditions=react-server scripts/safety-review/run.ts"
+    "safety:review": "tsx --conditions=react-server scripts/safety-review/run.ts",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.16.0",
@@ -36,6 +37,8 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.65.2",
     "@types/node": "26.6.12",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
