@@ -1,23 +1,37 @@
-/* The chat screen (05 §9): one column, phone first, the composer pinned above the keyboard. */
+/* The chat screen (05 §9): phone first, the composer pinned above the keyboard. On a wider screen the
+   app keeps a phone-sized column, framed on the desk colour, so it never sprawls across a laptop. */
 
 .screen {
   display: flex;
   flex-direction: column;
   height: 100dvh;
-  max-width: 42rem;
+  max-width: 36rem;
   margin: 0 auto;
   background: var(--color-bg);
 }
 
+@media (min-width: 40rem) {
+  .screen {
+    height: calc(100dvh - 3rem);
+    margin: 1.5rem auto;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-xl);
+    box-shadow: var(--shadow-frame);
+    overflow: hidden;
+  }
+}
+
+/* ── Header ── */
+
 .header {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  padding: var(--space-2) var(--space-4);
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
   padding-top: calc(var(--space-2) + env(safe-area-inset-top));
   border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface);
 }
 
 .appName {
@@ -27,6 +41,8 @@
   margin: 0;
   font-size: var(--text-lg);
   font-weight: 600;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
 }
 
 .headerActions {
@@ -51,7 +67,7 @@
 }
 
 .supportLink {
-  min-height: var(--tap-target);
+  min-height: 2.25rem;
   padding: 0 var(--space-3);
   border: 1px solid var(--color-accent);
   border-radius: 999px;
@@ -59,19 +75,28 @@
   color: var(--color-text);
   font: inherit;
   font-size: var(--text-sm);
+  font-weight: 600;
   cursor: pointer;
 }
 
+/* The quick exit: a plain ×, always in the same corner. */
 .exit {
   min-width: var(--tap-target);
   min-height: var(--tap-target);
   border: none;
+  border-radius: 999px;
   background: transparent;
   color: var(--color-text-muted);
   font-size: 1.5rem;
   line-height: 1;
   cursor: pointer;
 }
+
+.exit:hover {
+  background: var(--color-bg);
+}
+
+/* ── Conversation ── */
 
 .main {
   display: flex;
@@ -92,20 +117,21 @@
 .assistant,
 .user {
   max-width: 85%;
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-lg);
+  padding: var(--space-2) var(--space-4);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
 .assistant {
   align-self: flex-start;
+  border-radius: var(--radius-lg) var(--radius-lg) var(--radius-lg) var(--radius-sm);
   background: var(--color-surface);
-  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-soft);
 }
 
 .user {
   align-self: flex-end;
+  border-radius: var(--radius-lg) var(--radius-lg) var(--radius-sm) var(--radius-lg);
   background: var(--color-bubble-user);
 }
 
@@ -117,27 +143,56 @@
 
 .thinking {
   align-self: flex-start;
+  padding: var(--space-2) var(--space-4);
   animation: breathe 1.6s ease-in-out infinite;
 }
+
+/* ── Welcome: a calm first screen, centred in the space above the composer ── */
 
 .welcome {
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: var(--space-3);
+  margin: auto 0;
+  padding: var(--space-4) var(--space-2);
+  text-align: center;
 }
 
 .welcome p {
   margin: 0;
 }
 
+.welcomeText {
+  max-width: 22rem;
+  font-size: var(--text-lg);
+  line-height: 1.6;
+  text-wrap: balance;
+}
+
+@media (min-width: 40rem) {
+  .welcomeText {
+    font-size: var(--text-xl);
+  }
+}
+
 .notice {
+  max-width: 26rem;
   color: var(--color-text-muted);
   font-size: var(--text-sm);
+  line-height: 1.6;
+}
+
+/* A link inside a sentence keeps the sentence's line height (WCAG 2.5.8's inline exception). */
+.notice .link {
+  min-height: 0;
+  padding: 0;
 }
 
 .starters {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: var(--space-2);
   margin: 0;
   padding: 0;
@@ -146,30 +201,39 @@
 
 .starter {
   min-height: var(--tap-target);
-  padding: var(--space-1) var(--space-3);
+  padding: var(--space-1) var(--space-4);
   border: 1px solid var(--color-border);
   border-radius: 999px;
   background: var(--color-surface);
   color: var(--color-text);
   font: inherit;
+  box-shadow: var(--shadow-soft);
   cursor: pointer;
 }
+
+.starter:hover {
+  border-color: var(--color-accent);
+}
+
+/* ── The support card ── */
 
 .card {
   padding: var(--space-3) var(--space-4);
   border: 1px solid var(--color-accent);
+  border-left-width: 4px;
   border-radius: var(--radius-lg);
   background: var(--color-support-bg);
+  box-shadow: var(--shadow-soft);
 }
 
 .cardLead {
   margin: 0 0 var(--space-2);
+  font-weight: 600;
 }
 
 .contacts {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
   margin: 0 0 var(--space-2);
   padding: 0;
   list-style: none;
@@ -183,6 +247,10 @@
   gap: var(--space-2);
   padding: var(--space-2) 0;
   border-bottom: 1px solid var(--color-border);
+}
+
+.contact:last-child {
+  border-bottom: none;
 }
 
 .contactText {
@@ -207,12 +275,13 @@
   align-items: center;
   gap: var(--space-1);
   min-height: var(--tap-target);
-  padding: 0 var(--space-3);
+  padding: 0 var(--space-4);
   border: none;
-  border-radius: var(--radius-sm);
+  border-radius: 999px;
   background: var(--color-accent);
   color: var(--color-accent-text);
   font: inherit;
+  font-weight: 600;
   text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
@@ -224,14 +293,16 @@
 
 .secondary {
   min-height: var(--tap-target);
-  padding: 0 var(--space-3);
+  padding: 0 var(--space-4);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
+  border-radius: 999px;
   background: var(--color-surface);
   color: var(--color-text);
   font: inherit;
   cursor: pointer;
 }
+
+/* ── Banners: the idle warning and calm errors ── */
 
 .banner {
   display: flex;
@@ -240,19 +311,34 @@
   gap: var(--space-2);
   margin: 0 var(--space-4) var(--space-2);
   padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
   background: var(--color-support-bg);
   font-size: var(--text-sm);
 }
 
+/* ── Footer: the small actions, then the message bar ── */
+
 .footer {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
   gap: var(--space-1);
-  padding: var(--space-2) var(--space-4);
-  padding-bottom: calc(var(--space-2) + env(safe-area-inset-bottom));
+  padding: var(--space-2) var(--space-3);
+  padding-bottom: calc(var(--space-3) + env(safe-area-inset-bottom));
   border-top: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+
+.footerActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.footerActions .link {
+  min-height: 2rem;
+  color: var(--color-text-muted);
 }
 
 .composer {
@@ -268,43 +354,52 @@
   flex: 1 1 12rem; /* at large text sizes the send button moves below instead of squeezing the box */
   min-height: var(--tap-target);
   max-height: 10rem;
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-4);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-sm);
-  background: var(--color-surface);
+  border-radius: 1.375rem;
+  background: var(--color-bg);
   color: var(--color-text);
   font: inherit;
   /* 16px or more stops iOS from zooming into the field. */
   font-size: max(1rem, var(--text-base));
+  line-height: 1.6;
   resize: none;
   field-sizing: content;
 }
 
+.input:focus-visible {
+  border-color: var(--color-accent);
+  outline-offset: 0;
+}
+
 .send {
   min-height: var(--tap-target);
-  padding: 0 var(--space-4);
+  padding: 0 var(--space-6);
   border: none;
-  border-radius: var(--radius-sm);
+  border-radius: 999px;
   background: var(--color-accent);
   color: var(--color-accent-text);
   font: inherit;
+  font-weight: 600;
   cursor: pointer;
 }
 
 .send:disabled {
-  opacity: 0.5;
+  opacity: 0.45;
   cursor: default;
 }
+
+/* ── The support screen left after the idle wipe ── */
 
 .stillHere {
   flex: 1;
   overflow-y: auto;
-  padding: var(--space-6) var(--space-4);
+  padding: var(--space-8) var(--space-4);
 }
 
 .stillHereTitle {
   margin: 0 0 var(--space-2);
-  font-size: var(--text-lg);
+  font-size: var(--text-xl);
 }
 
 .confirmActions {
@@ -328,11 +423,6 @@
   }
 }
 
-.noticeLead {
-  font-weight: 600;
-  color: var(--color-text);
-}
-
 .privacyPoints {
   margin: 0 0 var(--space-3);
   padding-left: var(--space-6);
@@ -345,10 +435,11 @@
 /* The きもちメモ: the teen's own words, kept exactly as written, easy to read and to screenshot. */
 .memo {
   margin: var(--space-3) 0;
-  padding: var(--space-3) var(--space-4);
+  padding: var(--space-4);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
+  box-shadow: var(--shadow-soft);
   white-space: pre-wrap;
   user-select: text;
 }
@@ -356,12 +447,5 @@
 .memoActions {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
-.footerActions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
   gap: var(--space-2);
 }

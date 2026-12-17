@@ -14,6 +14,10 @@
   --color-border: #e6d9c6;
   --color-bubble-user: #efdcc0;
   --color-focus: #8a4b12;
+  /* Around the app on a wide screen: a shade darker than Paper, so the app reads as one surface. */
+  --color-desk: #ebe2d6;
+  --shadow-soft: 0 1px 2px rgb(51 41 31 / 6%), 0 2px 8px rgb(51 41 31 / 6%);
+  --shadow-frame: 0 12px 40px rgb(51 41 31 / 14%);
 
   --space-1: 0.25rem;
   --space-2: 0.5rem;
@@ -26,10 +30,12 @@
   --text-sm: 0.875rem;
   --text-base: 1rem;
   --text-lg: 1.125rem;
+  --text-xl: 1.375rem;
   --leading-body: 1.8;
 
   --radius-sm: 0.5rem;
   --radius-lg: 1.25rem;
+  --radius-xl: 1.75rem;
 
   --tap-target: 44px;
 }
@@ -48,6 +54,9 @@
     --color-border: #54463a;
     --color-bubble-user: #54463a;
     --color-focus: #e8952f;
+    --color-desk: #2a2119;
+    --shadow-soft: 0 1px 2px rgb(0 0 0 / 25%);
+    --shadow-frame: 0 12px 40px rgb(0 0 0 / 45%);
   }
 }
 
@@ -60,11 +69,15 @@
 html,
 body {
   margin: 0;
-  background: var(--color-bg);
+  background: var(--color-desk);
   color: var(--color-text);
   font-family: var(--font-body);
   font-size: var(--text-base);
   line-height: var(--leading-body);
+  /* Japanese lines break between phrases, not in the middle of a word (where the browser supports it). */
+  word-break: auto-phrase;
+  line-break: strict;
+  text-wrap: pretty;
 }
 
 :focus-visible {

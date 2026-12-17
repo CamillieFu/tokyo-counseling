@@ -236,15 +236,8 @@ function ChatSession({ contacts, alwaysShown }: ChatScreenProps) {
           >
             {conversation.messages.length === 0 ? (
               <section className={styles.welcome}>
-                <p className={styles.notice}>
-                  <span className={styles.noticeLead}>{text.noticeLead}</span> {text.notice}{" "}
-                  {/* A sheet, not a page: no history entry for Back to return to after a quick exit. */}
-                  <button type="button" className={styles.link} onClick={() => setSheet("privacy")}>
-                    {text.noticeLink}
-                  </button>
-                </p>
-                <p className={styles.notice}>{text.quickExitHint}</p>
-                <p>{text.welcome}</p>
+                <HidamariMark size={64} />
+                <p className={styles.welcomeText}>{text.welcome}</p>
                 <ul className={styles.starters} aria-label={text.startersLabel}>
                   {text.starters.map((starter) => (
                     <li key={starter}>
@@ -254,6 +247,15 @@ function ChatSession({ contacts, alwaysShown }: ChatScreenProps) {
                     </li>
                   ))}
                 </ul>
+                {/* One quiet line, still before the first message (FR3, NFR-P3); the rest is in the sheet. */}
+                <p className={styles.notice}>
+                  {text.noticeShort}{" "}
+                  {/* A sheet, not a page: no history entry for Back to return to after a quick exit. */}
+                  <button type="button" className={styles.link} onClick={() => setSheet("privacy")}>
+                    {text.noticeLink}
+                  </button>
+                </p>
+                <p className={styles.notice}>{text.quickExitHint}</p>
               </section>
             ) : null}
             {conversation.support.show ? (
