@@ -331,6 +331,22 @@ Sections 2–4 are generated from the principle records (statement, examples, ap
 
 **Rate-limit counting in Valkey: a sliding-window counter, not a log.** One Lua script per check, atomic. For each scope and window it keeps two integer counters, the current and the previous fixed window (`rl:{scope}:{id}:{window}:{bucket}`), and estimates the sliding count as `current + previous × (fraction of the previous window still inside the sliding window)`. The script **checks first and only increments if allowed**, so rejected requests don't count. Only counts are stored, never timestamps or anything per request, which matches 03 §12 ("plus a count"). Keys expire after two windows. Scopes: `cid`, `net` (IPv4, or IPv6 /64, HMAC-hashed), `acct`, `tok:net` / `tok:acct` (token sums for the day, `INCRBY`).
 
+**As built.** `src/adapters/valkey/`:
+- **One script per request.** It covers every window of every key the request checks, so "check all, count only if all allow" is atomic across scopes, not just within one. It returns the counts, and `Retry-After` is computed by the same `retryAfterSeconds` the memory store uses.
+- **Counters** are `rl:{scope}:{id}:{seconds}:{bucket}`, each expiring after two of its windows plus a minute (for clocks that differ between tasks).
+- **Running the script:** by its hash (`EVALSHA`), sending the source once on `NOSCRIPT`.
+- **Failing fast:**
+  - The client has no offline queue and a 250 ms command timeout. A check that can't reach Valkey fails, and the use case falls back to the halved in-memory limits (03 §11). Reloading the script after a restart is a second command, so one check can take up to 500 ms.
+  - A connection with no reply for a second is dropped and reconnected. Without that, a node that vanished without closing its sockets (a failover) would leave every check waiting out its timeout for up to about 15 minutes.
+  - After a failure, checks skip Valkey for 5 seconds and go straight to the fallback, so an outage costs one timeout every few seconds, not one on every message.
+  - A new task's first check waits up to 250 ms for the first connection, so a deploy isn't counted as an outage.
+  - `rate_limit_store_failure` counts each failure with a reason (`timeout`, `unavailable`, `server` such as a wrong password, or `reply`), for the "Valkey unreachable" alarm (05 §8). A check that timed out may still have been counted in Valkey, which makes limits briefly a little tighter, never looser.
+- **Production requires TLS** (`rediss://`): the environment guard refuses a plain URL.
+- **Tests:** the integration test (`*.int.test.ts`, on database 15 of a server on this machine only, since it flushes it: the compose container locally, a Valkey service container in CI) runs random days of requests through both stores and requires identical decisions, including refusals. It also checks atomicity under 50 concurrent requests, the expiry, a new task's first check, and giving up on a paused server within the timeout.
+- **Not yet, with Terraform:**
+  - ElastiCache IAM authentication, a short-lived SigV4 token refreshed before it expires. Today the URL carries any credentials.
+  - Cluster mode must stay **disabled** (one shard with a replica): the script touches keys of several scopes, which a sharded cluster would put on different nodes.
+
 **Starting values** (03 §11, ⚠ to tune with real traffic):
 
 Limits only stop inhuman request rates; spending is bounded by the daily dollar budget below.
@@ -444,7 +460,7 @@ Every proposed note goes through the same E6 filter and crisis rules as a saved 
 | `ANTHROPIC_API_KEY` | yes | mock model and classifier |
 | `CHAT_MODEL`, `CLASSIFIER_MODEL` | yes (`claude-sonnet-5-5`, `claude-haiku-5-5`) | defaults |
 | `DATABASE_URL` | yes | signed-in features off |
-| `REDIS_URL` | yes (ElastiCache for Valkey, IAM auth) | in-memory limits |
+| `REDIS_URL` | yes (ElastiCache for Valkey, `rediss://` required; IAM auth with Terraform) | in-memory limits |
 | `KMS_KEY_ID` | yes | — |
 | `LOCAL_DATA_KEY` | **must be absent** | 32-byte base64 key for `LocalKeyProvider`, written once by `pnpm setup:local` |
 | `TOKEN_SIGNING_KEYS` | yes (`kid:base64,…`) | written once by `pnpm setup:local` |

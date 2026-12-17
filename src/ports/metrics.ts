@@ -7,7 +7,9 @@ export type MetricName =
   | "reply_failure"
   | "reply_refusal"
   /** A request whose network couldn't be identified: in production, the viewer header is missing. */
-  | "network_unknown";
+  | "network_unknown"
+  /** A rate-limit check that couldn't reach Valkey and fell back to the in-memory limits. */
+  | "rate_limit_store_failure";
 
 export type MetricTags = Readonly<Record<string, string | number>>;
 

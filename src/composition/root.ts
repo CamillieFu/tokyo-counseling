@@ -8,6 +8,8 @@ import { createAnthropicSafetyClassifier } from "@/adapters/anthropic/safety-cla
 import { createHmacTokenSigner, parseSigningKeys } from "@/adapters/crypto/hmac-token-signer";
 import { addressFromViewerHeader, createNetworkKeyer } from "@/adapters/crypto/network-key";
 import { createMemoryRateLimitStore } from "@/adapters/memory/memory-rate-limit-store";
+import { connectValkey } from "@/adapters/valkey/client";
+import { createValkeyRateLimitStore } from "@/adapters/valkey/valkey-rate-limit-store";
 import { createMemorySpendLedger } from "@/adapters/memory/memory-spend-ledger";
 import { createStdoutMetrics } from "@/adapters/observability/stdout-metrics";
 import { createMockChatModel } from "@/adapters/mock/mock-chat-model";
@@ -117,13 +119,14 @@ export function buildRoot(env: Env): Root {
       classifier: claude ? "anthropic" : "mock",
       keyProvider: "local",
       devSignIn: env.HIDAMARI_DEV_LOGIN === "1",
-      rateLimitStore: "memory",
+      rateLimitStore: env.REDIS_URL ? "valkey" : "memory",
       spendLedger: "memory", // the Postgres ledger comes with the database (phase 2)
     },
     {
       kmsKeyId: Boolean(env.KMS_KEY_ID),
       databaseUrl: Boolean(env.DATABASE_URL),
       redisUrl: Boolean(env.REDIS_URL),
+      redisTls: /^(rediss|valkeys):\/\//.test(env.REDIS_URL ?? ""),
       publicOrigin: Boolean(env.PUBLIC_ORIGIN),
     },
   );
@@ -148,7 +151,11 @@ export function buildRoot(env: Env): Root {
           metrics,
         })
       : createMockSafetyClassifier(),
-    rateLimits: createMemoryRateLimitStore(),
+    // Shared counters in Valkey when it's configured (always in production); this process's memory
+    // otherwise. Either way, the halved in-memory fallback covers an outage (03 §11).
+    rateLimits: env.REDIS_URL
+      ? createValkeyRateLimitStore({ script: connectValkey(env.REDIS_URL).rateLimitScript, metrics })
+      : createMemoryRateLimitStore(),
     fallbackRateLimits: createMemoryRateLimitStore(),
     // The mocks cost nothing, so without a key nothing is ever slowed down.
     spend: gate ?? { shareUsedToday: () => 0 },
