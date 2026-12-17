@@ -550,6 +550,8 @@ Added from verification and review: **#いのちSOS** (0120-061-338, 24 hours) i
 
 ## 12. Test plan
 
+**E2E as built** (`tests/e2e/`, `pnpm test:e2e`): FR3, FR5 persistence (the idle wipe leaves the support screen, using Playwright's clock), FR5.2 (the quick exit replaces the page; Back doesn't return; coming back finds nothing), FR8, FR9 (a message that couldn't be sent goes back in the box with Retry; a reply broken part-way stays), NFR-U1 (Enter during IME composition doesn't send), FR13.6 and FR13.11 on the memo screen, NFR-SEC2 for a crisis, and accessibility (axe on the screen and every sheet with motion reduced, which the app honours; the keyboard path, with focus returning after a sheet). ⚠ The "CSP and headers" row waits for the CSP itself, which isn't built yet.
+
 **Where tests live:** unit tests next to the code (`*.test.ts`), integration tests next to the code (`*.int.test.ts`, against Postgres and Valkey), the NFR-S4 safety script in-process through the local composition root, and only end-to-end tests in `tests/e2e` (05 §6). One Vitest config with two projects (unit, integration).
 
 Coverage gate: 90% lines and branches on `src/core/**`, `src/application/**`, `src/principles/**`, `src/config/**` and `src/observability/**`, **and on the security-critical adapters**: `src/adapters/kms/**`, `src/adapters/local-key/**`, `src/adapters/crypto/**`, `src/adapters/anthropic/**` (request settings, refusal handling, `GatedAnthropic`), `src/adapters/valkey/**` (the rate-limit script) and `src/adapters/db/spend-ledger*`.

@@ -180,3 +180,25 @@ jobs:
           scan-ref: .
           severity: CRITICAL,HIGH
           exit-code: "1"
+
+  e2e:
+    # The production server in real mobile Chrome and Safari (WebKit), with the mock model (05 §11):
+    # the notice, streaming, IME, start over, quick exit, the idle wipe, the きもちメモ, axe and keyboard.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: $PNPM install --frozen-lockfile
+      - run: $PNPM exec playwright install --with-deps chromium webkit
+      - run: $PNPM run test:e2e
+        env:
+          CI: "true"
+      - name: Traces on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-traces
+          path: test-results/
+          retention-days: 7
