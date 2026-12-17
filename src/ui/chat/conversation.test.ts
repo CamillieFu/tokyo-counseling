@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { ChatEvent } from "@/core/contracts/chat";
 import {
   EMPTY_CONVERSATION,
+  bannerLines,
   historyFor,
+  isResting,
   mergeSupport,
   reduce,
   type Action,
@@ -117,6 +119,70 @@ describe("for someone else (FR5.1)", () => {
 });
 
 describe("calm failures (FR9)", () => {
+  it.each([
+    ["resting", true],
+    ["resting_crisis", true],
+    ["upstream_unavailable", false],
+    [undefined, false],
+  ] as const)("treats %s as resting (no Retry): %s", (code, resting) => {
+    expect(isResting(code)).toBe(resting);
+  });
+
+  describe("bannerLines", () => {
+    const card = { show: true, resourceIds: ["a"] };
+    const none = { show: false, resourceIds: [] };
+    it.each([
+      ["nothing without an error", { error: undefined, draft: "", support: none }, false, []],
+      ["the code alone", { error: "rate_limited", draft: "x", support: none }, false, ["rate_limited"]],
+      [
+        "contacts first when a connection fails with the card showing",
+        { error: "upstream_unavailable", draft: "x", support: card },
+        false,
+        ["unavailableWithSupport"],
+      ],
+      [
+        "a plain connection failure without the card",
+        { error: "upstream_unavailable", draft: "x", support: none },
+        false,
+        ["upstream_unavailable"],
+      ],
+      [
+        "that the message was kept, while resting",
+        { error: "resting", draft: "x", support: card },
+        true,
+        ["resting", "draftKept"],
+      ],
+      [
+        "chat, in crisis, only when a chat contact is shown",
+        { error: "resting_crisis", draft: "", support: card },
+        true,
+        ["resting_crisis", "restingCrisisChat"],
+      ],
+      [
+        "no chat line without a chat contact",
+        { error: "resting_crisis", draft: "", support: card },
+        false,
+        ["resting_crisis"],
+      ],
+    ] as const)("says %s", (_name, conversation, chatShown, lines) => {
+      expect(bannerLines(conversation, chatShown)).toEqual(lines);
+    });
+  });
+
+  it("shows every contact the stream sends when the budget stops a reply", () => {
+    const after = run([
+      { type: "send", text: "x" },
+      meta(),
+      event({ type: "support", resourceIds: ["emergency", "line-24h"], state: "t2" }),
+      event({ type: "error", code: "resting" }),
+    ]);
+    expect(after).toMatchObject({
+      error: "resting",
+      draft: "x",
+      support: { show: true, resourceIds: ["emergency", "line-24h"] },
+    });
+  });
+
   it("puts unanswered text back in the box when the request fails, with the code and any card", () => {
     const after = run([
       { type: "send", text: "もう消えたい" },

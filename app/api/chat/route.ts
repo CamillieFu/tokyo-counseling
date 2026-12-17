@@ -119,6 +119,9 @@ export async function POST(request: Request): Promise<Response> {
         state: result.state,
       });
     }
+    if (result.kind === "resting") {
+      return errorResponse(503, "resting", { support: result.support, state: result.state });
+    }
     return new Response(ndjson(result.events, stop), {
       status: 200,
       headers: {

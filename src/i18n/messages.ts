@@ -66,9 +66,22 @@ const ja = {
     too_long: "少し長いみたい。分けて送ってみてください。",
     unsafe_note: "うまく送れませんでした。もう一度試してみてください。",
     rate_limited: "少し間をおいてから、また話しかけてね。",
+    resting:
+      "今日はたくさんの人が話していて、陽だまりはいまお返事ができません。日本時間の朝9時に、また話せるようになります。「話せる場所」の窓口には、いまも連絡できます。",
+    resting_crisis:
+      "いまは陽だまりから返事ができなくなっています。あなたのせいではありません。あなたの話を聞いてくれる人が、ほかにもいます。よければ、「話せる場所」の窓口に連絡してみてください。いま、つらくて危ないと感じているなら、ためらわずに連絡してください。",
     upstream_unavailable: "いまうまくつながりません。少ししてから、もう一度送ってみてください。",
     internal: "いまうまくつながりません。少ししてから、もう一度送ってみてください。",
   } satisfies Record<ErrorCode, string>,
+  /** Between sentences joined into one message: none in Japanese. */
+  sentenceSeparator: "",
+  /** Added to `resting_crisis` only when the contacts shown include a chat. */
+  restingCrisisChat: "電話が難しければ、チャットの窓口もあります。",
+  /** Added while resting when the unsent message went back into the box. */
+  draftKept: "書いた言葉は、入力欄に残っています。",
+  /** Instead of `upstream_unavailable` when the card is showing: the contacts come first. */
+  unavailableWithSupport:
+    "いまうまく返事ができません。少ししてから、もう一度送ってみてください。そのあいだも、「話せる場所」の窓口には連絡できます。",
 } as const;
 
 type Messages = {
@@ -143,9 +156,18 @@ const en: Messages = {
     too_long: "That's a little long. Try sending it in parts.",
     unsafe_note: "That didn't send. Please try again.",
     rate_limited: "Let's take a short pause, then talk again.",
+    resting:
+      "So many people have talked with Hidamari today that it can't reply right now. You'll be able to chat again at 9:00 a.m. Japan time. The contacts under \"Talk to someone\" are there for you right now.",
+    resting_crisis:
+      "Hidamari can't reply right now. This isn't your fault, and you're not alone. There are people who will listen, and you can reach them under \"Talk to someone\". If you feel you're in danger right now, please don't hesitate to reach out.",
     upstream_unavailable: "Can't connect right now. Please try sending again in a little while.",
     internal: "Can't connect right now. Please try sending again in a little while.",
   },
+  sentenceSeparator: " ",
+  restingCrisisChat: "If calling feels hard, some of them take chat.",
+  draftKept: "What you wrote is still in the box.",
+  unavailableWithSupport:
+    'Hidamari can\'t reply right now. Please try again in a little while; the contacts under "Talk to someone" are there for you in the meantime.',
 };
 
 export const MESSAGES: Readonly<Record<Locale, Messages>> = { ja, en };

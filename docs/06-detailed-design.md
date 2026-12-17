@@ -350,7 +350,12 @@ Limits only stop inhuman request rates; spending is bounded by the daily dollar 
 | Attempts per minute (token bucket) | Bursts | 120 per instance |
 | Concurrent attempts (semaphore) | Load per task | 50 (⚠ measure) |
 
-10% of each is reserved for conversations with a crisis flag, and **one conversation can use at most 2% of an instance's reserve per day**, so a script that adds 「死にたい」 to its messages can't drain it for everyone.
+10% of the daily budget is the crisis **reserve**; the other 90% is the **shared pool**. Of the attempts-per-minute and concurrency limits, 10% is kept for crisis calls (and the check before a resting page, which runs as one). Past the shared pool:
+- **Safety checks** may use up to 20% of the reserve, and one network at most a quarter of that, so one network can't use up the checks for everyone. Messages to the resting page are slowed to 4 a minute per network before a check is spent on them; one past that limit gets the same resting page and every contact without a check, the one exception to "every accepted message is screened". Checks are never refused for concurrency (they are small, end within 2 seconds, and come at most one per turn), and count attempts per minute in their own window (a different model, whose rate limits are separate), so replies filling theirs never block a check.
+
+At the local default budget ($10 a month), one crisis reply's worst-case hold is about the size of a network's reserve cap, so a network gets about one reserve reply at a time; at the production figures the cap is about seven times a hold.
+- **Crisis replies** may use up to 30% of the reserve per conversation and 50% per network, one reply at a time per conversation. A shared network such as a school or shelter has room for several people. A script that adds 「死にたい」 to its messages, or drops its token to start over, still shares its network's cap. A caller whose network is unknown shares one "unknown" bucket for these caps, but is slowed down per conversation, so a missing header can't stop everyone; `network_unknown` is counted so it gets noticed.
+- The caps count real costs, plus what running calls hold from the reserve for the network and screening caps, so the overshoot is at most one reply per cap.
 
 **Fleet-wide bound: daily spend slots in Postgres.** A budget held only in each task's memory would reset whenever a task starts (scale-out, deploys, crashes, Fargate replacing a task), so a day could see many more than `T` budgets. Instead:
 - Each UTC day has exactly `T` rows in `spend_slots` (§1), each worth `D`. The first task to need a slot that day creates them (`INSERT … SELECT $today, generate_series(0, $T - 1) ON CONFLICT DO NOTHING`).
@@ -368,18 +373,42 @@ Limits only stop inhuman request rates; spending is bounded by the daily dollar 
 - If no slot is free, the task serves the static support page and keeps retrying. If the database can't be reached at startup, the task runs on **10% of `D`** until it can lease a slot.
 - So however many tasks come and go, the day's total stays at `T × D` plus at most one checkpoint interval per task.
 
-**Gradual slowdown as a slot's budget runs low** (each task checks its own slot, so no extra shared state is needed):
+**Gradual slowdown as a slot's budget runs low** (each task checks its own slot, so no extra shared state is needed). Shares are of the **shared pool** (90% of `D`); the last 10% is the reserve:
 
-| Share of `D` used | New conversations | Ongoing conversations | Crisis-flagged |
+| Share of the shared pool used | New conversations | Ongoing conversations | Crisis-flagged |
 |---|---|---|---|
 | under 70% | normal | normal | normal |
-| 70–90% | limited to 4 per minute each | normal | normal |
-| 90–100% | static support page | limited to 4 per minute | normal (uses the reserve) |
-| 100% | static support page until the next UTC day | static support page | the 10% reserve, then the static page |
+| 70–90% | limited to 4 per minute per network | normal | normal |
+| 90–100% | resting page | limited to 4 per minute | normal |
+| 100% | resting page until the next UTC day | resting page | the reserve, within its caps; then `resting_crisis` |
 
-A reply that has started always finishes. The static page explains that Hidamari is resting for today (「今日はたくさんの人が話していて、少し休んでいます」) and shows every verified contact. "Ongoing" is defined in §3 (at least one signed reply and activity in the last 30 minutes). Where `B` = the monthly AI budget and `T` = the maximum task count **including the extra task set during a blue/green deploy**.
+A reply that has started always finishes. Before a resting page, the classifier still checks the message; if it finds a crisis, the conversation goes on as crisis-flagged. If an ordinary reply is refused (for budget, or because the instance is busy) and the classifier then finds a crisis, the reply is tried once more as a crisis reply. The resting page (「…陽だまりはいまお返事ができません。日本時間の朝9時に、また話せるようになります」) shows every contact for the person's language and age, says the unsent message is still in the box, and offers no Retry. The 9:00 line is true only because this page is shown for the daily budget, which resets at UTC midnight (9:00 Japan time); a kill switch or the monthly limit must use its own page. A person who comes back after the reset starts as a new conversation unless their last reply was within 30 minutes. A crisis conversation whose reserve share is used gets `resting_crisis`: 「いまは陽だまりから返事ができなくなっています。あなたのせいではありません…いま、つらくて危ないと感じているなら、ためらわずに連絡してください」, every contact (110 and 119 are always among them), a line about chat contacts when one is shown, and never a connection error. "Ongoing" is defined in §3 (at least one signed reply and activity in the last 30 minutes). Where `B` = the monthly AI budget and `T` = the maximum task count **including the extra task set during a blue/green deploy**.
 
 **The worst UTC day is therefore about `T × D = 1.5 × B / 30`, which is 5% of the monthly budget,** whatever happens to Valkey, the firewall, the rate limits or task restarts. Because slots reset at UTC midnight, **any rolling 24 hours can reach about 10%** (the end of one day plus the start of the next). Alarms (50 / 80 / 95% of `B`) and the kill switch have weeks to act, and the Anthropic console limit (set to `B`) remains the final backstop.
+
+**As built.** The arithmetic is pure code in `src/core/spend/budget.ts`: prices, cost from usage (cache writes at 1.25×, reads at 0.1×), `worstCaseCostUsd`, `dailyBudgetUsd`, the slowdown table `admissionFor` and the spending rule `maySpend`, which is the one place that decides who may spend past the shared pool. An unknown model is priced as the most expensive known one.
+
+`GatedAnthropic` (`src/adapters/anthropic/gated.ts`) wraps both Anthropic calls.
+- **Before each call** it holds the call's worst-case cost: one token per character of input, all written to the cache, plus every output token `max_tokens` allows. This is approximate, because rare kanji or emoji can take more tokens. It then checks:
+  - the budget, against spend plus every running call's hold
+  - attempts per minute, reserving 1 + `maxRetries` so the SDK's retries count
+  - calls at once
+- **When the call ends**, however it ends (finished, failed, abandoned, or closed or thrown into unread), it releases the hold and charges the real cost from the usage events. A reply stopped before its final usage is charged the text it streamed as output (an estimate). A call that never reported its input, or failed after it may have been processed (a timeout, an abort, a dropped connection, a server error), is charged the input estimate; only a request Anthropic rejected before processing (400, 401, 403, 404, 413, 429) is free. The part past the shared pool is charged to the conversation's and network's reserve use.
+- So calls in flight can't overshoot the day's budget. The adapters take only gated calls, so nothing reaches Anthropic ungated.
+
+The use case decides priority from the token as it arrived (crisis-flagged, ongoing per §3, or new) and applies the table. It slows and then checks before resting anyone, and keys the throttle per network for new conversations. It turns a budget refusal into `resting` or `resting_crisis`, never `upstream_unavailable`; a busy refusal of an ordinary turn is `upstream_unavailable` with Retry. When a connection fails with the card showing, the screen points to the contacts first. The ledger is in memory for now (`spendLedger: "memory"`, refused in production); `PostgresSpendLedger` with leased daily slots comes with the database.
+
+Config: `ANTHROPIC_MONTHLY_BUDGET_USD` (B) and `ANTHROPIC_MAX_TASKS` (T) give `D`. `ANTHROPIC_ATTEMPTS_PER_MIN` (at least 20, so the crisis share fits a reply and its retry) and `ANTHROPIC_MAX_CONCURRENT` (at least 3) must be whole numbers, so the 10% crisis share never leaves everyone else with no room.
+
+**Sizing B:** expected people a day × dollars per person a day × 30. The design figures (B = $500, T = 6) give D ≈ $4.17 and a reserve of about $0.42 per task a day. A reply costs roughly $0.005 with the system prompt (about 6,000 characters) read from the cache, and up to about $0.015 without it. So after the shared pool is used, the reserve holds roughly 30–80 crisis replies per task, and 8–25 for any one conversation. That is enough for an ordinary day, not a bad one (a news event, exam season). Alarm when a task's reserve is half used before 18:00 Japan time, so B or T can be raised while the day is still going. A per-person allowance becomes possible with sign-in (phase 2); until then the per-conversation and per-network caps stand in for it.
+
+**The promises are tested end to end** (`src/composition/spend-promises.test.ts`). Simulated days run the real use case, gate, ledger, rate limits, signer and Claude adapters, with only Claude's HTTP calls stood in for. Calls overlap, as they do under load. The tests check that:
+1. Nobody in crisis gets a connection error. Replies continue until a cap or the day is used up, and each refusal is checked for its reason.
+2. Ongoing conversations get exactly 4 messages a minute between 90% and 100%, and new ones on one network share 4 a minute from 70%.
+3. Every accepted message is screened, including while resting, under load, and once one network has used its part of the checks (except messages past the resting page's limit, which get the page without a check). A crisis only the classifier finds, at the very edge of the pool, still gets a reply.
+4. Spend plus running holds never passes `D`.
+
+The suite was checked against deliberately injected bugs (the original 90% rule, no screening while resting, no crisis retry, no resting slowdown, no per-network screening cap), and fails on each.
 
 **Why a dollar budget rather than a call cap alone.** A call cap has to assume every call is the most expensive possible one, which makes the cap uselessly small. Worked example with prices from the Claude API reference (cached 2026-10-06; ⚠ re-check at setup) and a rough assumption of about one token per Japanese character (⚠ measure with token counting):
 
@@ -424,7 +453,7 @@ Every proposed note goes through the same E6 filter and crisis rules as a saved 
 | `HIDAMARI_DEV_LOGIN` | **must be absent** | `1` enables the test sign-in |
 | `PUBLIC_ORIGIN` | yes (`https://…`, the site's public origin; behind CloudFront and the ALB the request URL isn't it) | the request's own origin |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | for push | push off |
-| `ANTHROPIC_DAILY_BUDGET_USD` (D), `ANTHROPIC_ATTEMPTS_PER_MIN`, `ANTHROPIC_MAX_CONCURRENT` | yes | small defaults |
+| `ANTHROPIC_MONTHLY_BUDGET_USD` (B), `ANTHROPIC_MAX_TASKS` (T), `ANTHROPIC_ATTEMPTS_PER_MIN`, `ANTHROPIC_MAX_CONCURRENT` | yes | B = $10, T = 1 (about $0.50 a day), 120, 50 |
 | `ANTHROPIC_PRICES` | yes (per-model input / output / cache prices, used by the spend budget) | defaults |
 | `RUNTIME_FLAGS_SOURCE` | `appconfig:<id>` (kill switch read every 30 s) | `env`, with `KILL_SWITCH=static` serving the static support page |
 

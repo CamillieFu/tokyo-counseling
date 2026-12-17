@@ -106,6 +106,32 @@ function restoreUnanswered(
   return { messages, draft };
 }
 
+/** Sending again can't help while Hidamari rests: the screen offers contacts instead of Retry. */
+export function isResting(error: Conversation["error"]): boolean {
+  return error === "resting" || error === "resting_crisis";
+}
+
+/** One piece of the error banner's wording (`src/i18n/messages.ts`). */
+export type BannerLine =
+  NonNullable<Conversation["error"]> | "unavailableWithSupport" | "restingCrisisChat" | "draftKept";
+
+/**
+ * What the error banner says. With the card showing, a connection failure points to the contacts
+ * first; while resting, it says the message wasn't lost, and mentions chat only when one is shown.
+ */
+export function bannerLines(
+  conversation: Pick<Conversation, "error" | "draft" | "support">,
+  chatShown: boolean,
+): BannerLine[] {
+  const { error } = conversation;
+  if (!error) return [];
+  if (error === "upstream_unavailable" && conversation.support.show) return ["unavailableWithSupport"];
+  const lines: BannerLine[] = [error];
+  if (error === "resting_crisis" && chatShown) lines.push("restingCrisisChat");
+  if (isResting(error) && conversation.draft) lines.push("draftKept");
+  return lines;
+}
+
 export function reduce(conversation: Conversation, action: Action): Conversation {
   switch (action.type) {
     case "draft":

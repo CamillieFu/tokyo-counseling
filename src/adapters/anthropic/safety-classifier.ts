@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { AnthropicCalls } from "@/adapters/anthropic/client";
+import type { GatedCalls } from "@/adapters/anthropic/gated";
 import { failureKind } from "@/adapters/anthropic/errors";
 import { CLASSIFIER_SCHEMA, CLASSIFIER_SYSTEM_PROMPT } from "@/principles/classifier-prompt";
 import type { Metrics } from "@/ports/metrics";
@@ -34,12 +34,12 @@ export function createAnthropicSafetyClassifier({
   model,
   metrics,
 }: {
-  calls: AnthropicCalls;
+  calls: GatedCalls;
   model: string;
   metrics: Metrics;
 }): SafetyClassifier {
   return {
-    async classify({ messages, signal }): Promise<ClassifierResult> {
+    async classify({ messages, signal, budget }): Promise<ClassifierResult> {
       try {
         const response = await calls.create(
           {
@@ -53,7 +53,7 @@ export function createAnthropicSafetyClassifier({
             system: [{ type: "text", text: CLASSIFIER_SYSTEM_PROMPT, cache_control: { type: "ephemeral" } }],
             messages: [{ role: "user", content: conversationAsData(messages) }],
           },
-          { signal, maxRetries: 0, timeout: CLASSIFIER_TIMEOUT_MS },
+          { signal, maxRetries: 0, timeout: CLASSIFIER_TIMEOUT_MS, budget, purpose: "screening" },
         );
         if (response.stop_reason === "refusal") {
           metrics.count("classifier_refusal", { category: response.stop_details?.category ?? "none" });

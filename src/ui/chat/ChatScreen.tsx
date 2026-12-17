@@ -3,10 +3,17 @@
 import { useCallback, useEffect, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import type { Locale } from "@/core/contracts/chat";
 import type { SupportContact } from "@/core/contracts/support";
-import { localeFromLanguages, MESSAGES } from "@/i18n/messages";
+import { localeFromLanguages, MESSAGES, type Messages } from "@/i18n/messages";
 import { runTurn } from "@/ui/chat/client";
 import { Composer } from "@/ui/chat/Composer";
-import { EMPTY_CONVERSATION, reduce, type SupportState } from "@/ui/chat/conversation";
+import {
+  bannerLines,
+  EMPTY_CONVERSATION,
+  isResting,
+  reduce,
+  type BannerLine,
+  type SupportState,
+} from "@/ui/chat/conversation";
 import { MessageList } from "@/ui/chat/MessageList";
 import { PrivacySummary } from "@/ui/chat/PrivacySummary";
 import { QuickExit } from "@/ui/chat/QuickExit";
@@ -24,6 +31,18 @@ import { SupportContacts } from "@/ui/chat/SupportContacts";
 import { HidamariMark } from "@/ui/primitives/HidamariMark";
 import { Sheet } from "@/ui/primitives/Sheet";
 import styles from "./chat.module.css";
+
+function bannerText(line: BannerLine, text: Messages): string {
+  switch (line) {
+    case "offline":
+    case "unavailableWithSupport":
+    case "restingCrisisChat":
+    case "draftKept":
+      return text[line];
+    default:
+      return text.errors[line];
+  }
+}
 
 /** How many contacts the inline card shows; the rest are one tap away in the sheet. */
 const CARD_CONTACTS = 4;
@@ -166,10 +185,14 @@ function ChatSession({ contacts, alwaysShown }: ChatScreenProps) {
   const sheetIds = support.show ? support.resourceIds : alwaysShown[locale];
   // Only contacts this page knows, so the card always shows four real ones.
   const cardIds = conversation.support.resourceIds.filter((id) => contacts[id]).slice(0, CARD_CONTACTS);
+  // No Retry while Hidamari rests; the contacts stay one tap away.
+  const resting = isResting(conversation.error);
+  const chatShown = conversation.support.resourceIds.some((id) => contacts[id]?.channel === "chat");
   const offerSupport =
     conversation.error === "offline" ||
     conversation.error === "internal" ||
-    conversation.error === "upstream_unavailable";
+    conversation.error === "upstream_unavailable" ||
+    resting;
 
   return (
     <div className={styles.screen} onPointerDown={touch} onKeyDown={touch}>
@@ -257,8 +280,12 @@ function ChatSession({ contacts, alwaysShown }: ChatScreenProps) {
           ) : null}
           {conversation.error ? (
             <div className={styles.banner} role="alert">
-              <span>{conversation.error === "offline" ? text.offline : text.errors[conversation.error]}</span>
-              {conversation.draft ? (
+              <span>
+                {bannerLines(conversation, chatShown)
+                  .map((line) => bannerText(line, text))
+                  .join(text.sentenceSeparator)}
+              </span>
+              {conversation.draft && !resting ? (
                 <button
                   type="button"
                   className={styles.secondary}

@@ -47,7 +47,7 @@ describe("buildRoot", () => {
     expect((error as ConfigurationError).problems).not.toContain("the mock chat model is configured");
     expect((error as ConfigurationError).problems).not.toContain("the mock safety classifier is configured");
     expect((error as ConfigurationError).problems).toContain(
-      "the Anthropic spending ceiling isn't configured",
+      "AI spend would be counted in memory (resets on restart)",
     );
   });
 
@@ -67,6 +67,34 @@ describe("buildRoot", () => {
         "the mock safety classifier is configured",
       ]),
     );
+  });
+
+  it.each(["0", "-1", "lots"])("refuses a budget setting that isn't a positive number: %s", (value) => {
+    expect(() =>
+      buildRoot({ ...LOCAL, ANTHROPIC_API_KEY: "sk-ant-test", ANTHROPIC_MONTHLY_BUDGET_USD: value }),
+    ).toThrow(/ANTHROPIC_MONTHLY_BUDGET_USD must be a positive number/);
+  });
+
+  it.each([
+    ["ANTHROPIC_MAX_CONCURRENT", "2", 3],
+    ["ANTHROPIC_MAX_CONCURRENT", "4.5", 3],
+    ["ANTHROPIC_ATTEMPTS_PER_MIN", "19", 20],
+    ["ANTHROPIC_MAX_TASKS", "0", 1],
+  ])("refuses %s=%s, which would refuse every call that isn't a crisis", (name, value, min) => {
+    expect(() => buildRoot({ ...LOCAL, ANTHROPIC_API_KEY: "sk-ant-test", [name]: value })).toThrow(
+      `${name} must be a whole number of at least ${min}`,
+    );
+  });
+
+  it("accepts the smallest gate limits that still leave room for everyone", () => {
+    expect(() =>
+      buildRoot({
+        ...LOCAL,
+        ANTHROPIC_API_KEY: "sk-ant-test",
+        ANTHROPIC_MAX_CONCURRENT: "3",
+        ANTHROPIC_ATTEMPTS_PER_MIN: "20",
+      }),
+    ).not.toThrow();
   });
 
   it.each(["https://hidamari.example/", "https://hidamari.example/app", "not a url"])(

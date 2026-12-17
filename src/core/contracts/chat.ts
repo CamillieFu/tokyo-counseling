@@ -115,6 +115,10 @@ export const ERROR_CODES = [
   "too_long",
   "unsafe_note",
   "rate_limited",
+  /** The day's AI budget is used up: Hidamari is resting, every contact is shown (06 §8). */
+  "resting",
+  /** A crisis conversation has used its share of the reserve: no reply, every contact, calm words (06 §8). */
+  "resting_crisis",
   "upstream_unavailable",
   "internal",
 ] as const;
