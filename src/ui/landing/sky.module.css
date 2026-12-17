@@ -57,66 +57,6 @@
   );
 }
 
-/* Embers off the sun: tiny white-hot points with a warm glow, added to the light behind them. They
-   lift from the sun's rim, waver as they rise, flicker and wink out, each on its own clock. */
-.spark {
-  position: absolute;
-  top: 38%;
-  left: 50%;
-  width: var(--size);
-  height: var(--size);
-  margin: calc(var(--size) / -2) 0 0 calc(var(--size) / -2);
-  border-radius: 50%;
-  background: var(--color-on-night);
-  box-shadow:
-    0 0 2px 1px var(--color-sun),
-    0 0 8px 2px color-mix(in srgb, var(--color-sun) 60%, transparent);
-  mix-blend-mode: plus-lighter;
-  opacity: 0;
-  translate: var(--at) 0;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .spark {
-    animation: ember var(--duration) ease-out var(--delay) infinite;
-  }
-}
-
-@keyframes ember {
-  0% {
-    opacity: 0;
-    translate: var(--at) 0;
-  }
-
-  8% {
-    opacity: 1;
-  }
-
-  30% {
-    opacity: 0.55;
-    translate: calc(var(--at) + var(--sway)) calc(var(--rise) * -0.3);
-  }
-
-  45% {
-    opacity: 1;
-  }
-
-  65% {
-    opacity: 0.45;
-    translate: calc(var(--at) - var(--sway) * 0.5) calc(var(--rise) * -0.65);
-  }
-
-  80% {
-    opacity: 0.8;
-  }
-
-  100% {
-    opacity: 0;
-    translate: calc(var(--at) + var(--sway) * 0.6) calc(var(--rise) * -1);
-    scale: 0.5;
-  }
-}
-
 @supports (animation-timeline: scroll()) {
   @media (prefers-reduced-motion: no-preference) {
     .evening {
