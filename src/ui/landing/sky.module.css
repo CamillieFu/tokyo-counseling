@@ -57,6 +57,54 @@
   );
 }
 
+/* Golden sparks glinting off the sun: each flies out, glints once, floats up a little and fades, on its own clock. */
+.spark {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  margin: calc(var(--size) / -2) 0 0 calc(var(--size) / -2);
+  width: var(--size);
+  height: var(--size);
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--color-on-night), var(--color-sun) 55%, transparent 72%);
+  box-shadow: 0 0 calc(var(--size) * 2) var(--color-sun);
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .spark {
+    animation: spark var(--duration) cubic-bezier(0.25, 0.6, 0.4, 1) var(--delay) infinite;
+  }
+}
+
+@keyframes spark {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.5);
+  }
+
+  12% {
+    opacity: 0.9;
+  }
+
+  /* The glint: a brief flare on the way out. */
+  40% {
+    opacity: 1;
+    transform: translate(calc(var(--dx) * 0.4), calc(var(--dy) * 0.4)) scale(1.6);
+  }
+
+  52% {
+    opacity: 0.8;
+    transform: translate(calc(var(--dx) * 0.52), calc(var(--dy) * 0.52)) scale(1);
+  }
+
+  /* Embers float up a little as they fade. */
+  100% {
+    opacity: 0;
+    transform: translate(var(--dx), calc(var(--dy) - 4vmin)) scale(0.4);
+  }
+}
+
 @supports (animation-timeline: scroll()) {
   @media (prefers-reduced-motion: no-preference) {
     .evening {

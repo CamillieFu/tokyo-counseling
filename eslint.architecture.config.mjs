@@ -6,7 +6,15 @@ import { boundaries } from "./eslint.boundaries.mjs";
 /** @type {import("eslint").Linter.Config[]} */
 const config = [
   {
-    ignores: [".next/**", "out/**", "coverage/**", "node_modules/**", "infra/**", "next-env.d.ts"],
+    ignores: [
+      ".next/**",
+      "out/**",
+      "coverage/**",
+      "node_modules/**",
+      "infra/**",
+      "next-env.d.ts",
+      ".claude/**",
+    ],
   },
   {
     files: ["**/*.{ts,tsx}"],

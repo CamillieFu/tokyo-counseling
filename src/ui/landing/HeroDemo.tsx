@@ -20,22 +20,23 @@ export function HeroDemo({ text }: { text: LandingText["demo"] }) {
   const still = useStill(false);
   const script = useMemo(() => demoScript(text.turns), [text.turns]);
   const [t, setT] = useState(0);
+  // Where the loop was when it paused, so it resumes there instead of starting over.
+  const pausedAt = useRef(0);
 
   useEffect(() => {
     // Plays only while on screen; scrolled away, it pauses (and the browser pauses it in a hidden tab).
     if (!onScreen || still) return;
     let frame = 0;
-    const started = performance.now() - t;
+    const started = performance.now() - pausedAt.current;
     const tick = (now: number) => {
-      // Whole characters only: React skips the render when nothing visible has changed.
       const elapsed = (now - started) % script.length;
+      pausedAt.current = elapsed;
+      // Whole characters only: React skips the render when nothing visible has changed.
       setT(elapsed - (elapsed % PACE.perChar));
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-    // `t` is read once, to resume where it paused; it isn't a dependency of the loop itself.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [onScreen, still, script]);
 
   const frame = demoAt(script, text.turns, still ? Number.POSITIVE_INFINITY : t);
