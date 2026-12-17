@@ -39,8 +39,8 @@ test("with reduced motion, everything is there at once: the whole demo, the fina
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/about");
   await expect(page.locator("[data-shown=false]")).toHaveCount(0);
-  await page.getByText("ユニットテスト").scrollIntoViewIfNeeded();
-  await expect(page.locator("dd").first()).toContainText("780+");
+  await page.getByText("危機のために取っておく、1日の予算").scrollIntoViewIfNeeded();
+  await expect(page.locator("dd").nth(1)).toContainText("10%");
   const { violations } = await new AxeBuilder({ page }).analyze();
   const serious = violations.filter((v) => v.impact === "serious" || v.impact === "critical");
   expect(serious.map((v) => `${v.id}: ${v.help} (${v.nodes.length})`)).toEqual([]);

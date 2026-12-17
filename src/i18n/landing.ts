@@ -43,6 +43,8 @@ export interface LandingText {
     title: string;
     lead: string;
     layers: readonly { name: string; detail: string }[];
+    /** What makes it interesting: safety and privacy built into the architecture. */
+    highlights: readonly { title: string; body: string }[];
     stats: readonly { value: number; suffix?: string; label: string }[];
     stack: readonly string[];
     noKit: string;
@@ -179,7 +181,7 @@ const ja: LandingText = {
   },
   built: {
     title: "どう作られているか",
-    lead: "安全を中心に設計し、すべての変更をテストとレビューで守っています。",
+    lead: "安全とプライバシーは、指示文ではなく、設計そのものに組み込んでいます。",
     layers: [
       { name: "画面", detail: "Next.js 16・React 19・CSS Modules" },
       { name: "API", detail: "NDJSONでストリーミング・署名付きトークン" },
@@ -187,12 +189,37 @@ const ja: LandingText = {
       { name: "ドメイン", detail: "危機ルール・窓口の選び方・予算の計算" },
       { name: "アダプター", detail: "Claude・Valkey・署名・モック" },
     ],
+    highlights: [
+      {
+        title: "安全は、AIの外に",
+        body: "すべてのメッセージを、サーバーでルールと別のAIが確かめます。窓口はAIが書くのではなく、確認済みのリストから。指示文も、原則を集めたライブラリとして、コードと同じようにレビューしています。",
+      },
+      {
+        title: "保存しないのに、ごまかせない",
+        body: "サーバーには何も残しません。会話の安全フラグは署名付き（HMAC）のトークンでブラウザが持ち運び、書き換えることはできず、増えることはあっても消えません。",
+      },
+      {
+        title: "落ちても、窓口は消えない",
+        body: "サーバーが全部止まっても、ファイアウォールに止められても、CDNが静的な相談窓口のページを返します。APIは自分のエラーにその合図（502〜504）を使わないので、取り違えません。",
+      },
+      {
+        title: "危機の人の分は、尽きない予算",
+        body: "1日の上限があり、呼び出しの前に最悪の場合の費用を確保します。10%は危機にある会話のために取っておき、会話ごと・ネットワークごとの上限で、ひとりに使い切られません。",
+      },
+      {
+        title: "中身は、どこにも残らない",
+        body: "メトリクスに出るのは名前とタグだけで、メッセージの中身は出ません。秘密情報はAWS Secrets Managerに。コンテナは非rootで動き、ビルドのたびに脆弱性をスキャンします。",
+      },
+      {
+        title: "境界は、リンターが守る",
+        body: "画面・API・ユースケース・ドメイン・アダプターのモジュラーモノリス。依存のルールはCIで検査され、画面から安全のロジックには直接さわれません。",
+      },
+    ],
     stats: [
-      { value: 780, suffix: "+", label: "ユニットテスト" },
-      { value: 27, label: "安全レビューの会話" },
-      { value: 56, label: "実ブラウザのE2E" },
-      { value: 14, label: "CIのジョブ" },
-      { value: 6, label: "Terraformモジュール" },
+      { value: 0, label: "サーバーに保存するメッセージ" },
+      { value: 10, suffix: "%", label: "危機のために取っておく、1日の予算" },
+      { value: 2, label: "すべてのメッセージを確かめる、独立したチェック" },
+      { value: 27, label: "変更のたびに流す、安全レビューの会話" },
     ],
     stack: [
       "TypeScript strict",
@@ -354,7 +381,7 @@ const en: LandingText = {
   },
   built: {
     title: "How it's built",
-    lead: "Designed around safety, with every change guarded by tests and review.",
+    lead: "Safety and privacy are built into the architecture, not left to a prompt.",
     layers: [
       { name: "Screen", detail: "Next.js 16 · React 19 · CSS Modules" },
       { name: "API", detail: "NDJSON streaming · signed tokens" },
@@ -362,12 +389,37 @@ const en: LandingText = {
       { name: "Domain", detail: "crisis rules · contact selection · budget maths" },
       { name: "Adapters", detail: "Claude · Valkey · signing · mocks" },
     ],
+    highlights: [
+      {
+        title: "Safety lives outside the model",
+        body: "Every message is checked on the server by rules and a second model. Contacts come from a hand-verified list, never from the AI. Even the prompt is a versioned library of principles, reviewed like code.",
+      },
+      {
+        title: "Stateless, yet tamper-proof",
+        body: "The server stores nothing. A conversation's safety flags travel with the browser in an HMAC-signed token: the browser carries them but can't change them, and they only ever grow.",
+      },
+      {
+        title: "Support survives an outage",
+        body: "If every server is down, or the firewall blocks a request, the CDN answers with a static page of hotlines. The API never uses the status codes that trigger it (502–504), so the two can't be confused.",
+      },
+      {
+        title: "A budget that can't run out on someone in crisis",
+        body: "Spending has a daily cap, with the worst-case cost held before every call. 10% is kept for conversations in crisis, capped per conversation and per network so no one source can drain it.",
+      },
+      {
+        title: "Nothing to leak",
+        body: "Metrics carry names and tags, never message content. Secrets live in AWS Secrets Manager; the container runs as a non-root user and is scanned for vulnerabilities on every build.",
+      },
+      {
+        title: "Boundaries the linter enforces",
+        body: "A modular monolith: screens, API, use cases, domain and adapters, with import rules checked in CI. The screen can't reach into the safety logic.",
+      },
+    ],
     stats: [
-      { value: 780, suffix: "+", label: "unit tests" },
-      { value: 27, label: "safety review conversations" },
-      { value: 56, label: "real-browser e2e runs" },
-      { value: 14, label: "CI jobs" },
-      { value: 6, label: "Terraform modules" },
+      { value: 0, label: "messages stored on the server" },
+      { value: 10, suffix: "%", label: "of each day's budget kept for crisis" },
+      { value: 2, label: "independent safety checks on every message" },
+      { value: 27, label: "safety conversations replayed on every change" },
     ],
     stack: [
       "TypeScript strict",

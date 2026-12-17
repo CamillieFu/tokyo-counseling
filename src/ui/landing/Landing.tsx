@@ -112,6 +112,19 @@ export function Landing({ initialLocale = "ja" }: { initialLocale?: Locale }) {
           <p className={styles.sectionLead} data-reveal>
             {text.built.lead}
           </p>
+          <ul className={styles.highlights}>
+            {text.built.highlights.map((highlight, index) => (
+              <li
+                key={index}
+                className={styles.highlight}
+                data-reveal
+                style={{ transitionDelay: `${(index % 3) * 90}ms` }}
+              >
+                <h3>{highlight.title}</h3>
+                <p>{highlight.body}</p>
+              </li>
+            ))}
+          </ul>
           <div className={styles.builtGrid}>
             <div className={styles.layersWrap} data-reveal>
               <ol className={styles.layers}>

@@ -468,6 +468,47 @@
 
 /* How it's built: the layers with a request travelling down them, counters, the stack. */
 
+/* What makes it interesting: six short cards, three across on a wide screen. */
+.highlights {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0 auto var(--space-8);
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 40rem) {
+  .highlights {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (min-width: 64rem) {
+  .highlights {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+.highlight {
+  padding: var(--space-6);
+  border-top: 3px solid var(--color-accent);
+  border-radius: var(--radius-sm) var(--radius-sm) var(--radius-lg) var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-soft);
+}
+
+.highlight h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-lg);
+  line-height: 1.5;
+}
+
+.highlight p {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
 .builtGrid {
   display: grid;
   gap: var(--space-8);
