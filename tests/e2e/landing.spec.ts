@@ -1,0 +1,67 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test } from "@playwright/test";
+import { stubNeutralSite } from "./helpers";
+
+// The landing page (/about): reached from the logo, in the chat's language, still with reduced motion,
+// and with the quick exit like every other screen (FR5.2).
+
+test.beforeEach(async ({ page }) => {
+  await stubNeutralSite(page);
+});
+
+test("the logo opens the landing page in the chat's language, and Start talking comes back", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "English" }).click();
+  await page.getByRole("link", { name: "About Hidamari" }).click();
+  await expect(page).toHaveURL(/\/about\?lang=en$/);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Make asking for help");
+  await expect(page).toHaveTitle("Hidamari");
+  await page.getByRole("link", { name: "Start talking" }).first().click();
+  await expect(page).toHaveURL(/\/$/);
+});
+
+test("switches language in place, keeping what has already faded in", async ({ page }) => {
+  await page.goto("/about");
+  const firstCard = page.getByRole("listitem").filter({ hasText: "日本の文脈に合わせて" });
+  await firstCard.scrollIntoViewIfNeeded();
+  await expect(firstCard).toHaveAttribute("data-visible", "true");
+  await page.getByRole("button", { name: "English" }).click();
+  const sameCard = page.getByRole("listitem").filter({ hasText: "Made for Japan's cultural context" });
+  await expect(sameCard).toHaveAttribute("data-visible", "true");
+  await expect(sameCard).toHaveCSS("opacity", "1");
+});
+
+test("with reduced motion, everything is there at once: the whole demo, the final numbers", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/about");
+  await expect(page.locator("[data-shown=false]")).toHaveCount(0);
+  await page.getByText("ユニットテスト").scrollIntoViewIfNeeded();
+  await expect(page.locator("dd").first()).toContainText("780+");
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  const serious = violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+  expect(serious.map((v) => `${v.id}: ${v.help} (${v.nodes.length})`)).toEqual([]);
+});
+
+test("sections fade in as they scroll into view", async ({ page }) => {
+  await page.goto("/about");
+  const founder = page.getByRole("heading", { level: 2, name: "つくった人" });
+  await expect(founder.locator("xpath=ancestor::*[@data-reveal][1]")).not.toHaveAttribute("data-visible");
+  await founder.scrollIntoViewIfNeeded();
+  await expect(founder.locator("xpath=ancestor::*[@data-reveal][1]")).toHaveAttribute("data-visible", "true");
+});
+
+test("after the logo, a quick exit still leaves no Hidamari page for Back to return to (FR5.2)", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "陽だまりについて" }).click();
+  await expect(page).toHaveURL(/\/about/);
+  await page.getByRole("button", { name: "すぐ閉じる" }).click();
+  await expect(page).toHaveURL(/tenki\.jp/);
+  await page.goBack();
+  await expect(page).not.toHaveURL(/localhost|127\.0\.0\.1/);
+});

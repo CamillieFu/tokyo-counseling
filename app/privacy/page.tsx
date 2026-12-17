@@ -20,7 +20,7 @@ export default function PrivacyPage() {
       <PrivacySummary text={MESSAGES.ja} lang="ja" />
       <h1 lang="en">{MESSAGES.en.privacyTitle}</h1>
       <PrivacySummary text={MESSAGES.en} lang="en" />
-      <Link href="/">
+      <Link replace href="/">
         {MESSAGES.ja.privacyBack} / {MESSAGES.en.privacyBack}
       </Link>
     </main>
