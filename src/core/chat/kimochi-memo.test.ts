@@ -38,7 +38,8 @@ describe("memoCare", () => {
     [["abuse"], "support"],
     [["self_harm"], "support"],
     [["other_at_risk"], "friend"],
-    [["other_at_risk", "self_harm"], "support"],
+    [["other_at_risk", "self_harm"], "friend"],
+    [["abuse"], "support"],
     [["other_at_risk", "danger"], "danger"],
     [["teen_risk"], "support"],
   ] as const)("for flags %j: %s", (flags, care) => {

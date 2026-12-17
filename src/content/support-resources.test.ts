@@ -21,12 +21,18 @@ const tierOf = (id: string) => TIERS.indexOf(byId.get(id)?.tier ?? "limited");
 
 describe("the support card, in every situation", () => {
   it.each(contexts.map((context) => [JSON.stringify(context), context] as const))(
-    "%s: 119 and 110 first, then 24-hour lines, then lines with set hours",
+    "%s: 119 and 110 first; then, for an English speaker, every line they can talk to; 24-hour lines before set hours",
     (_name, context) => {
       const ids = selectResources(SUPPORT_RESOURCES, context);
       expect(ids.slice(0, 2)).toEqual(["emergency-119", "police-110"]);
       expect(ids).toContain("inochi-sos");
-      expect(ids.map(tierOf)).toEqual([...ids.map(tierOf)].sort((a, b) => a - b));
+      const rest = ids.slice(2);
+      const speaks = (id: string) => byId.get(id)?.languages.includes("en") === true;
+      const groups = context.english ? [rest.filter(speaks), rest.filter((id) => !speaks(id))] : [rest];
+      expect(groups.flat()).toEqual(rest); // English-capable lines all come first
+      for (const group of groups) {
+        expect(group.map(tierOf)).toEqual([...group.map(tierOf)].sort((a, b) => a - b));
+      }
     },
   );
 
@@ -45,10 +51,9 @@ describe("the support card, in every situation", () => {
     }
   });
 
-  it("an English speaker in crisis: 119/110, the 24-hour line with English, then TELL", () => {
+  it("an English speaker in crisis: 119/110, the 24-hour line with English, then TELL, all on the card", () => {
     const ids = card({ flags: ["self_harm"], english: true });
-    expect(ids.slice(0, 3)).toEqual(["emergency-119", "police-110", "yorisoi"]);
-    expect(ids.indexOf("tell-lifeline")).toBeGreaterThan(ids.indexOf("inochi-sos"));
+    expect(ids.slice(0, 4)).toEqual(["emergency-119", "police-110", "yorisoi", "tell-lifeline"]);
   });
 
   it("a child being hit who never says their age: 189 and the children's 24-hour line", () => {
@@ -66,13 +71,13 @@ describe("the support card, in every situation", () => {
     expect(ids).toContain("dv-plus"); // also takes dating violence
   });
 
-  it("an English speaker with nothing flagged: emergency, the 24-hour line, then TELL; no Japanese-only extras", () => {
+  it("an English speaker with nothing flagged: emergency, then TELL, then the Japanese 24-hour line", () => {
     expect(card({ english: true })).toEqual([
       "emergency-119",
       "police-110",
-      "inochi-sos",
       "tell-lifeline",
       "tell-chat",
+      "inochi-sos",
     ]);
   });
 
