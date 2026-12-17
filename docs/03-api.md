@@ -148,8 +148,8 @@ Proposed notes never include crisis details, methods or plans. At most one vague
   - `400 invalid_request` when the conversation isn't in teen mode, or its token has no signed reply. The signed-in and anonymous wrap-ups come with sign-in.
   - `413 too_long`, as `/api/chat`.
   - `429 rate_limited`: 10 an hour per conversation, counted against the network too, or the instance is busy (`Retry-After: 30`; that attempt still uses one of the 10).
-  - `503 resting` exactly when this conversation's own messages would rest (06 §8): a new one from 90% of the shared pool, an ongoing one at 100%. The memo does no safety work, so it never draws on the crisis reserve, and a flagged teen still has the support card.
-  - `502 upstream_unavailable` when the model fails or declines.
+  - `429 resting` exactly when this conversation's own messages would rest (06 §8): a new one from 90% of the shared pool, an ongoing one at 100%. The memo does no safety work, so it never draws on the crisis reserve, and a flagged teen still has the support card.
+  - `500 upstream_unavailable` when the model fails or declines.
 - **Nothing is saved:** the token isn't changed, and the memo never enters the tab's saved session.
 
 ---
@@ -248,10 +248,12 @@ Every error body is `{ "error": { "code": "<code>" } }`, plus, where it applies,
 | 413 | `too_long` | Message or history over the limits | 「少し長いみたい。分けて送ってみてください」 |
 | 422 | `unsafe_note` | A memory note contains crisis details or methods | The support card, and a gentle explanation |
 | 429 | `rate_limited` | Too many requests; includes `Retry-After` | 「少し間をおいてから、また話しかけてね」 |
-| 502 / 503 | `upstream_unavailable` | Claude unavailable | 「いまうまくつながりません」. Support contacts stay reachable. |
-| 503 | `resting` | The day's AI budget is used up for this kind of request (06 §8). Also sent in the stream as an `error` event, after a `support` event with every contact, if the budget can't pay for the reply. | 「今日はたくさんの人が話していて、陽だまりはいまお返事ができません。日本時間の朝9時に、また話せるようになります。「話せる場所」の窓口には、いまも連絡できます」, every contact for the person's language and age, a note that the message is still in the box, no Retry. A crisis conversation never gets this. |
+| 500 | `upstream_unavailable` | Claude unavailable | 「いまうまくつながりません」. Support contacts stay reachable. |
+| 429 | `resting` | The day's AI budget is used up for this kind of request (06 §8). Also sent in the stream as an `error` event, after a `support` event with every contact, if the budget can't pay for the reply. | 「今日はたくさんの人が話していて、陽だまりはいまお返事ができません。日本時間の朝9時に、また話せるようになります。「話せる場所」の窓口には、いまも連絡できます」, every contact for the person's language and age, a note that the message is still in the box, no Retry. A crisis conversation never gets this. |
 | (stream) | `resting_crisis` | A crisis conversation has used its share of the reserve (06 §8) | 「いまは陽だまりから返事ができなくなっています。あなたのせいではありません。あなたの話を聞いてくれる人が、ほかにもいます。よければ、「話せる場所」の窓口に連絡してみてください。いま、つらくて危ないと感じているなら、ためらわずに連絡してください」, plus a line about chat contacts when one is shown; every contact, no Retry. |
 | 500 | `internal` | Anything else | Same as above |
+
+**The app never answers 502, 503 or 504.** CloudFront replaces those with its static support page (05 §2), so they always mean "every app task is down" and the hotlines stay reachable. The app's own errors are JSON the client reads by `code`, so they use 4xx or 500: `resting` is 429 (the day's quota for this kind of request is used up), `upstream_unavailable` is 500. The client treats any 5xx that isn't our JSON as `upstream_unavailable`, so a page from CloudFront still ends calmly in the chat.
 
 **Someone else's note or step returns 404, not 403,** so the API never confirms that an ID exists.
 

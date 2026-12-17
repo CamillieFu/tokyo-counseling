@@ -349,6 +349,51 @@ infra/terraform/
 └─ .tflint.hcl
 ```
 
+**As built** (`infra/terraform/`, Terraform 1.17.3, AWS provider 6.74.0, never applied):
+- **`network`:** a VPC across two Tokyo zones. Public subnets hold only the load balancer and one NAT gateway (a second is the upgrade when availability matters more). The app and the data stores are in private subnets. Interface endpoints for ECR, Secrets Manager, KMS, Logs and SSM, plus the S3 gateway endpoint. The default security group allows nothing.
+- **`secrets`:** two customer-managed KMS keys with yearly rotation. The data key covers RDS, ElastiCache, Secrets Manager, ECR and envelope encryption. The logs key covers CloudWatch Logs and the alarm topic. Empty Secrets Manager entries hold the app's secrets, each exposed to the task as an environment variable of the same name.
+- **`data`:**
+  - RDS Postgres 16, Multi-AZ: KMS, 7-day point-in-time recovery, a master password RDS manages, TLS only, and no statements in the logs.
+  - ElastiCache Valkey 8: two nodes with failover, cluster mode disabled, TLS required, KMS at rest, and IAM auth for an app user limited to `rl:*` keys, with the `default` user switched off.
+  - Both admit only the app's security group.
+- **`app`:**
+  - **Registry:** ECR with immutable tags, scanned on push.
+  - **Service:** ECS Fargate on Graviton, 2 tasks minimum, autoscaling on CPU and requests. A deploy starts new tasks before stopping old ones, and rolls back if they fail their health check.
+  - **Load balancer:**
+    - accepts only CloudFront's addresses and refuses requests without its secret header
+    - health check on `/api/health`
+    - a 120 s idle timeout and a 120 s deregistration delay, so streaming replies finish during a deploy
+  - **Roles:** the task role may read the kill switch, use the data key, and connect to Valkey; nothing else.
+- **`edge`:**
+  - **CloudFront:**
+    - pages and API uncached, uncompressed and streamed
+    - `/_next/static/*` cached
+    - `/api/internal/*` refused at the edge
+    - forwards only the headers the app needs, including `CloudFront-Viewer-Address`
+    - HSTS preload and security headers
+    - 502–504 replaced by the static support page from a private S3 bucket. This is why the app never answers 502–504 itself (03 §10).
+  - **WAF:**
+    - a per-address rate rule above the app's limits
+    - AWS's common rules enforced everywhere except `/api/chat*`, where they only count
+    - known bad inputs blocked
+    - a block answers with a short page carrying 119/110 and a link to the full list
+  - **Certificates and DNS:** ACM certificates (viewer in us-east-1, origin in Tokyo), and Route 53.
+- **`observability`:** metric filters on the app's metric lines (never content). Alarms, to an encrypted SNS topic with email subscriptions, for:
+  - classifier, reply and wrap-up failures
+  - Valkey on the fallback
+  - a missing viewer address
+  - spiking refusals
+  - app 5xx
+  - fewer than two healthy tasks
+- **Checked in CI (`terraform` job):** `fmt -check`, `init -backend=false` and `validate`, `tflint` with the AWS ruleset, and Trivy's misconfiguration scan, where high or critical findings fail it. The few accepted exceptions are commented where they apply, each with its reason: access and WAF logs off by default, the public load balancer as CloudFront's origin, HTTPS out to Anthropic, and S3-managed encryption for the public support page.
+- **Not yet:**
+  - **`scheduler`:** there are no jobs until phase 2.
+  - **The app's side of Valkey IAM auth:** a short-lived token from the task role. Today `REDIS_URL` is plain `rediss://`.
+  - **`DATABASE_URL`:** a secret set outside Terraform until the app assembles it from RDS's managed secret.
+  - **A read-only root filesystem:** Next.js writes its cache under `.next`.
+  - **Rendering the static support page into its bucket:** the deploy job's step.
+  - **The deploy job itself:** defined later and disabled.
+
 Principles: least-privilege IAM per task; no public database or Valkey; all data stores encrypted with customer-managed KMS keys; **secret values never pass through Terraform**: Secrets Manager entries are created empty, RDS manages its own master password, and Valkey uses IAM auth, so no password appears in variables or state. The one exception is the CloudFront → ALB origin header, generated outside Terraform and passed in as a sensitive variable from Secrets Manager (⚠ check this keeps it out of state; otherwise rotate it as an operational task).
 
 ---
