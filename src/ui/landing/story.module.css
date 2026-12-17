@@ -117,8 +117,9 @@
   transition: opacity 0.4s ease;
 }
 
-@media (min-width: 56rem) {
-  .steps > li[data-active="false"] {
+/* Only while it's moving: with reduced motion or without JavaScript, every step stays fully readable. */
+@media (min-width: 56rem) and (prefers-reduced-motion: no-preference) {
+  :global([data-ready]) .steps > li[data-active="false"] {
     opacity: 0.45;
   }
 }

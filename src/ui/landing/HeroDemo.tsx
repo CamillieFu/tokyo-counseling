@@ -2,8 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import type { LandingText } from "@/i18n/landing";
-import { useSeen, useStill } from "@/ui/landing/motion";
-import { CARD_AFTER, demoAt, demoScript, segments } from "@/ui/landing/timing";
+import { useOnScreen, useStill } from "@/ui/landing/motion";
+import { CARD_AFTER, PACE, demoAt, demoScript, segments } from "@/ui/landing/timing";
 import styles from "./demo.module.css";
 
 const TILT_VARS = ["--tilt-x", "--tilt-y", "--glare-x", "--glare-y"] as const;
@@ -14,7 +14,7 @@ const TILT_VARS = ["--tilt-x", "--tilt-y", "--glare-x", "--glare-y"] as const;
  */
 export function HeroDemo({ text }: { text: LandingText["demo"] }) {
   const ref = useRef<HTMLDivElement>(null);
-  const seen = useSeen(ref);
+  const onScreen = useOnScreen(ref);
   // Moving on the server (an empty phone), so the first paint never flashes the whole conversation;
   // with reduced motion the CSS never hides anything, so that paint is already complete.
   const still = useStill(false);
@@ -22,16 +22,21 @@ export function HeroDemo({ text }: { text: LandingText["demo"] }) {
   const [t, setT] = useState(0);
 
   useEffect(() => {
-    if (!seen || still) return;
+    // Plays only while on screen; scrolled away, it pauses (and the browser pauses it in a hidden tab).
+    if (!onScreen || still) return;
     let frame = 0;
-    const started = performance.now();
+    const started = performance.now() - t;
     const tick = (now: number) => {
-      setT((now - started) % script.length);
+      // Whole characters only: React skips the render when nothing visible has changed.
+      const elapsed = (now - started) % script.length;
+      setT(elapsed - (elapsed % PACE.perChar));
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [seen, still, script]);
+    // `t` is read once, to resume where it paused; it isn't a dependency of the loop itself.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onScreen, still, script]);
 
   const frame = demoAt(script, text.turns, still ? Number.POSITIVE_INFINITY : t);
 

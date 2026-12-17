@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import type { CSSProperties, PointerEvent } from "react";
+import { Fragment, type CSSProperties, type PointerEvent } from "react";
 import type { LandingText } from "@/i18n/landing";
 import { HeroDemo } from "@/ui/landing/HeroDemo";
+import { titleLines } from "@/ui/landing/timing";
 import { HidamariMark } from "@/ui/primitives/HidamariMark";
 import styles from "./landing.module.css";
 
@@ -17,23 +18,23 @@ function follow(event: PointerEvent<HTMLElement>) {
 
 /** The title, written in one character at a time; screen readers get it whole. */
 function WrittenTitle({ title }: { title: string }) {
-  const lines = title.split("\n").map((line) => [...line]);
-  // Each character's place in the whole title, so the delay runs on across lines.
-  const starts = lines.map((_, index) => lines.slice(0, index).reduce((sum, line) => sum + line.length, 0));
   return (
     <h1 className={styles.heroTitle}>
       <span className={styles.visuallyHidden}>{title}</span>
       <span aria-hidden="true">
-        {lines.map((chars, line) => (
+        {titleLines(title).map((words, line) => (
           <span key={line} className={styles.titleLine}>
-            {chars.map((char, at) => (
-              <span
-                key={at}
-                className={styles.titleChar}
-                style={{ "--i": (starts[line] ?? 0) + at } as CSSProperties}
-              >
-                {char === " " ? "\u00a0" : char}
-              </span>
+            {words.map((word, index) => (
+              <Fragment key={index}>
+                {index > 0 ? " " : null}
+                <span className={word.keepTogether ? styles.titleWord : undefined}>
+                  {word.chars.map(({ char, at }) => (
+                    <span key={at} className={styles.titleChar} style={{ "--i": at } as CSSProperties}>
+                      {char}
+                    </span>
+                  ))}
+                </span>
+              </Fragment>
             ))}
           </span>
         ))}

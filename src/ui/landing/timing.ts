@@ -45,7 +45,7 @@ export interface DemoScript {
 /** Lays the conversation out on a timeline: when each turn, its typing and the card happen. */
 export function demoScript(turns: readonly DemoTurn[]): DemoScript {
   const beats: Beat[] = [];
-  let cardAt = 0;
+  let cardAt = Number.NaN;
   let cursor = PACE.start;
   turns.forEach((turn, index) => {
     if (index === CARD_AFTER) {
@@ -61,7 +61,8 @@ export function demoScript(turns: readonly DemoTurn[]): DemoScript {
       cursor += PACE.typing + [...turn.text].length * PACE.perChar + PACE.afterReply;
     }
   });
-  return { beats, cardAt, length: cursor + PACE.rest };
+  // A conversation too short to reach the crisis message gets the card at its end, never from the start.
+  return { beats, cardAt: Number.isNaN(cardAt) ? cursor : cardAt, length: cursor + PACE.rest };
 }
 
 export interface DemoFrame {
@@ -119,4 +120,27 @@ export function segments(text: string, shift: string | undefined, chars: number)
       left -= take;
       return { ...part, visible: letters.slice(0, take).join(""), hidden: letters.slice(take).join("") };
     });
+}
+
+// ── The hero title, written in ──────────────────────────────────────────────────────────────────────
+
+export interface TitleWord {
+  /** Each character with its place in the whole title, which sets when it appears. */
+  chars: readonly { char: string; at: number }[];
+  /** A Latin word that must not break across lines; Japanese may break between any characters. */
+  keepTogether: boolean;
+}
+
+/** Splits a title into lines of words (spaces between words stay ordinary, breakable spaces). */
+export function titleLines(title: string): TitleWord[][] {
+  let at = 0;
+  return title.split("\n").map((line) =>
+    line
+      .split(" ")
+      .filter((word) => word.length > 0)
+      .map((word) => ({
+        chars: [...word].map((char) => ({ char, at: at++ })),
+        keepTogether: /[A-Za-z]/.test(word),
+      })),
+  );
 }

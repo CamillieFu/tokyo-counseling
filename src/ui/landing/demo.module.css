@@ -180,6 +180,18 @@
       transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
   }
 
+  .shift {
+    transition: background-size 0.8s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .shift[data-lit="false"] {
+    background-size: 0% 100%;
+  }
+}
+
+/* Unplayed turns are hidden only where scripts run (so the demo can play them); without JavaScript
+   the whole conversation shows. */
+@media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
   .demo [data-shown="false"] {
     opacity: 0;
     transform: translateY(10px) scale(0.98);
@@ -187,13 +199,5 @@
 
   .demoCard[data-shown="false"] {
     transform: translateX(-16px);
-  }
-
-  .shift {
-    transition: background-size 0.8s cubic-bezier(0.2, 0.8, 0.2, 1);
-  }
-
-  .shift[data-lit="false"] {
-    background-size: 0% 100%;
   }
 }

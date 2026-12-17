@@ -9,6 +9,7 @@ import { HidamariMark } from "@/ui/primitives/HidamariMark";
 import { QuickExit } from "@/ui/chat/QuickExit";
 import { CheckIns } from "@/ui/landing/CheckIns";
 import { CountUp } from "@/ui/landing/CountUp";
+import { FounderAvatar } from "@/ui/landing/FounderAvatar";
 import { Hero } from "@/ui/landing/Hero";
 import { SafetyStory } from "@/ui/landing/SafetyStory";
 import { SunSky } from "@/ui/landing/SunSky";
@@ -149,7 +150,12 @@ export function Landing({ initialLocale = "ja" }: { initialLocale?: Locale }) {
             <h2 id="founder" className={styles.sectionTitle}>
               {text.founder.title}
             </h2>
-            <p className={styles.founderName}>{text.founder.name}</p>
+            <div className={styles.founderCard}>
+              <span className={styles.founderAvatar}>
+                <FounderAvatar size={88} />
+              </span>
+              <p className={styles.founderName}>{text.founder.name}</p>
+            </div>
             {text.founder.paragraphs.map((paragraph) => (
               <p key={paragraph}>{paragraph}</p>
             ))}

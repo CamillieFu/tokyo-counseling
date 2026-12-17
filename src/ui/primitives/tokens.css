@@ -21,6 +21,9 @@
   /* Light itself, for decoration only (never text): the mark's amber, and the colour of evening. */
   --color-sun: #f2a33a;
   --color-dusk: #f0c4a4;
+  /* A phone's lock screen at night, the same in both themes, with the text that sits on it. */
+  --color-night: #2a211a;
+  --color-on-night: #f6f1ea;
 
   --space-1: 0.25rem;
   --space-2: 0.5rem;

@@ -28,7 +28,7 @@ export interface LandingText {
     /** Later: a notification that gives nothing away. */
     later: { when: string; app: string; now: string; notice: string; note: string };
     /** Next time: it asks, without guilt. */
-    next: { when: string; ask: string };
+    next: { when: string; ask: string; support: string };
     points: readonly { title: string; body: string }[];
   };
   safety: {
@@ -98,7 +98,7 @@ const ja: LandingText = {
       },
       {
         title: "ちいさな一歩を、続けられる",
-        body: "次にやってみる小さな一歩を決めて、次に来たときにそっと振り返る。設定はいりません。",
+        body: "次にやってみる小さな一歩を一緒に決めて、次に来たときにそっと振り返る。できなくても、責めません。",
       },
     ],
   },
@@ -117,11 +117,12 @@ const ja: LandingText = {
       app: "陽だまり",
       now: "いま",
       notice: "ひと息つきませんか",
-      note: "通知に、中身は書きません。",
+      note: "通知に、話の中身は出ません。",
     },
     next: {
       when: "次に来たとき",
       ask: "この前の「土曜の朝、お母さんにメッセージ」、どうだった？できても、できなくても、大丈夫だよ。",
+      support: "話せる場所 →",
     },
     points: [
       {
@@ -130,11 +131,11 @@ const ja: LandingText = {
       },
       {
         title: "覚えていて、次に聞く",
-        body: "サインインした人だけ。次に来たときにそっと振り返り、好きな時間に通知を受け取ることもできます。",
+        body: "サインインした大人（18歳以上）が使えます。次に来たときにそっと振り返り、好きな時間に通知を受け取ることもできます。",
       },
       {
         title: "通知に、中身は出さない",
-        body: "届くのは「ひと息つきませんか」だけ。スマホを見られても、何の話かは分かりません。",
+        body: "通知には、話の中身は出ません。たとえば「ひと息つきませんか」だけ。スマホを見られても、何を話したかは分かりません。",
       },
       {
         title: "できなくても、責めない",
@@ -189,7 +190,7 @@ const ja: LandingText = {
     stats: [
       { value: 780, suffix: "+", label: "ユニットテスト" },
       { value: 27, label: "安全レビューの会話" },
-      { value: 54, label: "実ブラウザのE2E" },
+      { value: 56, label: "実ブラウザのE2E" },
       { value: 14, label: "CIのジョブ" },
       { value: 6, label: "Terraformモジュール" },
     ],
@@ -212,7 +213,7 @@ const ja: LandingText = {
     name: "Camille Fujisaki",
     paragraphs: [
       "東京に住む、ニューヨーク出身のフルスタックエンジニア、チームリード。社内のプラットフォームや開発ツールも、ユーザーが直接ふれるプロダクトもつくっています。",
-      "コーネル大学で人間発達学を学びました。何かがうまくいかないとき、すぐに仕組みで解決しようとする前に、人がなぜそう動くのかを考えるようにしています。陽だまりは、人がどう助けを求めるかへの理解と、それを安全に届けるエンジニアリングを、ひとつにしたものです。",
+      "コーネル大学で人間発達学を学びました。テクノロジーは、問題を解くためのたくさんの道具のひとつ。人がどう考え、どう動くかについての研究と組み合わせて、もっと人らしいテクノロジーとの関わり方をつくりたいと思っています。陽だまりは、その考えを「助けを求めること」に向けたものです。",
       "日本・ベトナム・アメリカの多言語チームを率い、コードと同じくらい人の成長を大切にしています。",
     ],
   },
@@ -269,7 +270,7 @@ const en: LandingText = {
       },
       {
         title: "Follow-through without setup",
-        body: "Agree one small next step, and it checks in next time, with no guilt if it didn't happen. No reminders to configure.",
+        body: "Agree one small next step, and it checks in next time, with no guilt if it didn't happen.",
       },
     ],
   },
@@ -288,11 +289,12 @@ const en: LandingText = {
       app: "Hidamari",
       now: "now",
       notice: "Time for a breather?",
-      note: "Notifications never say what it's about.",
+      note: "Notifications never show what you talked about.",
     },
     next: {
       when: "Next visit",
       ask: "Last time you said you'd message your mom on Saturday morning. How did it go? Either way is okay.",
+      support: "Talk to someone →",
     },
     points: [
       {
@@ -301,11 +303,11 @@ const en: LandingText = {
       },
       {
         title: "Remembered, and asked about next time",
-        body: "For people who sign in. It comes up gently on the next visit, or as a notification at a time you choose.",
+        body: "For adults (18+) who sign in. It comes up gently on the next visit, or as a notification at a time you choose.",
       },
       {
         title: "Notifications that say nothing",
-        body: 'Just "Time for a breather?". If someone sees the phone, it gives nothing away.',
+        body: 'Notifications never show what you talked about: just something like "Time for a breather?". If someone sees the phone, your conversation stays private.',
       },
       {
         title: "No guilt if it didn't happen",
@@ -363,7 +365,7 @@ const en: LandingText = {
     stats: [
       { value: 780, suffix: "+", label: "unit tests" },
       { value: 27, label: "safety review conversations" },
-      { value: 54, label: "real-browser e2e runs" },
+      { value: 56, label: "real-browser e2e runs" },
       { value: 14, label: "CI jobs" },
       { value: 6, label: "Terraform modules" },
     ],
@@ -386,7 +388,7 @@ const en: LandingText = {
     name: "Camille Fujisaki",
     paragraphs: [
       "I'm a full-stack engineer and team lead in Tokyo, originally from New York. I build internal platforms and developer tools, and the customer-facing products people actually use.",
-      "I studied Human Development at Cornell. When something isn't working, I look at why people act the way they do before reaching for a technical fix. Hidamari brings the two together: an understanding of how people actually ask for help, and the engineering to make that safe.",
+      "I studied Human Development at Cornell. I see technology as one of many tools for solving a problem, and I combine it with research on how people think and behave to shape interactions with technology that feel more human. Hidamari is that idea, applied to asking for help.",
       "I lead a small multilingual team across Japan, Vietnam and the US, and I care about growing people as much as code.",
     ],
   },

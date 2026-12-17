@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { CARD_AFTER, PACE, demoAt, demoScript, eased, segments, type DemoTurn } from "@/ui/landing/timing";
+import {
+  CARD_AFTER,
+  PACE,
+  demoAt,
+  demoScript,
+  eased,
+  segments,
+  titleLines,
+  type DemoTurn,
+} from "@/ui/landing/timing";
 
 describe("the count-up easing", () => {
   it("starts at zero and lands exactly on the value", () => {
@@ -75,6 +84,12 @@ describe("the demo's timeline", () => {
     });
   });
 
+  it("never shows the card from the start, even for a conversation that ends before the crisis turn", () => {
+    const short: DemoTurn[] = [{ who: "you", text: "hi" }];
+    const shortScript = demoScript(short);
+    expect(demoAt(shortScript, short, 0).card).toBe(false);
+  });
+
   it("rests before looping", () => {
     const last = beat(3);
     expect(script.length - (last.streamAt + 4 * PACE.perChar)).toBeGreaterThanOrEqual(PACE.rest);
@@ -117,5 +132,29 @@ describe("the highlighted part of a reply, while it streams", () => {
     expect(segments("hello", "absent", 2)).toEqual([
       { text: "hello", shift: false, visible: "he", hidden: "llo" },
     ]);
+  });
+});
+
+describe("the written-in title", () => {
+  const word = (w: { chars: readonly { char: string }[] }) => w.chars.map((c) => c.char).join("");
+
+  it("keeps English words whole, so a line never breaks mid-word", () => {
+    const lines = titleLines("Make asking for help\na smaller step.");
+    expect(lines.map((line) => line.map(word))).toEqual([
+      ["Make", "asking", "for", "help"],
+      ["a", "smaller", "step."],
+    ]);
+    expect(lines.flat().every((w) => w.keepTogether)).toBe(true);
+  });
+
+  it("lets Japanese break between characters", () => {
+    expect(titleLines("助けを求めることを、")[0]?.[0]?.keepTogether).toBe(false);
+  });
+
+  it("numbers every character across lines, so the writing runs on without a pause", () => {
+    const ats = titleLines("ab cd\nef")
+      .flat()
+      .flatMap((w) => w.chars.map((c) => c.at));
+    expect(ats).toEqual([0, 1, 2, 3, 4, 5]);
   });
 });

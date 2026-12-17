@@ -262,6 +262,11 @@
   display: inline-block;
 }
 
+/* An English word never breaks in the middle, even though its letters are separate boxes. */
+.titleWord {
+  white-space: nowrap;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .titleChar {
     animation: write-in 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
@@ -625,9 +630,34 @@
   max-width: 42rem;
 }
 
+.founderCard {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.founderAvatar {
+  display: inline-flex;
+  border-radius: 50%;
+  box-shadow: var(--shadow-soft);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* A small hello when you point at her. */
+  .founderAvatar {
+    transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  .founderAvatar:hover {
+    transform: rotate(-6deg) scale(1.06);
+  }
+}
+
 .founderName {
-  margin: 0 0 var(--space-4);
+  margin: 0;
   color: var(--color-accent);
+  font-size: var(--text-lg);
   font-weight: 700;
 }
 

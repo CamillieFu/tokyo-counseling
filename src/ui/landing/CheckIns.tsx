@@ -53,6 +53,8 @@ export function CheckIns({ text }: { text: LandingText["checkIn"] }) {
             <span className={styles.when}>{text.next.when}</span>
             <div className={styles.screen}>
               <p className={styles.hidamari}>{text.next.ask}</p>
+              {/* Check-ins always carry the way to people (FR12.6). */}
+              <p className={styles.support}>{text.next.support}</p>
             </div>
           </li>
         </ol>

@@ -71,7 +71,7 @@ test.describe("on a wide screen", () => {
 
   test("the pinned phone acts out the step in the middle of the screen", async ({ page }) => {
     await page.goto("/about?lang=en");
-    const stage = page.locator("[data-step]").first();
+    const stage = page.locator("div[data-step]");
     const step = (n: number) => page.locator(`li[data-step="${n}"]`);
     await step(1).scrollIntoViewIfNeeded();
     await step(1).evaluate((element) => element.scrollIntoView({ block: "center" }));
@@ -80,6 +80,17 @@ test.describe("on a wide screen", () => {
     await step(3).evaluate((element) => element.scrollIntoView({ block: "center" }));
     await expect(stage).toHaveAttribute("data-step", "3");
     await expect(step(1)).toHaveAttribute("data-active", "false");
+  });
+});
+
+test.describe("on a wide screen, with reduced motion", () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test("every safety step stays fully readable (none dimmed)", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/about?lang=en");
+    for (const step of await page.locator("li[data-step]").all())
+      await expect(step).toHaveCSS("opacity", "1");
   });
 });
 

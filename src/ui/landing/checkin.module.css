@@ -139,8 +139,8 @@
   border-radius: var(--radius-lg);
   background: linear-gradient(
     170deg,
-    color-mix(in srgb, var(--color-dusk) 60%, var(--color-text)),
-    var(--color-text) 75%
+    color-mix(in srgb, var(--color-dusk) 45%, var(--color-night)),
+    var(--color-night) 75%
   );
   box-shadow: var(--shadow-soft);
 }
@@ -152,7 +152,8 @@
   align-items: center;
   padding: var(--space-3);
   border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--color-surface) 88%, transparent);
+  background: color-mix(in srgb, var(--color-on-night) 92%, transparent);
+  color: var(--color-night);
   font-size: var(--text-sm);
   line-height: 1.5;
 }
@@ -168,13 +169,13 @@
 }
 
 .notificationHead span {
-  color: var(--color-text-muted);
+  color: color-mix(in srgb, var(--color-night) 70%, var(--color-on-night));
   font-size: 0.75rem;
 }
 
 .note {
   margin: 0;
-  color: var(--color-bg);
+  color: var(--color-on-night);
   font-size: 0.8125rem;
   text-align: center;
   opacity: 0.85;
@@ -279,4 +280,11 @@
     left: calc(100% - 12px);
     opacity: 0;
   }
+}
+
+.support {
+  justify-self: start;
+  color: var(--color-accent);
+  font-size: 0.8125rem;
+  font-weight: 700;
 }
