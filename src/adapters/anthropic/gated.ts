@@ -109,7 +109,10 @@ export function createGatedAnthropic(
   ledger: SpendLedger,
   now: () => Date = () => new Date(),
 ): GatedCalls & SpendStatus {
-  const attempts: number[] = []; // start times of attempts in the last minute
+  // Start times of attempts in the last minute, per purpose: safety checks use a different, cheap
+  // model (Anthropic's rate limits are per model), and replies filling their window must never block
+  // the check that finds a crisis.
+  const attempts: Record<Purpose, number[]> = { screening: [], reply: [] };
   const holds = new Set<Hold>(); // calls still running, each holding its worst-case cost
 
   const committed = (time: Date) =>
@@ -146,9 +149,9 @@ export function createGatedAnthropic(
     { budget, purpose, maxRetries = 0 }: GatedOptions,
   ): Hold => {
     const time = now();
-    // Crisis calls may use the whole limits. Safety checks skip the concurrency cap (at most one per
-    // turn, small, two seconds at most), so a busy instance still finds a crisis; for the rate limit an
-    // ordinary turn's check keeps to the ordinary share, leaving the rest for crisis replies.
+    // Crisis calls may use the whole limits; others keep 10% free for them. Safety checks skip the
+    // concurrency cap (at most one per turn, small, two seconds at most) and count attempts in their
+    // own window, so a busy instance still finds a crisis.
     const screening = purpose === "screening";
     const allowed = (limit: number) =>
       budget.priority === "crisis" ? limit : limit * (1 - CRISIS_RESERVE_SHARE);
@@ -166,12 +169,13 @@ export function createGatedAnthropic(
       reserveReplyRunning: reserveReplyRunning(budget),
     });
     if (!verdict.allowed) throw new GateClosedError("budget");
-    while (attempts.length > 0 && (attempts[0] ?? 0) <= time.getTime() - MINUTE_MS) attempts.shift();
+    const window = attempts[purpose];
+    while (window.length > 0 && (window[0] ?? 0) <= time.getTime() - MINUTE_MS) window.shift();
     const needed = 1 + maxRetries;
-    if (attempts.length + needed > allowed(limits.attemptsPerMinute)) throw new GateClosedError("rate");
+    if (window.length + needed > allowed(limits.attemptsPerMinute)) throw new GateClosedError("rate");
     const running = [...holds].filter((hold) => hold.purpose !== "screening").length;
     if (!screening && running + 1 > allowed(limits.maxConcurrent)) throw new GateClosedError("concurrency");
-    for (let i = 0; i < needed; i += 1) attempts.push(time.getTime());
+    for (let i = 0; i < needed; i += 1) window.push(time.getTime());
     const hold: Hold = {
       usd,
       inputUsd,

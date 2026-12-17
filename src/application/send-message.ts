@@ -338,7 +338,8 @@ export async function sendMessage(
     priority = "crisis";
   }
   if (admission === "throttle") {
-    // A new conversation is slowed per network, so dropping the token doesn't start a fresh allowance.
+    // A new conversation is slowed per network, so dropping the token doesn't start a fresh allowance
+    // (except on an unknown network, slowed per conversation; `network_unknown` is the alarm for that).
     const key = priority === "new" ? slowdownKey("slow") : `slow:${state.cid}`;
     const slow = await consumeWithFallback(deps, [{ key, windows: SLOWDOWN_LIMITS }], now);
     if (!slow.allowed) return slowedDown(slow.retryAfterSeconds);

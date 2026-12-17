@@ -379,6 +379,16 @@ describe("GatedAnthropic: rate and concurrency", () => {
     expect(gate.shareUsedToday()).toBeCloseTo((REPLY_USD + 2 * HOLD_INPUT + HOLD) / SHARED);
   });
 
+  it("counts safety checks in their own per-minute window, so busy replies never block the check", async () => {
+    const { gate } = gateAt(0, fakeCalls(), { attemptsPerMinute: 20 });
+    for (let i = 0; i < 9; i += 1)
+      await drain(await gate.stream(params, { ...opts("new", `c${i}`), maxRetries: 1 }));
+    await expect(gate.stream(params, { ...opts("new", "c9"), maxRetries: 1 })).rejects.toEqual(
+      new GateClosedError("rate"),
+    );
+    await expect(gate.create(params, opts("new", "c9", "n1", "screening"))).resolves.toBeDefined();
+  });
+
   it("keeps an ordinary turn's safety check to the ordinary rate share, leaving room for crisis replies", async () => {
     const { gate } = gateAt(0, fakeCalls(), { attemptsPerMinute: 20 });
     for (let i = 0; i < 18; i += 1) await gate.create(params, opts("new", `c${i}`, "n1", "screening"));

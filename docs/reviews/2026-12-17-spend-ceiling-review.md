@@ -46,6 +46,13 @@ Each finding was confirmed against the code (most with a throwaway test run) and
 | 21 | The English crisis line could imply they said something wrong; no urgent line for someone in danger; Japanese lines joined with a space | B | "This isn't your fault, and you're not alone"; 「いま、つらくて危ないと感じているなら、ためらわずに連絡してください」; no space in Japanese |
 | 22 | A promise-test assertion could be swallowed inside a call; small iterator edge cases | A | Violations collected and asserted after each turn; closing can't throw; `throw()` releases too |
 
+## Final check of the third round
+
+| # | Finding | Found by | Resolution |
+|---|---|---|---|
+| 23 | **Regression from round 3:** with ordinary checks on the ordinary rate share, replies filling the per-minute limit also refused the check, so an indirect crisis got "can't connect" without the card | A | Safety checks count attempts in their own window (a different model, with separate rate limits) |
+| 24 | At the local default budget, holds make the network cap about one reserve reply at a time; on an unknown network a new token gets a fresh slowdown | A | Documented (production figures give about seven at once); `network_unknown` is the alarm for the second; comment corrected |
+
 **Kept, by decision:**
 - `resting_crisis` as an in-chat message rather than a banner is for the UI pass.
 - A tighter hold for long crisis conversations wasn't done: at the production figures a 30-message conversation holds about $0.04 of a $0.42 reserve.
