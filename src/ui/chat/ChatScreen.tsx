@@ -283,7 +283,7 @@ function ChatSession({ contacts, alwaysShown }: ChatScreenProps) {
               <span>
                 {bannerLines(conversation, chatShown)
                   .map((line) => bannerText(line, text))
-                  .join(" ")}
+                  .join(text.sentenceSeparator)}
               </span>
               {conversation.draft && !resting ? (
                 <button

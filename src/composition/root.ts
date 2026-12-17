@@ -78,7 +78,8 @@ function wholeNumber(env: Env, name: string, fallback: number, min: number): num
 
 /** A turn runs a classifier call and a reply at once (retries count only per minute): two slots, plus the crisis share. */
 export const MIN_CONCURRENT = 3;
-export const MIN_ATTEMPTS_PER_MIN = 10;
+/** The 10% kept for crisis must fit a reply and its one retry: 2 of 20. */
+export const MIN_ATTEMPTS_PER_MIN = 20;
 
 function requireValue(env: Env, name: string): string {
   const value = env[name];
@@ -161,8 +162,10 @@ export function buildRoot(env: Env): Root {
   return {
     sendMessage: ({ headers, ...input }) => {
       const address = clientAddress(environment, headers);
-      // An unidentifiable network skips the network limit (a misconfigured header must not put
-      // everyone into one bucket); the per-conversation limit and the spend caps still apply.
+      // An unidentifiable network skips the network rate limit and slows down per conversation, so a
+      // misconfigured header can't stop everyone; it shares one bucket only for the reserve's network
+      // caps. Counted, because in production it means the viewer header is missing.
+      if (address === "unknown") metrics.count("network_unknown", {});
       return sendMessage(deps, { ...input, networkKey: address === "unknown" ? null : networkKey(address) });
     },
     supportForRejected: (body, locale) => supportForRejectedRequest(deps, body, locale),

@@ -1,7 +1,13 @@
 // Counters for what must never go unnoticed (05 §8): tags are enum-like values and status codes only,
 // never message content, user data or network keys.
 
-export type MetricName = "classifier_failure" | "classifier_refusal" | "reply_failure" | "reply_refusal";
+export type MetricName =
+  | "classifier_failure"
+  | "classifier_refusal"
+  | "reply_failure"
+  | "reply_refusal"
+  /** A request whose network couldn't be identified: in production, the viewer header is missing. */
+  | "network_unknown";
 
 export type MetricTags = Readonly<Record<string, string | number>>;
 

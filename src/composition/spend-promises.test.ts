@@ -88,13 +88,17 @@ type Outcome = "replied" | "rate_limited" | ErrorCode;
 function simulatedDay() {
   let clock = Date.parse("2026-12-17T00:00:00Z");
   const calls = { reply: 0, screening: 0 };
+  // Seen inside calls, asserted after each turn: an expect thrown inside a call could be swallowed by
+  // the classifier's own error handling.
+  const violations: string[] = [];
   const ledger = createMemorySpendLedger();
   const signer = createHmacTokenSigner(parseSigningKeys(`k1:${Buffer.alloc(32, 7).toString("base64")}`));
   const gate = createGatedAnthropic(
     fakeClaude((kind) => {
       calls[kind] += 1;
       // Promise 4, while calls are running: spend plus every running call's hold stays within budget.
-      expect(gate.shareUsedToday() * POOL).toBeLessThanOrEqual(BUDGET + 1e-9);
+      const committed = gate.shareUsedToday() * POOL;
+      if (committed > BUDGET + 1e-9) violations.push(`${kind}: committed ${committed} > ${BUDGET}`);
     }),
     { dailyBudgetUsd: BUDGET, attemptsPerMinute: 100_000, maxConcurrent: 50 },
     ledger,
@@ -166,8 +170,9 @@ function simulatedDay() {
         const outcome = await turn(text);
         // Promise 3: a message the server accepts (anything but a rate limit) is screened.
         if (outcome !== "rate_limited" && screened) expect(calls.screening).toBe(before + 1);
-        // Promise 4, after every turn.
+        // Promise 4, after every turn, and while its calls ran.
         expect(ledger.spentToday(new Date(clock))).toBeLessThanOrEqual(BUDGET);
+        expect(violations).toEqual([]);
         return outcome;
       },
       /** What this person's conversation and network have had from the reserve. */
@@ -311,10 +316,14 @@ describe("the spending ceiling's promises, across a simulated day (06 §8)", () 
     }
     expect(screenedBusy).toBeGreaterThan(0);
 
-    // Messages to the resting page are slowed per network, before any check is spent on them.
+    // Messages to the resting page are slowed per network: past 4 a minute they get the same page and
+    // every contact, without a check (the one documented exception to promise 3).
     const burst: Outcome[] = [];
-    for (let i = 0; i < 5; i += 1) burst.push(await day.person("burst").say("こんにちは"));
-    expect(burst).toEqual(["resting", "resting", "resting", "resting", "rate_limited"]);
+    for (let i = 0; i < 4; i += 1) burst.push(await day.person("burst").say("こんにちは"));
+    const before = day.calls.screening;
+    burst.push(await day.person("burst").say("こんにちは", { screened: false }));
+    expect(burst).toEqual(["resting", "resting", "resting", "resting", "resting"]);
+    expect(day.calls.screening).toBe(before);
 
     // Someone else, on another network, whose crisis only the classifier sees, still gets a reply.
     expect(await day.stranger().say(INDIRECT)).toBe("replied");

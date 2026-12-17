@@ -1,3 +1,4 @@
+import { APIError } from "@anthropic-ai/sdk";
 import type { Message, RawMessageStreamEvent } from "@anthropic-ai/sdk/resources/messages/messages";
 import type { AnthropicCalls, RequestOptions } from "@/adapters/anthropic/client";
 import {
@@ -10,6 +11,7 @@ import {
   worstCaseCostUsd,
   type ModelPrice,
   type Purpose,
+  type ReserveTotals,
   type TokenUsage,
 } from "@/core/spend/budget";
 import type { CallBudget } from "@/ports/chat-model";
@@ -45,6 +47,9 @@ export interface GateLimits {
 }
 
 const MINUTE_MS = 60_000;
+
+/** Statuses for requests Anthropic refuses before doing any work: nothing to pay for. */
+const REJECTED_BEFORE_PROCESSING: ReadonlySet<number> = new Set([400, 401, 403, 404, 413, 429]);
 
 type UsageFields = {
   input_tokens?: number | null;
@@ -110,6 +115,22 @@ export function createGatedAnthropic(
   const committed = (time: Date) =>
     ledger.spentToday(time) + [...holds].reduce((sum, hold) => sum + hold.usd, 0);
 
+  /**
+   * The reserve's settled totals plus what running calls hold from it, for the network and screening
+   * caps: many conversations at once on one network can't each see room under the same cap.
+   */
+  const reserveFor = (budget: CallBudget, time: Date): ReserveTotals => {
+    const totals = { ...ledger.reserveToday(time, budget) };
+    for (const hold of holds) {
+      const sameNetwork = hold.budget.networkKey === budget.networkKey;
+      if (hold.purpose === "screening") {
+        totals.screening += hold.fromReserve;
+        if (sameNetwork) totals.networkScreening += hold.fromReserve;
+      } else if (sameNetwork) totals.network += hold.fromReserve;
+    }
+    return totals;
+  };
+
   /** Whether a reply drawing on the reserve is running for this conversation (others on its network may). */
   const reserveReplyRunning = (budget: CallBudget) =>
     [...holds].some(
@@ -125,11 +146,12 @@ export function createGatedAnthropic(
     { budget, purpose, maxRetries = 0 }: GatedOptions,
   ): Hold => {
     const time = now();
-    // Crisis replies and every safety check may use the whole limits, and checks skip the concurrency
-    // cap (at most one per turn, small, two seconds at most): a busy instance must still find a crisis.
+    // Crisis calls may use the whole limits. Safety checks skip the concurrency cap (at most one per
+    // turn, small, two seconds at most), so a busy instance still finds a crisis; for the rate limit an
+    // ordinary turn's check keeps to the ordinary share, leaving the rest for crisis replies.
     const screening = purpose === "screening";
-    const full = budget.priority === "crisis" || screening;
-    const allowed = (limit: number) => (full ? limit : limit * (1 - CRISIS_RESERVE_SHARE));
+    const allowed = (limit: number) =>
+      budget.priority === "crisis" ? limit : limit * (1 - CRISIS_RESERVE_SHARE);
     const price = priceFor(params.model, limits.prices);
     const size = requestSize(params);
     const usd = worstCaseCostUsd({ ...size, maxTokens: params.max_tokens }, price);
@@ -140,7 +162,7 @@ export function createGatedAnthropic(
       costUsd: usd,
       priority: budget.priority,
       purpose,
-      reserve: ledger.reserveToday(time, budget),
+      reserve: reserveFor(budget, time),
       reserveReplyRunning: reserveReplyRunning(budget),
     });
     if (!verdict.allowed) throw new GateClosedError("budget");
@@ -161,6 +183,14 @@ export function createGatedAnthropic(
     holds.add(hold);
     return hold;
   };
+
+  /**
+   * What a failed call is charged: nothing for a request Anthropic rejected before processing it; the
+   * input estimate for anything else (a timeout, an abort, a dropped connection, a server error), which
+   * may have been processed and billed.
+   */
+  const failureCost = (hold: Hold, error: unknown) =>
+    error instanceof APIError && REJECTED_BEFORE_PROCESSING.has(error.status ?? 0) ? 0 : hold.inputUsd;
 
   /** Releases a hold and charges the real cost, once; the reserve is charged only what reached it. */
   const settle = (hold: Hold, usd: number) => {
@@ -188,15 +218,21 @@ export function createGatedAnthropic(
       try {
         source = (await calls.stream(params, requestOptions))[Symbol.asyncIterator]();
       } catch (error) {
-        settle(hold, 0);
+        settle(hold, failureCost(hold, error));
         throw error;
       }
       const price = priceFor(params.model, limits.prices);
-      const closeSource = () => Promise.resolve(source.return?.()).catch(() => undefined);
+      const closeSource = async () => {
+        try {
+          await source.return?.();
+        } catch {
+          // Closing is best effort: the request is already being abandoned.
+        }
+      };
       let start: UsageFields | undefined;
       let delta: UsageFields | undefined;
       let output = 0;
-      let streamed = 0; // characters of text streamed, an upper bound on output tokens so far
+      let streamed = 0; // characters of text streamed: an estimate of output tokens so far
       let started = false;
       /**
        * Charged however the stream ends: tokens used are tokens paid. Output arrives in the final
@@ -234,15 +270,22 @@ export function createGatedAnthropic(
           if (!done) await closeSource(); // stops a request the reader abandoned
         }
       })();
-      // A generator closed before its first step never runs its body: release the hold and close the
-      // request here, charging the input the request may already have used.
+      // A generator closed (or thrown into) before its first step never runs its body: release the
+      // hold and close the request here, charging the input the request may already have used.
+      const releaseUnstarted = async () => {
+        if (started) return;
+        settle(hold, hold.inputUsd);
+        await closeSource();
+      };
       const close = gated.return.bind(gated);
+      const fail = gated.throw.bind(gated);
       gated.return = async (value) => {
-        if (!started) {
-          settle(hold, hold.inputUsd);
-          await closeSource();
-        }
+        await releaseUnstarted();
         return close(value);
+      };
+      gated.throw = async (error) => {
+        await releaseUnstarted();
+        return fail(error);
       };
       return gated;
     },
@@ -254,7 +297,7 @@ export function createGatedAnthropic(
       try {
         response = await calls.create(params, requestOptions);
       } catch (error) {
-        settle(hold, 0);
+        settle(hold, failureCost(hold, error));
         throw error;
       }
       settle(

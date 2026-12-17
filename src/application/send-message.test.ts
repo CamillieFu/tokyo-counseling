@@ -10,7 +10,7 @@ import type { ChatEvent, ChatMessage, ChatRequest } from "@/core/contracts/chat"
 import { startConversation, type ConversationState } from "@/core/conversation/state";
 import type { SupportResource } from "@/core/support/resource";
 import {
-  OutOfBudgetError,
+  ReplyRefusedError,
   type ChatModel,
   type ChatModelEvent,
   type ChatModelInput,
@@ -609,7 +609,11 @@ describe("the spending ceiling's slowdown (06 §8)", () => {
       deps({ spend: at(1), rateLimits: store, classifier: { classify } }),
       "こんにちは",
     );
-    expect(result).toMatchObject({ kind: "rate_limited", support: { show: true } });
+    // The same resting page and every contact, just without a check: not "pause, then talk again".
+    expect(result).toMatchObject({
+      kind: "resting",
+      support: { show: true, resourceIds: ["emergency", "line-24h"] },
+    });
     expect(checks.at(-1)).toEqual({ key: "rest:net:n", windows: [{ seconds: 60, max: 4 }] });
     expect(classify).not.toHaveBeenCalled();
   });
@@ -644,13 +648,13 @@ describe("the spending ceiling's slowdown (06 §8)", () => {
     expect(checks.at(-1)).toEqual({ key: "slow:net:n", windows: [{ seconds: 60, max: 4 }] });
   });
 
-  it("puts callers with an unknown network in one shared bucket, so dropping the token resets nothing", async () => {
+  it("slows an unknown network per conversation, but shares one bucket for the reserve's network caps", async () => {
     const { store, checks } = recording();
     const chatModel = model(reply("ok"));
     const result = await send(deps({ spend: at(0.75), rateLimits: store, chatModel }), "こんにちは", {
       networkKey: null,
     });
-    expect(checks.at(-1)?.key).toBe("slow:net:unknown");
+    expect(checks.at(-1)?.key).toBe("slow:new-cid");
     if (result.kind === "stream") for await (const _ of result.events);
     expect(chatModel.inputs[0]?.budget.networkKey).toBe("unknown");
   });
@@ -687,7 +691,7 @@ describe("the spending ceiling's slowdown (06 §8)", () => {
   it("rests with every contact when the gate can't pay for the reply, never 'can't connect'", async () => {
     const outOfBudget = model(async function* () {
       yield* [];
-      throw new OutOfBudgetError();
+      throw new ReplyRefusedError("budget");
     });
     const events = await run(deps({ chatModel: outOfBudget }), request([user("x")]));
     expect(types(events)).toEqual(["meta", "support", "error"]);
@@ -697,7 +701,7 @@ describe("the spending ceiling's slowdown (06 §8)", () => {
 
   it("retries once as a crisis reply when the classifier finds a crisis the budget refused as ordinary", async () => {
     const chatModel = model(async function* () {
-      if (chatModel.inputs.at(-1)?.budget.priority !== "crisis") throw new OutOfBudgetError();
+      if (chatModel.inputs.at(-1)?.budget.priority !== "crisis") throw new ReplyRefusedError("budget");
       yield* reply("聞かせてくれてありがとう");
     });
     const classify = classifierSaying(["self_harm"]);
@@ -710,10 +714,31 @@ describe("the spending ceiling's slowdown (06 §8)", () => {
     expect(types(events)).toEqual(["meta", "support", "text", "done"]);
   });
 
+  it("retries as a crisis reply when the ordinary one was refused because the instance was busy", async () => {
+    const chatModel = model(async function* () {
+      if (chatModel.inputs.at(-1)?.budget.priority !== "crisis") throw new ReplyRefusedError("busy");
+      yield* reply("聞かせてくれてありがとう");
+    });
+    const classify = classifierSaying(["self_harm"]);
+    const events = await run(deps({ chatModel, classifier: { classify } }), request([user("x")]));
+    expect(chatModel.inputs.map((input) => input.budget.priority)).toEqual(["new", "crisis"]);
+    expect(types(events).at(-1)).toBe("done");
+  });
+
+  it("ends an ordinary turn refused for being busy as a connection problem, with Retry", async () => {
+    const busy = model(async function* () {
+      yield* [];
+      throw new ReplyRefusedError("busy");
+    });
+    const events = await run(deps({ chatModel: busy }), request([user("x")]));
+    expect(busy.inputs).toHaveLength(1);
+    expect(events.at(-1)).toEqual({ type: "error", code: "upstream_unavailable" });
+  });
+
   it("retries only once, then tells the person in crisis to reach a person", async () => {
     const chatModel = model(async function* () {
       yield* [];
-      throw new OutOfBudgetError();
+      throw new ReplyRefusedError("budget");
     });
     const classify = classifierSaying(["self_harm"]);
     const events = await run(deps({ chatModel, classifier: { classify } }), request([user("x")]));
@@ -724,7 +749,7 @@ describe("the spending ceiling's slowdown (06 §8)", () => {
   it("tells a crisis conversation whose reserve is used up to reach a person now", async () => {
     const outOfBudget = model(async function* () {
       yield* [];
-      throw new OutOfBudgetError();
+      throw new ReplyRefusedError("budget");
     });
     const events = await run(deps({ chatModel: outOfBudget }), request([user("死にたい")]));
     expect(events.at(-1)).toEqual({ type: "error", code: "resting_crisis" });

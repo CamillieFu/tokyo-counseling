@@ -24,7 +24,7 @@ import { CRISIS_CATEGORIES } from "@/core/safety/rules";
 import { admissionFor, type Priority } from "@/core/spend/budget";
 import { selectResources, type SupportResource } from "@/core/support/resource";
 import {
-  OutOfBudgetError,
+  ReplyRefusedError,
   type CallBudget,
   type ChatModel,
   type ChatModelEvent,
@@ -292,9 +292,12 @@ export async function sendMessage(
   const modelMessages = messagesForModel(request.messages, (message) =>
     deps.signer.verifyReply(state.cid, message.content, message.sig),
   );
-  // An unknown network shares one bucket for the slowdown and the reserve's caps, so a missing address
-  // can't reset them; the network rate limit above still skips it, to not stop everyone at once.
+  // An unknown network shares one bucket for the reserve's network caps, so a missing address can't
+  // reset them (each conversation's own cap still holds). Slowdowns go per conversation instead: one
+  // bucket of 4 a minute would stop everyone behind a misconfigured proxy.
   const network = input.networkKey ?? UNKNOWN_NETWORK;
+  const slowdownKey = (scope: string) =>
+    input.networkKey === null ? `${scope}:${state.cid}` : `${scope}:net:${input.networkKey}`;
   const budgetFor = (priority: Priority): CallBudget => ({
     priority,
     conversationId: state.cid,
@@ -313,30 +316,30 @@ export async function sendMessage(
   const admission = admissionFor(deps.spend.shareUsedToday(), priority);
   let screened: ClassifierResult | undefined;
   if (admission === "rest") {
-    // Messages to a resting page are slowed per network, so they can't use up the safety check's share.
-    const resting = await consumeWithFallback(
+    const restingPage = (): SendMessageResult => ({
+      kind: "resting",
+      support: everyContactFor(deps.supportResources, state, english),
+      state: deps.signer.issue(state),
+    });
+    // Messages to a resting page are slowed per network, so they can't use up the safety check's share;
+    // one past the limit gets the same resting page and every contact, just without a check (06 §8).
+    const slowed = await consumeWithFallback(
       deps,
-      [{ key: `rest:net:${network}`, windows: SLOWDOWN_LIMITS }],
+      [{ key: slowdownKey("rest"), windows: SLOWDOWN_LIMITS }],
       now,
     );
-    if (!resting.allowed) return slowedDown(resting.retryAfterSeconds);
+    if (!slowed.allowed) return restingPage();
     // The safety check still runs (from its own share of the reserve): a crisis in words the rules
     // don't catch must still reach the reserve, not a resting page. It goes as crisis for the gate's
     // rate and concurrency limits, so a busy instance can't skip it.
     screened = await classifyWithin(deps.classifier, modelMessages, signal, budgetFor("crisis"));
     state = addSignals(classifierSignals(screened));
-    if (state.flags.length === 0) {
-      return {
-        kind: "resting",
-        support: everyContactFor(deps.supportResources, state, english),
-        state: deps.signer.issue(state),
-      };
-    }
+    if (state.flags.length === 0) return restingPage();
     priority = "crisis";
   }
   if (admission === "throttle") {
     // A new conversation is slowed per network, so dropping the token doesn't start a fresh allowance.
-    const key = priority === "new" ? `slow:net:${network}` : `slow:${state.cid}`;
+    const key = priority === "new" ? slowdownKey("slow") : `slow:${state.cid}`;
     const slow = await consumeWithFallback(deps, [{ key, windows: SLOWDOWN_LIMITS }], now);
     if (!slow.allowed) return slowedDown(slow.retryAfterSeconds);
   }
@@ -408,7 +411,7 @@ export async function sendMessage(
     let retriedAsCrisis = false;
     type Step =
       | { kind: "model"; result: IteratorResult<ChatModelEvent> }
-      | { kind: "failed"; outOfBudget?: true }
+      | { kind: "failed"; refused?: ReplyRefusedError["reason"] }
       | { kind: "classified"; result: ClassifierResult };
     const stallMs = deps.modelStallMs ?? MODEL_STALL_MS;
     /**
@@ -430,7 +433,9 @@ export async function sendMessage(
           (result) => settle({ kind: "model", result }),
           (error: unknown) =>
             settle(
-              error instanceof OutOfBudgetError ? { kind: "failed", outOfBudget: true } : { kind: "failed" },
+              error instanceof ReplyRefusedError
+                ? { kind: "failed", refused: error.reason }
+                : { kind: "failed" },
             ),
         );
       });
@@ -454,21 +459,16 @@ export async function sendMessage(
         if (step.kind === "failed") {
           if (signal.aborted) return; // the person left; nobody is listening
           yield* classifierSupport();
-          if (
-            step.outOfBudget &&
-            budget.priority !== "crisis" &&
-            state.flags.length > 0 &&
-            !retriedAsCrisis
-          ) {
+          if (step.refused && budget.priority !== "crisis" && state.flags.length > 0 && !retriedAsCrisis) {
             // The classifier found a crisis the rules missed, after the reply was refused as an ordinary
-            // one: try once more as a crisis reply, which may use the reserve.
+            // one: try once more as a crisis reply, which may use the reserve and the crisis share.
             retriedAsCrisis = true;
             await closeWithin(iterator, CLOSE_WAIT_MS);
             iterator = openReply(budgetFor("crisis"));
             pending = nextStep();
             continue;
           }
-          if (step.outOfBudget) {
+          if (step.refused === "budget") {
             // The budget, not the connection: every contact, and calm words that don't invite retries.
             const every = everyContactFor(deps.supportResources, state, english);
             yield {

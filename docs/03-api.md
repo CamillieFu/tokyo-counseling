@@ -235,8 +235,8 @@ Every error body is `{ "error": { "code": "<code>" } }`, plus, where it applies,
 | 422 | `unsafe_note` | A memory note contains crisis details or methods | The support card, and a gentle explanation |
 | 429 | `rate_limited` | Too many requests; includes `Retry-After` | 「少し間をおいてから、また話しかけてね」 |
 | 502 / 503 | `upstream_unavailable` | Claude unavailable | 「いまうまくつながりません」. Support contacts stay reachable. |
-| 503 | `resting` | The day's AI budget is used up for this kind of request (06 §8). Also sent in the stream as an `error` event, after a `support` event with every contact, if the budget can't pay for the reply. | 「今日はたくさんの人が話していて、陽だまりはいま新しいお話を受けられません。朝9時ごろには、また話せるようになります。「話せる場所」の窓口には、いまも連絡できます」, every contact for the person's language and age, a note that the message is still in the box, no Retry. A crisis conversation never gets this. |
-| (stream) | `resting_crisis` | A crisis conversation has used its share of the reserve (06 §8) | 「いまは陽だまりから返事ができなくなっています。あなたのせいではありません。あなたの話を聞いてくれる人が、ほかにもいます。よければ、「話せる場所」の窓口に連絡してみてください」, plus a line about chat contacts when one is shown; every contact, no Retry. |
+| 503 | `resting` | The day's AI budget is used up for this kind of request (06 §8). Also sent in the stream as an `error` event, after a `support` event with every contact, if the budget can't pay for the reply. | 「今日はたくさんの人が話していて、陽だまりはいまお返事ができません。日本時間の朝9時に、また話せるようになります。「話せる場所」の窓口には、いまも連絡できます」, every contact for the person's language and age, a note that the message is still in the box, no Retry. A crisis conversation never gets this. |
+| (stream) | `resting_crisis` | A crisis conversation has used its share of the reserve (06 §8) | 「いまは陽だまりから返事ができなくなっています。あなたのせいではありません。あなたの話を聞いてくれる人が、ほかにもいます。よければ、「話せる場所」の窓口に連絡してみてください。いま、つらくて危ないと感じているなら、ためらわずに連絡してください」, plus a line about chat contacts when one is shown; every contact, no Retry. |
 | 500 | `internal` | Anything else | Same as above |
 
 **Someone else's note or step returns 404, not 403,** so the API never confirms that an ID exists.
@@ -288,7 +288,7 @@ Layers 3 and 4 make the worst case **calculable**. Layer 3 includes a **daily do
   - Crisis-flagged conversations continue into the 10% reserve.
   - A reply that has started always finishes.
   - The classifier checks every message before anyone is shown the resting page; messages to the resting page are slowed to 4 a minute per network first.
-  - The resting page says honestly that Hidamari can't take new chats until about 9:00 Japan time, and shows every contact for the person's language and age.
+  - The resting page says honestly that Hidamari can reply again at 9:00 Japan time, and shows every contact for the person's language and age. A message past the resting page's limit (4 a minute per network) gets the same page.
   - If a connection fails while the card is showing, the message points to the contacts first and keeps Retry.
 - **If the monthly spending limit is reached,** the chat shows a static support page (all verified contacts, the 「話せる場所」 list and a calm explanation) instead of an error.
 

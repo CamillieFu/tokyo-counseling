@@ -11,11 +11,15 @@ export interface CallBudget {
   networkKey: string | null;
 }
 
-/** The day's AI budget can't pay for this reply: the turn ends calmly, never as a connection error. */
-export class OutOfBudgetError extends Error {
-  constructor() {
-    super("The day's AI budget can't pay for this reply");
-    this.name = "OutOfBudgetError";
+/**
+ * The spending gate refused the reply before it started: `budget` when the day's AI budget can't pay
+ * for it (the turn ends calmly, never as a connection error), `busy` when the instance's rate or
+ * concurrency limits are full. Either way a crisis reply may still get through where this one didn't.
+ */
+export class ReplyRefusedError extends Error {
+  constructor(readonly reason: "budget" | "busy") {
+    super(`The reply was refused by the spending gate (${reason})`);
+    this.name = "ReplyRefusedError";
   }
 }
 

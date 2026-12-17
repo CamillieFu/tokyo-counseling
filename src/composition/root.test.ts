@@ -78,7 +78,7 @@ describe("buildRoot", () => {
   it.each([
     ["ANTHROPIC_MAX_CONCURRENT", "2", 3],
     ["ANTHROPIC_MAX_CONCURRENT", "4.5", 3],
-    ["ANTHROPIC_ATTEMPTS_PER_MIN", "9", 10],
+    ["ANTHROPIC_ATTEMPTS_PER_MIN", "19", 20],
     ["ANTHROPIC_MAX_TASKS", "0", 1],
   ])("refuses %s=%s, which would refuse every call that isn't a crisis", (name, value, min) => {
     expect(() => buildRoot({ ...LOCAL, ANTHROPIC_API_KEY: "sk-ant-test", [name]: value })).toThrow(
@@ -92,7 +92,7 @@ describe("buildRoot", () => {
         ...LOCAL,
         ANTHROPIC_API_KEY: "sk-ant-test",
         ANTHROPIC_MAX_CONCURRENT: "3",
-        ANTHROPIC_ATTEMPTS_PER_MIN: "10",
+        ANTHROPIC_ATTEMPTS_PER_MIN: "20",
       }),
     ).not.toThrow();
   });

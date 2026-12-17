@@ -11,7 +11,7 @@ import type { AnthropicCalls } from "@/adapters/anthropic/client";
 import { GateClosedError } from "@/adapters/anthropic/gated";
 import { failureKind } from "@/adapters/anthropic/errors";
 import { conversationAsData, createAnthropicSafetyClassifier } from "@/adapters/anthropic/safety-classifier";
-import { OutOfBudgetError, type ChatModelEvent, type ChatModelInput } from "@/ports/chat-model";
+import { ReplyRefusedError, type ChatModelEvent, type ChatModelInput } from "@/ports/chat-model";
 import type { Metrics } from "@/ports/metrics";
 import { CLASSIFIER_TIMEOUT_MS } from "@/ports/safety-classifier";
 
@@ -155,16 +155,22 @@ describe("Anthropic chat model", () => {
     expect(quiet.count).not.toHaveBeenCalled();
   });
 
-  it("reports a budget refusal as out of budget, so the person sees calm words, not a connection error", async () => {
-    const refused = (reason: "budget" | "rate"): AnthropicCalls => ({
-      stream: vi.fn(async () => Promise.reject(new GateClosedError(reason))),
-      create: vi.fn(),
-    });
-    await expect(collect(chatModel(refused("budget")).stream(input()))).rejects.toBeInstanceOf(
-      OutOfBudgetError,
-    );
-    await expect(collect(chatModel(refused("rate")).stream(input()))).rejects.toBeInstanceOf(GateClosedError);
-  });
+  it.each([
+    ["budget", "budget"],
+    ["rate", "busy"],
+    ["concurrency", "busy"],
+  ] as const)(
+    "reports a gate refusal for %s as refused (%s), not a connection error",
+    async (gate, reason) => {
+      const refused: AnthropicCalls = {
+        stream: vi.fn(async () => Promise.reject(new GateClosedError(gate))),
+        create: vi.fn(),
+      };
+      await expect(collect(chatModel(refused).stream(input()))).rejects.toEqual(
+        new ReplyRefusedError(reason),
+      );
+    },
+  );
 
   it("lets an error thrown mid-stream propagate, after the text that arrived", async () => {
     const calls = streamOf([textDelta("a"), textDelta("b"), stopWith("end_turn")], 1);

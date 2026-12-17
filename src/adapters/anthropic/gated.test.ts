@@ -10,6 +10,7 @@ import {
   type GatedOptions,
 } from "@/adapters/anthropic/gated";
 import { createMemorySpendLedger } from "@/adapters/memory/memory-spend-ledger";
+import { APIConnectionTimeoutError, APIError, APIUserAbortError } from "@anthropic-ai/sdk";
 import {
   CONVERSATION_RESERVE_SHARE,
   NETWORK_RESERVE_SHARE,
@@ -127,6 +128,42 @@ describe("GatedAnthropic: charging", () => {
     expect(ledger.spentToday(NOW)).toBeCloseTo(0.002 + 0.004);
   });
 
+  it.each([
+    ["a timeout", new APIConnectionTimeoutError(), true],
+    ["an abort after sending", new APIUserAbortError(), true],
+    ["a server error", new APIError(529, undefined, "overloaded", new Headers()), true],
+    ["a rejection before processing", new APIError(429, undefined, "rate limited", new Headers()), false],
+    ["a bad request", new APIError(400, undefined, "bad", new Headers()), false],
+  ])("charges a failed call after %s: input estimate %s", async (_name, error, charged) => {
+    const { gate, ledger, calls } = gateAt(0);
+    vi.mocked(calls.create).mockRejectedValueOnce(error);
+    vi.mocked(calls.stream).mockRejectedValueOnce(error);
+    await expect(gate.create(params, opts())).rejects.toBe(error);
+    await expect(gate.stream(params, opts())).rejects.toBe(error);
+    expect(ledger.spentToday(NOW)).toBeCloseTo(charged ? 2 * HOLD_INPUT : 0);
+    expect(gate.shareUsedToday()).toBeCloseTo(charged ? (2 * HOLD_INPUT) / SHARED : 0);
+  });
+
+  it("releases an unread stream that is thrown into, and survives a request that fails to close", async () => {
+    const calls = fakeCalls();
+    vi.mocked(calls.stream).mockImplementationOnce(
+      async () =>
+        ({
+          [Symbol.asyncIterator]: () => ({
+            next: vi.fn(),
+            return: () => {
+              throw new Error("already closed");
+            },
+          }),
+        }) as unknown as AsyncIterable<RawMessageStreamEvent>,
+    );
+    const { gate, ledger } = gateAt(0, calls);
+    const unread = (await gate.stream(params, opts()))[Symbol.asyncIterator]();
+    await expect(unread.throw?.(new Error("stop"))).rejects.toThrow("stop");
+    expect(ledger.spentToday(NOW)).toBeCloseTo(HOLD_INPUT);
+    expect(gate.shareUsedToday()).toBeCloseTo(HOLD_INPUT / SHARED);
+  });
+
   it("charges a stream that never reported its input at the input's estimate", async () => {
     const { gate, ledger } = gateAt(0, fakeCalls([]));
     await drain(await gate.stream(params, opts()));
@@ -240,6 +277,23 @@ describe("GatedAnthropic: the budget", () => {
     await expect(gate.stream(params, opts("crisis", "fresh", "n2"))).resolves.toBeDefined();
   });
 
+  it("counts running replies against the network cap, so many conversations at once can't pass it", async () => {
+    const { gate } = gateAt(SHARED);
+    const running = [];
+    for (let i = 0; i < 100; i += 1) {
+      try {
+        running.push(await gate.stream(params, opts("crisis", `c${i}`, "n1")));
+      } catch (error) {
+        expect(error).toEqual(new GateClosedError("budget"));
+        break;
+      }
+    }
+    // Every running hold is counted: the network's holds stay within one reply of its cap.
+    expect(running.length * HOLD - NETWORK_CAP).toBeLessThan(HOLD);
+    expect(running.length).toBeGreaterThan(1);
+    for (const stream of running) await drain(stream);
+  });
+
   it("runs one reserve reply at a time per conversation, while others on its network go on", async () => {
     const { gate } = gateAt(SHARED);
     const running = await gate.stream(params, opts("crisis", "c9", "n1"));
@@ -321,6 +375,16 @@ describe("GatedAnthropic: rate and concurrency", () => {
     vi.mocked(calls.create).mockRejectedValueOnce(new Error("network"));
     await expect(gate.create(params, opts("crisis"))).rejects.toThrow("network");
     await expect(gate.stream(params, opts("crisis"))).resolves.toBeDefined();
-    expect(gate.shareUsedToday()).toBeCloseTo((REPLY_USD + HOLD) / SHARED);
+    // Each failed call is charged its input estimate: it may have been processed.
+    expect(gate.shareUsedToday()).toBeCloseTo((REPLY_USD + 2 * HOLD_INPUT + HOLD) / SHARED);
+  });
+
+  it("keeps an ordinary turn's safety check to the ordinary rate share, leaving room for crisis replies", async () => {
+    const { gate } = gateAt(0, fakeCalls(), { attemptsPerMinute: 20 });
+    for (let i = 0; i < 18; i += 1) await gate.create(params, opts("new", `c${i}`, "n1", "screening"));
+    await expect(gate.create(params, opts("new", "c18", "n1", "screening"))).rejects.toEqual(
+      new GateClosedError("rate"),
+    );
+    await expect(gate.stream(params, { ...opts("crisis", "c19"), maxRetries: 1 })).resolves.toBeDefined();
   });
 });
