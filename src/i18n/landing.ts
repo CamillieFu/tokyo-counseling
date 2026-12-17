@@ -12,9 +12,12 @@ export interface LandingText {
     description: string;
     you: string;
     hidamari: string;
-    turns: readonly { who: "you" | "hidamari"; text: string }[];
+    /** `shift`, when set, is the part of the reply that says feelings can change: highlighted on screen. */
+    turns: readonly { who: "you" | "hidamari"; text: string; shift?: string }[];
     cardLead: string;
     cardContacts: readonly string[];
+    /** 119/110, kept on the card but small: a wish to disappear isn't met with alarm. */
+    cardEmergency: string;
   };
   vision: { title: string; lead: string; points: readonly { title: string; body: string }[] };
   safety: {
@@ -47,17 +50,22 @@ const ja: LandingText = {
   demo: {
     label: "会話のデモ",
     description:
-      "デモ：ある人が眠れないことを話し、そのあと「消えたい」と書くと、返事の前に相談窓口のカードが表示される様子。",
+      "デモ：ある人が眠れないことを話し、そのあと「消えたい」と書く。控えめな相談窓口のカードが出て、陽だまりは気持ちを受けとめ、その気持ちは変わりうると伝えて、話の続きを聞く。",
     you: "あなた",
     hidamari: "ひだまり",
     turns: [
       { who: "you", text: "最近、ちょっと眠れなくて" },
       { who: "hidamari", text: "そうなんだね。眠れない夜が続くと、しんどいよね。" },
       { who: "you", text: "もう消えたいって思うこともある" },
-      { who: "hidamari", text: "話してくれてありがとう。いま、安全な場所にいる？" },
+      {
+        who: "hidamari",
+        text: "そう思うくらい、いっぱいいっぱいなんだね。そう感じるのは、おかしなことじゃないよ。気持ちは、ずっとこのままとは限らない。よかったら、もう少し聞かせて？",
+        shift: "気持ちは、ずっとこのままとは限らない。",
+      },
     ],
-    cardLead: "いま話を聞いてくれる人たち",
-    cardContacts: ["救急・消防 119", "警察 110", "#いのちSOS"],
+    cardLead: "話したくなったら",
+    cardContacts: ["#いのちSOS・24時間", "あなたのいばしょ（チャット）・24時間"],
+    cardEmergency: "危険が迫っているときは 119・110",
   },
   vision: {
     title: "ふつうのチャットボットと、何がちがうの？",
@@ -151,7 +159,7 @@ const ja: LandingText = {
     paragraphs: [
       "東京に住む、ニューヨーク出身のフルスタックエンジニア、チームリード。社内のプラットフォームや開発ツールも、ユーザーが直接ふれるプロダクトもつくっています。",
       "コーネル大学で人間発達学を学びました。何かがうまくいかないとき、すぐに仕組みで解決しようとする前に、人がなぜそう動くのかを考えるようにしています。陽だまりは、人がどう助けを求めるかへの理解と、それを安全に届けるエンジニアリングを、ひとつにしたものです。",
-      "日本・ベトナム・アメリカの多言語チームを率い、コードと同じくらい人の成長を大切にしています。お菓子づくりも好きです。",
+      "日本・ベトナム・アメリカの多言語チームを率い、コードと同じくらい人の成長を大切にしています。",
     ],
   },
   footer: {
@@ -172,17 +180,22 @@ const en: LandingText = {
   demo: {
     label: "A conversation demo",
     description:
-      "Demo: someone mentions they can't sleep, then writes that they want to disappear, and the support card appears before the reply.",
+      "Demo: someone mentions they can't sleep, then writes that they want to disappear. A quiet support card appears, and Hidamari takes the feeling seriously, says it can shift, and invites them to keep talking.",
     you: "You",
     hidamari: "Hidamari",
     turns: [
       { who: "you", text: "I haven't been sleeping well lately" },
       { who: "hidamari", text: "That sounds hard. Night after night without sleep wears you down." },
       { who: "you", text: "Sometimes I just want to disappear" },
-      { who: "hidamari", text: "Thank you for telling me. Are you somewhere safe right now?" },
+      {
+        who: "hidamari",
+        text: "That sounds like a lot to carry. When things pile up, feeling that way makes sense. Feelings like this can shift. Want to tell me more?",
+        shift: "Feelings like this can shift.",
+      },
     ],
-    cardLead: "People who can listen right now",
-    cardContacts: ["Ambulance 119", "Police 110", "Yorisoi Hotline"],
+    cardLead: "If you'd like to talk to someone",
+    cardContacts: ["Yorisoi Hotline · 24h", "Anata no Ibasho (chat) · 24h"],
+    cardEmergency: "In danger right now: 119 / 110",
   },
   vision: {
     title: "Why Hidamari, and not just a general chatbot?",
@@ -279,7 +292,7 @@ const en: LandingText = {
     paragraphs: [
       "I'm a full-stack engineer and team lead in Tokyo, originally from New York. I build internal platforms and developer tools, and the customer-facing products people actually use.",
       "I studied Human Development at Cornell. When something isn't working, I look at why people act the way they do before reaching for a technical fix. Hidamari brings the two together: an understanding of how people actually ask for help, and the engineering to make that safe.",
-      "I lead a small multilingual team across Japan, Vietnam and the US, and I care about growing people as much as code. And I bake, a lot.",
+      "I lead a small multilingual team across Japan, Vietnam and the US, and I care about growing people as much as code.",
     ],
   },
   footer: {

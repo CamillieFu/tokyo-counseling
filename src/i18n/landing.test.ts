@@ -32,10 +32,18 @@ describe("the landing page in both languages", () => {
     }
   });
 
-  it("starts the demo's card with the emergency numbers", () => {
+  it("keeps 119 and 110 on the demo's card, in small print after the listening lines", () => {
     for (const text of [ja, en]) {
-      expect(text.demo.cardContacts[0]).toContain("119");
-      expect(text.demo.cardContacts[1]).toContain("110");
+      expect(text.demo.cardEmergency).toMatch(/119.*110/);
+      expect(text.demo.cardContacts.join()).not.toMatch(/119|110/);
+    }
+  });
+
+  it("has the reply say feelings can shift, and highlights exactly that part", () => {
+    for (const text of [ja, en]) {
+      const reply = text.demo.turns[CARD_AFTER];
+      expect(reply?.shift).toBeTruthy();
+      expect(reply?.text).toContain(reply?.shift);
     }
   });
 });
