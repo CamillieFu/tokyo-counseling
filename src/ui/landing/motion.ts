@@ -66,3 +66,16 @@ export function useSeen(target: RefObject<HTMLElement | null>): boolean {
   }, [target]);
   return seen;
 }
+
+/** True while `target` is on screen (unlike useSeen, it turns false again when it leaves). */
+export function useOnScreen(target: RefObject<HTMLElement | null>): boolean {
+  const [onScreen, setOnScreen] = useState(false);
+  useEffect(() => {
+    const element = target.current;
+    if (!element || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(([entry]) => setOnScreen(entry?.isIntersecting ?? false));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [target]);
+  return onScreen;
+}

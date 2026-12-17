@@ -39,8 +39,8 @@ test("with reduced motion, everything is there at once: the whole demo, the fina
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/about");
   await expect(page.locator("[data-shown=false]")).toHaveCount(0);
-  await page.getByText("ユニットテスト").scrollIntoViewIfNeeded();
-  await expect(page.locator("dd").first()).toContainText("780+");
+  await page.getByText("危機のために取っておく、1日の予算").scrollIntoViewIfNeeded();
+  await expect(page.locator("dd").nth(1)).toContainText("10%");
   const { violations } = await new AxeBuilder({ page }).analyze();
   const serious = violations.filter((v) => v.impact === "serious" || v.impact === "critical");
   expect(serious.map((v) => `${v.id}: ${v.help} (${v.nodes.length})`)).toEqual([]);
@@ -64,4 +64,40 @@ test("after the logo, a quick exit still leaves no Hidamari page for Back to ret
   await expect(page).toHaveURL(/tenki\.jp/);
   await page.goBack();
   await expect(page).not.toHaveURL(/localhost|127\.0\.0\.1/);
+});
+
+test.describe("on a wide screen", () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test("the pinned phone acts out the step in the middle of the screen", async ({ page }) => {
+    await page.goto("/about?lang=en");
+    const stage = page.locator("div[data-step]");
+    const step = (n: number) => page.locator(`li[data-step="${n}"]`);
+    await step(1).scrollIntoViewIfNeeded();
+    await step(1).evaluate((element) => element.scrollIntoView({ block: "center" }));
+    await expect(step(1)).toHaveAttribute("data-active", "true");
+    await expect(stage).toHaveAttribute("data-step", "1");
+    await step(3).evaluate((element) => element.scrollIntoView({ block: "center" }));
+    await expect(stage).toHaveAttribute("data-step", "3");
+    await expect(step(1)).toHaveAttribute("data-active", "false");
+  });
+});
+
+test.describe("on a wide screen, with reduced motion", () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test("every safety step stays fully readable (none dimmed)", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/about?lang=en");
+    for (const step of await page.locator("li[data-step]").all())
+      await expect(step).toHaveCSS("opacity", "1");
+  });
+});
+
+test("check-ins: all three scenes are there, and the notification gives nothing away", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/about?lang=en");
+  const section = page.getByRole("region", { name: "Little steps, remembered" });
+  await expect(section.getByText("Time for a breather?", { exact: true })).toBeVisible();
+  await expect(section.getByText(/How did it go\? Either way is okay\./)).toBeVisible();
 });

@@ -1,0 +1,175 @@
+/* "What happens to one message", told as the page scrolls. On a phone the steps stand alone; on a
+   wide screen a phone stays pinned beside them and acts out the step in the middle of the screen. */
+
+.story {
+  display: grid;
+  gap: var(--space-8);
+}
+
+.stage {
+  display: none;
+}
+
+@media (min-width: 56rem) {
+  .story {
+    grid-template-columns: minmax(18rem, 22rem) 1fr;
+    gap: calc(var(--space-8) * 2);
+    align-items: start;
+  }
+
+  .stage {
+    position: sticky;
+    top: calc(50vh - 13rem);
+    display: block;
+  }
+
+  /* Room to scroll through each step, the last one included, while the phone stays put. */
+  .steps {
+    padding-block: 10vh 24vh;
+  }
+
+  .steps > li {
+    min-height: 38vh;
+    align-content: center;
+  }
+}
+
+.phone {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 26rem;
+  padding: var(--space-6) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-frame);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+}
+
+.you,
+.reply {
+  max-width: 85%;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-lg);
+}
+
+.you {
+  align-self: flex-end;
+  border-bottom-right-radius: var(--space-1);
+  background: var(--color-bubble-user);
+}
+
+.reply {
+  align-self: flex-start;
+  border-bottom-left-radius: var(--space-1);
+  background: var(--color-bg);
+}
+
+.lanes {
+  display: flex;
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+.lane {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-bg);
+  font-family: ui-monospace, monospace;
+  font-size: 0.8125rem;
+}
+
+.tick {
+  color: var(--color-accent);
+  font-weight: 700;
+}
+
+.card {
+  display: grid;
+  gap: 2px;
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid var(--color-accent);
+  border-radius: var(--radius-sm);
+  background: var(--color-support-bg);
+  font-size: 0.8125rem;
+}
+
+.card span {
+  color: var(--color-accent);
+  font-weight: 600;
+}
+
+.card small {
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+}
+
+/* The step being acted out is lit; the others rest. */
+.steps > li {
+  transition: opacity 0.4s ease;
+}
+
+/* Only while it's moving: with reduced motion or without JavaScript, every step stays fully readable. */
+@media (min-width: 56rem) and (prefers-reduced-motion: no-preference) {
+  :global([data-ready]) .steps > li[data-active="false"] {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .you,
+  .lanes,
+  .card,
+  .reply {
+    transition:
+      opacity 0.5s ease,
+      transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .phone [data-on="false"] {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+
+  .card[data-on="false"] {
+    transform: translateX(-16px);
+  }
+
+  /* Both readers scan, then tick: the check stays once it's done. */
+  .tick {
+    opacity: 0;
+    transition: opacity 0.3s ease 0.9s;
+  }
+
+  .lane[data-checked="true"] .tick {
+    opacity: 1;
+  }
+
+  .lane[data-scanning="true"]::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      90deg,
+      transparent,
+      color-mix(in srgb, var(--color-accent) 30%, transparent),
+      transparent
+    );
+    transform: translateX(-100%);
+    animation: scan 1.2s ease-in-out infinite;
+  }
+}
+
+@keyframes scan {
+  to {
+    transform: translateX(100%);
+  }
+}

@@ -1,9 +1,11 @@
 /* The landing page (/about). Tokens only (tokens.css); every animation sits behind
    prefers-reduced-motion: no-preference, so reduced motion gets a still, complete page (NFR-U2). */
 
+/* See-through: the sky behind it (SunSky) is the background. */
 .page {
+  position: relative;
+  isolation: isolate;
   min-height: 100dvh;
-  background: var(--color-bg);
   overflow-x: clip;
 }
 
@@ -140,11 +142,7 @@
   left: -15%;
   width: 70vmax;
   height: 70vmax;
-  background: radial-gradient(
-    circle,
-    color-mix(in srgb, var(--color-accent) 35%, transparent),
-    transparent 65%
-  );
+  background: radial-gradient(circle, color-mix(in srgb, var(--color-sun) 35%, transparent), transparent 65%);
 }
 
 .glowB {
@@ -178,6 +176,27 @@
 
   .heroSun {
     animation: breathe 6s ease-in-out infinite;
+  }
+}
+
+/* A patch of sunlight that follows the mouse across the hero (Hero.tsx sets its position). */
+.cursorLight {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 36rem;
+  height: 36rem;
+  margin: -18rem 0 0 -18rem;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--color-sun) 22%, transparent), transparent 65%);
+  opacity: 0;
+  transform: translate(var(--light-x, 50%), var(--light-y, 50%));
+  transition: opacity 0.6s ease;
+}
+
+@media (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .hero:hover .cursorLight {
+    opacity: 1;
   }
 }
 
@@ -235,6 +254,34 @@
   letter-spacing: 0.08em;
 }
 
+.titleLine {
+  display: block;
+}
+
+.titleChar {
+  display: inline-block;
+}
+
+/* An English word never breaks in the middle, even though its letters are separate boxes. */
+.titleWord {
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .titleChar {
+    animation: write-in 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+    animation-delay: calc(0.2s + var(--i) * 45ms);
+  }
+}
+
+@keyframes write-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.4em);
+    filter: blur(4px);
+  }
+}
+
 .heroTitle {
   margin: 0;
   font-size: clamp(1.75rem, 6vw, 3rem);
@@ -250,104 +297,6 @@
   font-size: var(--text-lg);
 }
 
-/* The demo: a small phone-like window; every message has its slot from the start, so nothing jumps. */
-
-.demo {
-  justify-self: center;
-  width: min(100%, 24rem);
-}
-
-.demoWindow {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-6) var(--space-4);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-xl);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-frame);
-  font-size: var(--text-sm);
-  line-height: 1.6;
-}
-
-.demoYou,
-.demoHidamari {
-  max-width: 85%;
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-lg);
-}
-
-.demoYou {
-  align-self: flex-end;
-  border-bottom-right-radius: var(--space-1);
-  background: var(--color-bubble-user);
-}
-
-.demoHidamari {
-  align-self: flex-start;
-  border-bottom-left-radius: var(--space-1);
-  background: var(--color-bg);
-}
-
-.demoCard {
-  order: 3; /* before the last reply: the card comes first */
-  padding: var(--space-2) var(--space-3);
-  border-left: 3px solid var(--color-accent);
-  font-size: 0.8125rem;
-  border-radius: var(--radius-sm);
-  background: var(--color-support-bg);
-}
-
-.demoWindow > :nth-child(4) {
-  order: 4;
-}
-
-/* For a wish to disappear the card stays, but quietly: listening lines first, 119/110 in small print. */
-.demoCard ul {
-  margin: var(--space-1) 0 0;
-  padding: 0;
-  list-style: none;
-  color: var(--color-accent);
-  font-size: 0.8125rem;
-  font-weight: 600;
-}
-
-.demoCard small {
-  display: block;
-  margin-top: var(--space-1);
-  color: var(--color-text-muted);
-  font-size: 0.75rem;
-}
-
-/* The line that matters: feelings can shift. A soft wash of sunlight behind it. */
-.shift {
-  padding: 0 0.15em;
-  border-radius: 0.25em;
-  background: linear-gradient(transparent 45%, color-mix(in srgb, var(--color-accent) 28%, transparent) 45%);
-  color: inherit;
-  font-weight: 700;
-  box-decoration-break: clone;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .demoYou,
-  .demoHidamari,
-  .demoCard {
-    transition:
-      opacity 0.5s ease,
-      transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
-  }
-
-  .demo [data-shown="false"] {
-    opacity: 0;
-    transform: translateY(10px) scale(0.98);
-  }
-
-  .demoCard[data-shown="false"] {
-    transform: translateX(-16px);
-  }
-}
-
 /* ---------- Sections and scroll reveals ---------- */
 
 .section {
@@ -360,7 +309,7 @@
 }
 
 .tinted {
-  background: var(--color-surface);
+  background: color-mix(in srgb, var(--color-surface) 72%, transparent);
 }
 
 .sectionTitle {
@@ -497,48 +446,6 @@
   box-shadow: 0 0 0 6px var(--color-surface);
 }
 
-.lanes {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin-top: var(--space-3);
-}
-
-.lane {
-  position: relative;
-  overflow: hidden;
-  padding: var(--space-1) var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: 999px;
-  background: var(--color-bg);
-  font-family: ui-monospace, monospace;
-  font-size: var(--text-sm);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  /* Both readers scan the same message at the same time. */
-  .lane::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(
-      90deg,
-      transparent,
-      color-mix(in srgb, var(--color-accent) 25%, transparent),
-      transparent
-    );
-    transform: translateX(-100%);
-    animation: scan 2.4s ease-in-out infinite;
-  }
-}
-
-@keyframes scan {
-  60%,
-  100% {
-    transform: translateX(100%);
-  }
-}
-
 .extras {
   display: grid;
   gap: var(--space-4);
@@ -560,6 +467,47 @@
 }
 
 /* How it's built: the layers with a request travelling down them, counters, the stack. */
+
+/* What makes it interesting: six short cards, three across on a wide screen. */
+.highlights {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0 auto var(--space-8);
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 40rem) {
+  .highlights {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (min-width: 64rem) {
+  .highlights {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+.highlight {
+  padding: var(--space-6);
+  border-top: 3px solid var(--color-accent);
+  border-radius: var(--radius-sm) var(--radius-sm) var(--radius-lg) var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-soft);
+}
+
+.highlight h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-lg);
+  line-height: 1.5;
+}
+
+.highlight p {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
 
 .builtGrid {
   display: grid;
@@ -723,9 +671,34 @@
   max-width: 42rem;
 }
 
+.founderCard {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.founderAvatar {
+  display: inline-flex;
+  border-radius: 50%;
+  box-shadow: var(--shadow-soft);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* A small hello when you point at her. */
+  .founderAvatar {
+    transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  .founderAvatar:hover {
+    transform: rotate(-6deg) scale(1.06);
+  }
+}
+
 .founderName {
-  margin: 0 0 var(--space-4);
+  margin: 0;
   color: var(--color-accent);
+  font-size: var(--text-lg);
   font-weight: 700;
 }
 

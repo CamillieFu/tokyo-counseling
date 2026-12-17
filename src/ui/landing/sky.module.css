@@ -1,0 +1,114 @@
+/* Behind the whole page: morning light turning to evening as it scrolls, and a soft sun crossing the
+   sky. Two nested elements trace the arc: one moves across at a steady pace, the other rises and sets
+   with easing. Scroll-driven (no JavaScript); otherwise, and with reduced motion, a still morning. */
+
+.sky {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--color-bg);
+}
+
+.morning,
+.evening {
+  position: absolute;
+  inset: 0;
+}
+
+.morning {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--color-support-bg) 70%, var(--color-bg)),
+    var(--color-bg) 70%
+  );
+}
+
+.evening {
+  opacity: 0;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--color-dusk) 50%, var(--color-bg)),
+    color-mix(in srgb, var(--color-dusk) 35%, var(--color-bg)) 55%,
+    var(--color-bg)
+  );
+}
+
+.across {
+  position: absolute;
+  inset: 0;
+  display: none;
+}
+
+.upDown {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 64vmin;
+  height: 64vmin;
+  margin: -32vmin 0 0 -32vmin;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--color-sun) 55%, transparent),
+    color-mix(in srgb, var(--color-sun) 22%, transparent) 30%,
+    transparent 68%
+  );
+}
+
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .evening {
+      animation: dusk linear both;
+      animation-timeline: scroll(root);
+    }
+
+    .across {
+      display: block;
+      animation: across linear both;
+      animation-timeline: scroll(root);
+    }
+
+    .upDown {
+      animation: rise-and-set linear both;
+      animation-timeline: scroll(root);
+    }
+  }
+}
+
+@keyframes dusk {
+  40% {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes across {
+  from {
+    transform: translateX(8vw);
+  }
+
+  to {
+    transform: translateX(92vw);
+  }
+}
+
+@keyframes rise-and-set {
+  0% {
+    transform: translateY(70vh);
+    animation-timing-function: cubic-bezier(0.33, 1, 0.68, 1);
+  }
+
+  50% {
+    transform: translateY(14vh);
+    animation-timing-function: cubic-bezier(0.32, 0, 0.67, 0);
+  }
+
+  100% {
+    transform: translateY(78vh) scale(1.15);
+  }
+}

@@ -14,6 +14,8 @@ describe("the landing page in both languages", () => {
       text.vision.points.length,
       text.safety.steps.length,
       text.safety.extras.length,
+      text.safety.lanes.length,
+      text.checkIn.points.length,
       text.built.layers.length,
       text.built.stats.length,
       text.founder.paragraphs.length,
@@ -36,6 +38,22 @@ describe("the landing page in both languages", () => {
     for (const text of [ja, en]) {
       expect(text.demo.cardEmergency).toMatch(/119.*110/);
       expect(text.demo.cardContacts.join()).not.toMatch(/119|110/);
+    }
+  });
+
+  it("keeps the check-in notification free of what was talked about (FR12.5)", () => {
+    // Japanese by two-character pieces, English by words: the notice shares none with the step itself.
+    const pieces = (value: string, ja: boolean) =>
+      ja
+        ? new Set([...value].slice(0, -1).map((char, index) => char + [...value][index + 1]))
+        : new Set(value.toLowerCase().match(/[a-z]{4,}/g) ?? []);
+    for (const [text, ja] of [
+      [LANDING.ja, true],
+      [LANDING.en, false],
+    ] as const) {
+      const notice = pieces(text.checkIn.later.notice, ja);
+      const content = pieces(text.checkIn.today.saved, ja);
+      expect([...notice].filter((piece) => content.has(piece))).toEqual([]);
     }
   });
 

@@ -7,7 +7,15 @@ import { boundaries } from "./eslint.boundaries.mjs";
 const config = [
   {
     name: "hidamari/ignores",
-    ignores: [".next/**", "out/**", "coverage/**", "node_modules/**", "infra/**", "next-env.d.ts"],
+    ignores: [
+      ".next/**",
+      "out/**",
+      "coverage/**",
+      "node_modules/**",
+      "infra/**",
+      "next-env.d.ts",
+      ".claude/**",
+    ],
   },
   ...nextCoreWebVitals,
   ...nextTypeScript,

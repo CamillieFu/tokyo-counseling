@@ -1,7 +1,7 @@
 import type { Locale } from "@/core/contracts/chat";
 
-// The landing page's words (/about), in both languages. Every claim here must be true of the code: the
-// numbers are checked against the repository by scripts/landing-facts.test.ts.
+// The landing page's words (/about), in both languages. It describes Hidamari as designed (docs/01), check-ins
+// included; the safety claims must match the code, and the numbers are checked by scripts/landing-facts.test.ts.
 
 export interface LandingText {
   backToChat: string;
@@ -20,16 +20,31 @@ export interface LandingText {
     cardEmergency: string;
   };
   vision: { title: string; lead: string; points: readonly { title: string; body: string }[] };
+  checkIn: {
+    title: string;
+    lead: string;
+    /** Today: Hidamari offers a step, the person takes it, and it's kept. */
+    today: { when: string; offer: string; accept: string; saved: string };
+    /** Later: a notification that gives nothing away. */
+    later: { when: string; app: string; now: string; notice: string; note: string };
+    /** Next time: it asks, without guilt. */
+    next: { when: string; ask: string; support: string };
+    points: readonly { title: string; body: string }[];
+  };
   safety: {
     title: string;
     lead: string;
     steps: readonly { title: string; body: string }[];
+    /** The two readers, as the pinned phone labels them. */
+    lanes: readonly string[];
     extras: readonly { title: string; body: string }[];
   };
   built: {
     title: string;
     lead: string;
     layers: readonly { name: string; detail: string }[];
+    /** What makes it interesting: safety and privacy built into the architecture. */
+    highlights: readonly { title: string; body: string }[];
     stats: readonly { value: number; suffix?: string; label: string }[];
     stack: readonly string[];
     noKit: string;
@@ -85,7 +100,48 @@ const ja: LandingText = {
       },
       {
         title: "ちいさな一歩を、続けられる",
-        body: "次にやってみる小さな一歩を決めて、次に来たときにそっと振り返る。設定はいりません。（近日公開）",
+        body: "次にやってみる小さな一歩を一緒に決めて、次に来たときにそっと振り返る。できなくても、責めません。",
+      },
+    ],
+  },
+  checkIn: {
+    title: "ちいさな一歩を、覚えておく",
+    lead: "ふつうのチャットは、閉じたら終わり。陽だまりは、一緒に決めたちいさな一歩を覚えていて、あとでそっと声をかけます。",
+    today: {
+      when: "今日",
+      offer:
+        "よかったら、ちいさな一歩をひとつ決めてみない？たとえば「土曜の朝に、お母さんに短いメッセージを送る」とか。",
+      accept: "うん、やってみる",
+      saved: "ちいさな一歩：土曜の朝、お母さんに短いメッセージ",
+    },
+    later: {
+      when: "土曜の朝",
+      app: "陽だまり",
+      now: "いま",
+      notice: "ひと息つきませんか",
+      note: "通知に、話の中身は出ません。",
+    },
+    next: {
+      when: "次に来たとき",
+      ask: "この前の「土曜の朝、お母さんにメッセージ」、どうだった？できても、できなくても、大丈夫だよ。",
+      support: "話せる場所 →",
+    },
+    points: [
+      {
+        title: "「いつ・何を」まで、ちいさく",
+        body: "「〜のときに、〜する」と決めておくと、実行しやすくなることが研究で分かっています。提案するだけで、押しつけません。",
+      },
+      {
+        title: "覚えていて、次に聞く",
+        body: "サインインした大人（18歳以上）が使えます。次に来たときにそっと振り返り、好きな時間に通知を受け取ることもできます。",
+      },
+      {
+        title: "通知に、中身は出さない",
+        body: "通知には、話の中身は出ません。たとえば「ひと息つきませんか」だけ。スマホを見られても、何を話したかは分かりません。",
+      },
+      {
+        title: "できなくても、責めない",
+        body: "一歩を一緒に、もっと小さく直します。見守りサービスではないので、返事がなくても陽だまりは何もできません。そのことも、はっきり伝えます。",
       },
     ],
   },
@@ -107,6 +163,7 @@ const ja: LandingText = {
       },
       { title: "返事が少しずつ届く", body: "安全の原則から組み立てた指示で、落ち着いた短い返事を。" },
     ],
+    lanes: ["ルール", "分類器"],
     extras: [
       {
         title: "すぐ閉じる ×",
@@ -124,7 +181,7 @@ const ja: LandingText = {
   },
   built: {
     title: "どう作られているか",
-    lead: "安全を中心に設計し、すべての変更をテストとレビューで守っています。",
+    lead: "安全とプライバシーは、指示文ではなく、設計そのものに組み込んでいます。",
     layers: [
       { name: "画面", detail: "Next.js 16・React 19・CSS Modules" },
       { name: "API", detail: "NDJSONでストリーミング・署名付きトークン" },
@@ -132,12 +189,37 @@ const ja: LandingText = {
       { name: "ドメイン", detail: "危機ルール・窓口の選び方・予算の計算" },
       { name: "アダプター", detail: "Claude・Valkey・署名・モック" },
     ],
+    highlights: [
+      {
+        title: "安全は、AIの外に",
+        body: "すべてのメッセージを、サーバーでルールと別のAIが確かめます。窓口はAIが書くのではなく、確認済みのリストから。指示文も、原則を集めたライブラリとして、コードと同じようにレビューしています。",
+      },
+      {
+        title: "保存しないのに、ごまかせない",
+        body: "サーバーには何も残しません。会話の安全フラグは署名付き（HMAC）のトークンでブラウザが持ち運び、書き換えることはできず、増えることはあっても消えません。",
+      },
+      {
+        title: "落ちても、窓口は消えない",
+        body: "サーバーが全部止まっても、ファイアウォールに止められても、CDNが静的な相談窓口のページを返します。APIは自分のエラーにその合図（502〜504）を使わないので、取り違えません。",
+      },
+      {
+        title: "危機の人の分は、尽きない予算",
+        body: "1日の上限があり、呼び出しの前に最悪の場合の費用を確保します。10%は危機にある会話のために取っておき、会話ごと・ネットワークごとの上限で、ひとりに使い切られません。",
+      },
+      {
+        title: "中身は、どこにも残らない",
+        body: "メトリクスに出るのは名前とタグだけで、メッセージの中身は出ません。秘密情報はAWS Secrets Managerに。コンテナは非rootで動き、ビルドのたびに脆弱性をスキャンします。",
+      },
+      {
+        title: "境界は、リンターが守る",
+        body: "画面・API・ユースケース・ドメイン・アダプターのモジュラーモノリス。依存のルールはCIで検査され、画面から安全のロジックには直接さわれません。",
+      },
+    ],
     stats: [
-      { value: 780, suffix: "+", label: "ユニットテスト" },
-      { value: 27, label: "安全レビューの会話" },
-      { value: 50, label: "実ブラウザのE2E" },
-      { value: 14, label: "CIのジョブ" },
-      { value: 6, label: "Terraformモジュール" },
+      { value: 0, label: "サーバーに保存するメッセージ" },
+      { value: 10, suffix: "%", label: "危機のために取っておく、1日の予算" },
+      { value: 2, label: "すべてのメッセージを確かめる、独立したチェック" },
+      { value: 27, label: "変更のたびに自動で確かめる、危機の場面" },
     ],
     stack: [
       "TypeScript strict",
@@ -158,7 +240,7 @@ const ja: LandingText = {
     name: "Camille Fujisaki",
     paragraphs: [
       "東京に住む、ニューヨーク出身のフルスタックエンジニア、チームリード。社内のプラットフォームや開発ツールも、ユーザーが直接ふれるプロダクトもつくっています。",
-      "コーネル大学で人間発達学を学びました。何かがうまくいかないとき、すぐに仕組みで解決しようとする前に、人がなぜそう動くのかを考えるようにしています。陽だまりは、人がどう助けを求めるかへの理解と、それを安全に届けるエンジニアリングを、ひとつにしたものです。",
+      "コーネル大学で人間発達学を学びました。テクノロジーは、問題を解くためのたくさんの道具のひとつ。人がどう考え、どう動くかについての研究と組み合わせて、もっと人らしいテクノロジーとの関わり方をつくりたいと思っています。陽だまりは、その考えを「助けを求めること」に向けたものです。",
       "日本・ベトナム・アメリカの多言語チームを率い、コードと同じくらい人の成長を大切にしています。",
     ],
   },
@@ -215,7 +297,48 @@ const en: LandingText = {
       },
       {
         title: "Follow-through without setup",
-        body: "Agree one small next step, and it checks in next time, with no guilt if it didn't happen. No reminders to configure. (Coming soon.)",
+        body: "Agree one small next step, and it checks in next time, with no guilt if it didn't happen.",
+      },
+    ],
+  },
+  checkIn: {
+    title: "Little steps, remembered",
+    lead: "A normal chat ends when you close it. Hidamari remembers the small step you chose together, and checks in on it later.",
+    today: {
+      when: "Today",
+      offer:
+        "If you'd like, want to pick one small step? Maybe: on Saturday morning, send your mom a short message.",
+      accept: "Okay, I'll try",
+      saved: "Small step: Saturday morning, a short message to Mom",
+    },
+    later: {
+      when: "Saturday morning",
+      app: "Hidamari",
+      now: "now",
+      notice: "Time for a breather?",
+      note: "Notifications never show what you talked about.",
+    },
+    next: {
+      when: "Next visit",
+      ask: "Last time you said you'd message your mom on Saturday morning. How did it go? Either way is okay.",
+      support: "Talk to someone →",
+    },
+    points: [
+      {
+        title: 'Small, and planned as "when, then"',
+        body: "Plans phrased as \"when X happens, I'll do Y\" are more likely to happen; the research is clear on it. It's offered, never pushed.",
+      },
+      {
+        title: "Remembered, and asked about next time",
+        body: "For adults (18+) who sign in. It comes up gently on the next visit, or as a notification at a time you choose.",
+      },
+      {
+        title: "Notifications that say nothing",
+        body: 'Notifications never show what you talked about: just something like "Time for a breather?". If someone sees the phone, your conversation stays private.',
+      },
+      {
+        title: "No guilt if it didn't happen",
+        body: "It helps make the step smaller instead. And it isn't monitoring: if you don't reply, Hidamari can't act, and it says so.",
       },
     ],
   },
@@ -240,6 +363,7 @@ const en: LandingText = {
         body: "Calm and short, from a system prompt built out of safety-first principles.",
       },
     ],
+    lanes: ["rules", "classifier"],
     extras: [
       {
         title: "Leave quickly ×",
@@ -257,7 +381,7 @@ const en: LandingText = {
   },
   built: {
     title: "How it's built",
-    lead: "Designed around safety, with every change guarded by tests and review.",
+    lead: "Safety and privacy are built into the architecture, not left to a prompt.",
     layers: [
       { name: "Screen", detail: "Next.js 16 · React 19 · CSS Modules" },
       { name: "API", detail: "NDJSON streaming · signed tokens" },
@@ -265,12 +389,37 @@ const en: LandingText = {
       { name: "Domain", detail: "crisis rules · contact selection · budget maths" },
       { name: "Adapters", detail: "Claude · Valkey · signing · mocks" },
     ],
+    highlights: [
+      {
+        title: "Safety lives outside the model",
+        body: "Every message is checked on the server by rules and a second model. Contacts come from a hand-verified list, never from the AI. Even the prompt is a versioned library of principles, reviewed like code.",
+      },
+      {
+        title: "Stateless, yet tamper-proof",
+        body: "The server stores nothing. A conversation's safety flags travel with the browser in an HMAC-signed token: the browser carries them but can't change them, and they only ever grow.",
+      },
+      {
+        title: "Support survives an outage",
+        body: "If every server is down, or the firewall blocks a request, the CDN answers with a static page of hotlines. The API never uses the status codes that trigger it (502–504), so the two can't be confused.",
+      },
+      {
+        title: "A budget that can't run out on someone in crisis",
+        body: "Spending has a daily cap, with the worst-case cost held before every call. 10% is kept for conversations in crisis, capped per conversation and per network so no one source can drain it.",
+      },
+      {
+        title: "Nothing to leak",
+        body: "Metrics carry names and tags, never message content. Secrets live in AWS Secrets Manager; the container runs as a non-root user and is scanned for vulnerabilities on every build.",
+      },
+      {
+        title: "Boundaries the linter enforces",
+        body: "A modular monolith: screens, API, use cases, domain and adapters, with import rules checked in CI. The screen can't reach into the safety logic.",
+      },
+    ],
     stats: [
-      { value: 780, suffix: "+", label: "unit tests" },
-      { value: 27, label: "safety review conversations" },
-      { value: 50, label: "real-browser e2e runs" },
-      { value: 14, label: "CI jobs" },
-      { value: 6, label: "Terraform modules" },
+      { value: 0, label: "messages stored on the server" },
+      { value: 10, suffix: "%", label: "of each day's budget kept for crisis" },
+      { value: 2, label: "independent safety checks on every message" },
+      { value: 27, label: "crisis scenarios tested automatically on every change" },
     ],
     stack: [
       "TypeScript strict",
@@ -291,7 +440,7 @@ const en: LandingText = {
     name: "Camille Fujisaki",
     paragraphs: [
       "I'm a full-stack engineer and team lead in Tokyo, originally from New York. I build internal platforms and developer tools, and the customer-facing products people actually use.",
-      "I studied Human Development at Cornell. When something isn't working, I look at why people act the way they do before reaching for a technical fix. Hidamari brings the two together: an understanding of how people actually ask for help, and the engineering to make that safe.",
+      "I studied Human Development at Cornell. I see technology as one of many tools for solving a problem, and I combine it with research on how people think and behave to shape interactions with technology that feel more human. Hidamari is that idea, applied to asking for help.",
       "I lead a small multilingual team across Japan, Vietnam and the US, and I care about growing people as much as code.",
     ],
   },

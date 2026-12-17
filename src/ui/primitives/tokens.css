@@ -18,6 +18,12 @@
   --color-desk: #ebe2d6;
   --shadow-soft: 0 1px 2px rgb(51 41 31 / 6%), 0 2px 8px rgb(51 41 31 / 6%);
   --shadow-frame: 0 12px 40px rgb(51 41 31 / 14%);
+  /* Light itself, for decoration only (never text): the mark's amber, and the colour of evening. */
+  --color-sun: #f2a33a;
+  --color-dusk: #f0c4a4;
+  /* A phone's lock screen at night, the same in both themes, with the text that sits on it. */
+  --color-night: #2a211a;
+  --color-on-night: #f6f1ea;
 
   --space-1: 0.25rem;
   --space-2: 0.5rem;
@@ -57,6 +63,8 @@
     --color-desk: #2a2119;
     --shadow-soft: 0 1px 2px rgb(0 0 0 / 25%);
     --shadow-frame: 0 12px 40px rgb(0 0 0 / 45%);
+    --color-sun: #e8952f;
+    --color-dusk: #4a2c28;
   }
 }
 
