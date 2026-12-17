@@ -5,6 +5,7 @@ import type { ErrorCode, Locale } from "@/core/contracts/chat";
 
 const ja = {
   appName: "陽だまり",
+  aboutLabel: "陽だまりについて",
   talkToSomeone: "話せる場所",
   quickExit: "すぐ閉じる",
   quickExitHelp:
@@ -113,6 +114,7 @@ type Messages = {
 
 const en: Messages = {
   appName: "Hidamari",
+  aboutLabel: "About Hidamari",
   talkToSomeone: "Talk to someone",
   quickExit: "Leave quickly",
   quickExitHelp:

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import type { Locale } from "@/core/contracts/chat";
 import type { SupportContact } from "@/core/contracts/support";
@@ -199,8 +200,15 @@ function ChatSession({ contacts, alwaysShown }: ChatScreenProps) {
     <div className={styles.screen} onPointerDown={touch} onKeyDown={touch}>
       <header className={styles.header}>
         <h1 className={styles.appName}>
-          <HidamariMark size={30} />
-          {text.appName}
+          <Link
+            replace
+            href={`/about?lang=${locale}`}
+            className={styles.appLink}
+            aria-label={text.aboutLabel}
+          >
+            <HidamariMark size={30} />
+            {text.appName}
+          </Link>
         </h1>
         <div className={styles.headerActions}>
           <button
