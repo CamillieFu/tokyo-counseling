@@ -40,6 +40,11 @@ resource "aws_db_parameter_group" "postgres" {
     name  = "log_min_duration_statement"
     value = "-1"
   }
+  # A failing statement's text (and a unique violation's key values) would otherwise be logged too.
+  parameter {
+    name  = "log_min_error_statement"
+    value = "panic"
+  }
 }
 
 resource "aws_db_instance" "postgres" {
@@ -116,7 +121,7 @@ resource "aws_elasticache_user" "app" {
   user_id       = "${var.name}-app"
   user_name     = "${var.name}-app"
   engine        = "valkey"
-  access_string = "on ~rl:* +@read +@write +@scripting +ping"
+  access_string = "on ~rl:* +@read +@write +@scripting +ping +info"
   authentication_mode {
     type = "iam"
   }

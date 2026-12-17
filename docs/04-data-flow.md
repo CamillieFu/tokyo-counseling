@@ -383,7 +383,7 @@ sequenceDiagram
   else Claude fails before replying
     S->>C: request
     C-->>S: error
-    S-->>B: 502 upstream_unavailable
+    S-->>B: 500 upstream_unavailable
     B->>B: calm message, support link still visible
   else Claude fails mid-reply
     S-->>B: meta + some text events

@@ -42,6 +42,13 @@ variable "origin_verify_secret" {
   sensitive   = true
 }
 
+variable "origin_verify_next_secret" {
+  description = "During a rotation only: the next header value, accepted alongside the current one."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
 variable "secret_arns" {
   description = "Secrets Manager ARNs by environment variable name."
   type        = map(string)
@@ -104,4 +111,26 @@ variable "task_cpu" {
 variable "task_memory" {
   type    = number
   default = 1024
+}
+
+variable "chat_model" {
+  type    = string
+  default = "claude-sonnet-5-5"
+}
+
+variable "classifier_model" {
+  type    = string
+  default = "claude-haiku-5-5"
+}
+
+variable "anthropic_attempts_per_min" {
+  description = "Per task; at least 20 (the app refuses less)."
+  type        = number
+  default     = 120
+}
+
+variable "anthropic_max_concurrent" {
+  description = "Per task; at least 3 (the app refuses less)."
+  type        = number
+  default     = 50
 }

@@ -306,7 +306,9 @@ resource "aws_wafv2_web_acl" "main" {
     EOT
   }
 
-  # Floods only: well above the app's own limits (03 §11), per address.
+  # Floods only: well above the app's own limits (03 §11), per address. The full contact list and
+  # Next's static files never count, so a blocked person can still open the list from the block page,
+  # and a shared network's page loads don't use up its allowance.
   rule {
     name     = "rate-per-address"
     priority = 1
@@ -322,6 +324,30 @@ resource "aws_wafv2_web_acl" "main" {
       rate_based_statement {
         limit              = var.waf_rate_limit_per_5_min
         aggregate_key_type = "IP"
+        scope_down_statement {
+          not_statement {
+            statement {
+              or_statement {
+                dynamic "statement" {
+                  for_each = ["/static-support/", "/_next/static/"]
+                  content {
+                    byte_match_statement {
+                      search_string         = statement.value
+                      positional_constraint = "STARTS_WITH"
+                      field_to_match {
+                        uri_path {}
+                      }
+                      text_transformation {
+                        priority = 0
+                        type     = "NONE"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     }
     visibility_config {
@@ -331,18 +357,55 @@ resource "aws_wafv2_web_acl" "main" {
     }
   }
 
-  # Everywhere except the chat: AWS's common rules, enforced.
+  # AWS's managed rules only count and label here; the two rules after them block on those labels with
+  # the support page, so no block ever hides the hotlines (03 §11).
+  dynamic "rule" {
+    for_each = {
+      common     = { priority = 2, group = "AWSManagedRulesCommonRuleSet" }
+      bad-inputs = { priority = 3, group = "AWSManagedRulesKnownBadInputsRuleSet" }
+    }
+    content {
+      name     = rule.key
+      priority = rule.value.priority
+      override_action {
+        count {}
+      }
+      statement {
+        managed_rule_group_statement {
+          vendor_name = "AWS"
+          name        = rule.value.group
+        }
+      }
+      visibility_config {
+        cloudwatch_metrics_enabled = true
+        metric_name                = "${var.name}-${rule.key}"
+        sampled_requests_enabled   = false
+      }
+    }
+  }
+
+  # The common rules block everywhere except the chat: a Japanese conversation passes 8 KB after a few
+  # turns, and free text about feelings trips the XSS and size rules; a block must never cut one off.
   rule {
-    name     = "common"
-    priority = 2
-    override_action {
-      none {}
+    name     = "block-common-outside-chat"
+    priority = 4
+    action {
+      block {
+        custom_response {
+          response_code            = 403
+          custom_response_body_key = "support"
+        }
+      }
     }
     statement {
-      managed_rule_group_statement {
-        vendor_name = "AWS"
-        name        = "AWSManagedRulesCommonRuleSet"
-        scope_down_statement {
+      and_statement {
+        statement {
+          label_match_statement {
+            scope = "NAMESPACE"
+            key   = "awswaf:managed:aws:core-rule-set:"
+          }
+        }
+        statement {
           not_statement {
             statement {
               byte_match_statement {
@@ -363,60 +426,31 @@ resource "aws_wafv2_web_acl" "main" {
     }
     visibility_config {
       cloudwatch_metrics_enabled = true
-      metric_name                = "${var.name}-common"
+      metric_name                = "${var.name}-block-common"
       sampled_requests_enabled   = false
     }
   }
 
-  # The chat: the same rules, counted only. A Japanese conversation passes 8 KB after a few turns, and
-  # free text about feelings trips the XSS and size rules; a block must never cut off a conversation.
   rule {
-    name     = "common-chat-count"
-    priority = 3
-    override_action {
-      count {}
-    }
-    statement {
-      managed_rule_group_statement {
-        vendor_name = "AWS"
-        name        = "AWSManagedRulesCommonRuleSet"
-        scope_down_statement {
-          byte_match_statement {
-            search_string         = "/api/chat"
-            positional_constraint = "STARTS_WITH"
-            field_to_match {
-              uri_path {}
-            }
-            text_transformation {
-              priority = 0
-              type     = "NONE"
-            }
-          }
+    name     = "block-bad-inputs"
+    priority = 5
+    action {
+      block {
+        custom_response {
+          response_code            = 403
+          custom_response_body_key = "support"
         }
       }
     }
-    visibility_config {
-      cloudwatch_metrics_enabled = true
-      metric_name                = "${var.name}-common-chat"
-      sampled_requests_enabled   = false
-    }
-  }
-
-  rule {
-    name     = "known-bad-inputs"
-    priority = 4
-    override_action {
-      none {}
-    }
     statement {
-      managed_rule_group_statement {
-        vendor_name = "AWS"
-        name        = "AWSManagedRulesKnownBadInputsRuleSet"
+      label_match_statement {
+        scope = "NAMESPACE"
+        key   = "awswaf:managed:aws:known-bad-inputs:"
       }
     }
     visibility_config {
       cloudwatch_metrics_enabled = true
-      metric_name                = "${var.name}-bad-inputs"
+      metric_name                = "${var.name}-block-bad-inputs"
       sampled_requests_enabled   = false
     }
   }

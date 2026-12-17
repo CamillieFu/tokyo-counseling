@@ -253,7 +253,7 @@ Every error body is `{ "error": { "code": "<code>" } }`, plus, where it applies,
 | (stream) | `resting_crisis` | A crisis conversation has used its share of the reserve (06 §8) | 「いまは陽だまりから返事ができなくなっています。あなたのせいではありません。あなたの話を聞いてくれる人が、ほかにもいます。よければ、「話せる場所」の窓口に連絡してみてください。いま、つらくて危ないと感じているなら、ためらわずに連絡してください」, plus a line about chat contacts when one is shown; every contact, no Retry. |
 | 500 | `internal` | Anything else | Same as above |
 
-**The app never answers 502, 503 or 504.** CloudFront replaces those with its static support page (05 §2), so they always mean "every app task is down" and the hotlines stay reachable. The app's own errors are JSON the client reads by `code`, so they use 4xx or 500: `resting` is 429 (the day's quota for this kind of request is used up), `upstream_unavailable` is 500. The client treats any 5xx that isn't our JSON as `upstream_unavailable`, so a page from CloudFront still ends calmly in the chat.
+**The API's JSON errors never use 502, 503 or 504.** CloudFront replaces those with its static support page (05 §2), so they always mean "every app task is down" and the hotlines stay reachable. The app's own errors are JSON the client reads by `code`, so they use 4xx or 500: `resting` is 429 (the day's quota for this kind of request is used up), `upstream_unavailable` is 500. The client treats any 5xx that isn't our JSON as `upstream_unavailable`, so a page from CloudFront still ends calmly in the chat.
 
 **Someone else's note or step returns 404, not 403,** so the API never confirms that an ID exists.
 
@@ -289,7 +289,7 @@ Every error body is `{ "error": { "code": "<code>" } }`, plus, where it applies,
 | 5 | Edge firewall rate rules (AWS WAF in production), set above the app's own limits, with the static support page as the block response | Yes | Single-source floods before they reach the app |
 | 6 | Monthly spending limit in the Anthropic console | Yes (Anthropic-side) | The final backstop |
 | 7 | Budget alarms (AWS Budgets, Anthropic usage alerts, our spend metric) | Yes | Silent overspend; someone is alerted well before layer 6 |
-| 8 | **Kill switch**: one runtime flag (read every 30 s, no redeploy) puts the whole app into static support page mode | Yes | Anything unexpected |
+| 8 | **Kill switch**: one runtime flag (read every 30 s, no redeploy) puts the whole app into static support page mode (served by the app with 200, or 429 for the API, never 502–504: CloudFront would replace those) | Yes | Anything unexpected |
 
 Layers 3 and 4 make the worst case **calculable**. Layer 3 includes a **daily dollar budget per instance**, counted from each response's actual token usage, so the most Hidamari can spend in a day is max instances × that budget, even if Redis, the firewall and everything else fail together. It's set so the worst possible day is 5% of the monthly budget (06 §8). A call cap alone can't do this: it has to assume every call is the most expensive possible one, which makes the cap uselessly small. ⚠ The actual N, M and instance maximum are set in 06 from a target monthly budget.
 

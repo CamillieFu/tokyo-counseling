@@ -51,6 +51,7 @@ module "app" {
   logs_kms_key_arn             = module.secrets.logs_key_arn
   certificate_arn              = module.edge.origin_certificate_arn
   origin_verify_secret         = var.origin_verify_secret
+  origin_verify_next_secret    = var.origin_verify_next_secret
   secret_arns                  = module.secrets.app_secret_arns
   valkey_url                   = module.data.valkey_url
   valkey_replication_group_arn = module.data.valkey_replication_group_arn

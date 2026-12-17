@@ -14,6 +14,13 @@ variable "origin_verify_secret" {
   sensitive   = true
 }
 
+variable "origin_verify_next_secret" {
+  description = "During a rotation only: the next header value (TF_VAR_origin_verify_next_secret)."
+  type        = string
+  sensitive   = true
+  default     = ""
+}
+
 variable "monthly_ai_budget_usd" {
   description = "B, the monthly AI budget (06 §8). The design's figure is 500."
   type        = number

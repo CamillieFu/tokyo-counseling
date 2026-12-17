@@ -178,9 +178,10 @@ resource "aws_lb_listener_rule" "from_cloudfront" {
   priority     = 1
 
   condition {
+    # The current value, and during a rotation the next one too: CloudFront takes minutes to switch.
     http_header {
       http_header_name = "X-Origin-Verify"
-      values           = [var.origin_verify_secret]
+      values           = compact([var.origin_verify_secret, var.origin_verify_next_secret])
     }
   }
   action {
@@ -291,7 +292,14 @@ resource "aws_ecs_task_definition" "app" {
     portMappings = [{ containerPort = local.port, protocol = "tcp" }]
     environment = [
       for name, value in {
-        HIDAMARI_ENV                 = "production"
+        HIDAMARI_ENV = "production"
+        # Longer than the load balancer's 120 s idle timeout, so it never reuses a connection Node has
+        # already closed (which would be a 502, and CloudFront's outage page mid-conversation).
+        KEEP_ALIVE_TIMEOUT           = "125000"
+        CHAT_MODEL                   = var.chat_model
+        CLASSIFIER_MODEL             = var.classifier_model
+        ANTHROPIC_ATTEMPTS_PER_MIN   = tostring(var.anthropic_attempts_per_min)
+        ANTHROPIC_MAX_CONCURRENT     = tostring(var.anthropic_max_concurrent)
         PUBLIC_ORIGIN                = var.public_origin
         REDIS_URL                    = var.valkey_url
         KMS_KEY_ID                   = var.kms_key_arn
@@ -345,7 +353,9 @@ resource "aws_ecs_service" "app" {
   health_check_grace_period_seconds = 30
 
   lifecycle {
-    ignore_changes = [desired_count] # autoscaling owns it
+    # Autoscaling owns the count; the deploy job owns which task definition (and image) runs, so a
+    # later `terraform apply` never rolls production back to an older image.
+    ignore_changes = [desired_count, task_definition]
   }
 }
 
