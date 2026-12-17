@@ -65,3 +65,28 @@ test("after the logo, a quick exit still leaves no Hidamari page for Back to ret
   await page.goBack();
   await expect(page).not.toHaveURL(/localhost|127\.0\.0\.1/);
 });
+
+test.describe("on a wide screen", () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test("the pinned phone acts out the step in the middle of the screen", async ({ page }) => {
+    await page.goto("/about?lang=en");
+    const stage = page.locator("[data-step]").first();
+    const step = (n: number) => page.locator(`li[data-step="${n}"]`);
+    await step(1).scrollIntoViewIfNeeded();
+    await step(1).evaluate((element) => element.scrollIntoView({ block: "center" }));
+    await expect(step(1)).toHaveAttribute("data-active", "true");
+    await expect(stage).toHaveAttribute("data-step", "1");
+    await step(3).evaluate((element) => element.scrollIntoView({ block: "center" }));
+    await expect(stage).toHaveAttribute("data-step", "3");
+    await expect(step(1)).toHaveAttribute("data-active", "false");
+  });
+});
+
+test("check-ins: all three scenes are there, and the notification gives nothing away", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/about?lang=en");
+  const section = page.getByRole("region", { name: "Little steps, remembered" });
+  await expect(section.getByText("Time for a breather?", { exact: true })).toBeVisible();
+  await expect(section.getByText(/How did it go\? Either way is okay\./)).toBeVisible();
+});

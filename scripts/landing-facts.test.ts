@@ -40,7 +40,7 @@ describe("the landing page's numbers", () => {
     const tests = readdirSync(dir)
       .filter((name) => name.endsWith(".spec.ts"))
       .reduce(
-        (total, name) => total + (readFileSync(join(dir, name), "utf8").match(/^test\(/gm)?.length ?? 0),
+        (total, name) => total + (readFileSync(join(dir, name), "utf8").match(/^\s*test\(/gm)?.length ?? 0),
         0,
       );
     const projects = readFileSync(join(ROOT, "playwright.config.ts"), "utf8").match(/\{ name: "/g)?.length;

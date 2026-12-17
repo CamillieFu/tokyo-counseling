@@ -1,0 +1,282 @@
+/* Check-ins (FR12): three scenes on a line of days, with a small sun travelling along it. The scenes
+   appear in turn once the row is revealed; with reduced motion they're simply there. */
+
+.days {
+  position: relative;
+  padding-left: var(--space-6);
+}
+
+.scenes {
+  display: grid;
+  gap: var(--space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 56rem) {
+  .days {
+    padding: var(--space-8) 0 0;
+  }
+
+  .scenes {
+    grid-template-columns: repeat(3, 1fr);
+    gap: var(--space-6);
+  }
+}
+
+/* The line of days: down the side on a phone, across the top on a wide screen. */
+.track {
+  position: absolute;
+  top: var(--space-2);
+  bottom: var(--space-2);
+  left: 6px;
+  width: 2px;
+  background: repeating-linear-gradient(var(--color-border) 0 6px, transparent 6px 12px);
+}
+
+@media (min-width: 56rem) {
+  .track {
+    top: 7px;
+    bottom: auto;
+    left: 0;
+    right: 0;
+    width: auto;
+    height: 2px;
+    background: repeating-linear-gradient(90deg, var(--color-border) 0 6px, transparent 6px 12px);
+  }
+}
+
+.traveller {
+  position: absolute;
+  top: 0;
+  left: -5px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--color-sun);
+  box-shadow: 0 0 14px var(--color-sun);
+}
+
+@media (min-width: 56rem) {
+  .traveller {
+    top: -5px;
+    left: 0;
+  }
+}
+
+.scene {
+  position: relative;
+  display: grid;
+  gap: var(--space-2);
+  align-content: start;
+}
+
+.when {
+  justify-self: start;
+  padding: 2px var(--space-3);
+  border-radius: 999px;
+  background: var(--color-surface);
+  box-shadow: var(--shadow-soft);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+
+.screen {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-soft);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+}
+
+.screen p {
+  margin: 0;
+}
+
+.hidamari,
+.you {
+  max-width: 90%;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-lg);
+}
+
+.hidamari {
+  justify-self: start;
+  border-bottom-left-radius: var(--space-1);
+  background: var(--color-bg);
+}
+
+.you {
+  justify-self: end;
+  border-bottom-right-radius: var(--space-1);
+  background: var(--color-bubble-user);
+}
+
+.saved {
+  justify-self: center;
+  padding: var(--space-1) var(--space-3);
+  border: 1px dashed var(--color-accent);
+  border-radius: var(--radius-sm);
+  color: var(--color-accent);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+/* A phone's lock screen, at dawn: the notification is all it shows. */
+.lockScreen {
+  display: grid;
+  gap: var(--space-3);
+  align-content: start;
+  min-height: 12rem;
+  padding: var(--space-6) var(--space-4) var(--space-4);
+  border-radius: var(--radius-lg);
+  background: linear-gradient(
+    170deg,
+    color-mix(in srgb, var(--color-dusk) 60%, var(--color-text)),
+    var(--color-text) 75%
+  );
+  box-shadow: var(--shadow-soft);
+}
+
+.notification {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-3);
+  align-items: center;
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--color-surface) 88%, transparent);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+
+.notification p {
+  margin: 0;
+}
+
+.notificationHead {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.notificationHead span {
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+}
+
+.note {
+  margin: 0;
+  color: var(--color-bg);
+  font-size: 0.8125rem;
+  text-align: center;
+  opacity: 0.85;
+}
+
+.points {
+  display: grid;
+  gap: var(--space-4);
+  margin-top: var(--space-8);
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 48rem) {
+  .points {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.point h3 {
+  margin: 0 0 var(--space-1);
+  font-size: var(--text-base);
+}
+
+.point p {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* The scenes come in one after another once the row is revealed; like every reveal on the page,
+     they hide only once the page is ready (data-ready), so without JavaScript nothing is hidden. */
+  .scene {
+    transition:
+      opacity 0.6s ease,
+      transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .scene:nth-of-type(2) {
+    transition-delay: 0.5s;
+  }
+
+  .scene:nth-of-type(3) {
+    transition-delay: 1s;
+  }
+
+  :global([data-ready]) .days:not([data-visible]) .scene {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+
+  /* The notification drops in from the top, like the real thing. */
+  .notification {
+    transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) 1s;
+  }
+
+  :global([data-ready]) .days:not([data-visible]) .notification {
+    transform: translateY(-24px);
+  }
+
+  .traveller {
+    animation: travel-down 7s ease-in-out infinite;
+  }
+}
+
+@keyframes travel-down {
+  0% {
+    top: 0;
+    opacity: 0;
+  }
+
+  10%,
+  85% {
+    opacity: 1;
+  }
+
+  100% {
+    top: calc(100% - 12px);
+    opacity: 0;
+  }
+}
+
+@media (min-width: 56rem) and (prefers-reduced-motion: no-preference) {
+  .traveller {
+    animation-name: travel-across;
+  }
+}
+
+@keyframes travel-across {
+  0% {
+    left: 0;
+    opacity: 0;
+  }
+
+  10%,
+  85% {
+    opacity: 1;
+  }
+
+  100% {
+    left: calc(100% - 12px);
+    opacity: 0;
+  }
+}

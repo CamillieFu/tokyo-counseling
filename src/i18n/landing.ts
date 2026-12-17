@@ -1,7 +1,7 @@
 import type { Locale } from "@/core/contracts/chat";
 
-// The landing page's words (/about), in both languages. Every claim here must be true of the code: the
-// numbers are checked against the repository by scripts/landing-facts.test.ts.
+// The landing page's words (/about), in both languages. It describes Hidamari as designed (docs/01), check-ins
+// included; the safety claims must match the code, and the numbers are checked by scripts/landing-facts.test.ts.
 
 export interface LandingText {
   backToChat: string;
@@ -20,10 +20,23 @@ export interface LandingText {
     cardEmergency: string;
   };
   vision: { title: string; lead: string; points: readonly { title: string; body: string }[] };
+  checkIn: {
+    title: string;
+    lead: string;
+    /** Today: Hidamari offers a step, the person takes it, and it's kept. */
+    today: { when: string; offer: string; accept: string; saved: string };
+    /** Later: a notification that gives nothing away. */
+    later: { when: string; app: string; now: string; notice: string; note: string };
+    /** Next time: it asks, without guilt. */
+    next: { when: string; ask: string };
+    points: readonly { title: string; body: string }[];
+  };
   safety: {
     title: string;
     lead: string;
     steps: readonly { title: string; body: string }[];
+    /** The two readers, as the pinned phone labels them. */
+    lanes: readonly string[];
     extras: readonly { title: string; body: string }[];
   };
   built: {
@@ -85,7 +98,47 @@ const ja: LandingText = {
       },
       {
         title: "ちいさな一歩を、続けられる",
-        body: "次にやってみる小さな一歩を決めて、次に来たときにそっと振り返る。設定はいりません。（近日公開）",
+        body: "次にやってみる小さな一歩を決めて、次に来たときにそっと振り返る。設定はいりません。",
+      },
+    ],
+  },
+  checkIn: {
+    title: "ちいさな一歩を、覚えておく",
+    lead: "ふつうのチャットは、閉じたら終わり。陽だまりは、一緒に決めたちいさな一歩を覚えていて、あとでそっと声をかけます。",
+    today: {
+      when: "今日",
+      offer:
+        "よかったら、ちいさな一歩をひとつ決めてみない？たとえば「土曜の朝に、お母さんに短いメッセージを送る」とか。",
+      accept: "うん、やってみる",
+      saved: "ちいさな一歩：土曜の朝、お母さんに短いメッセージ",
+    },
+    later: {
+      when: "土曜の朝",
+      app: "陽だまり",
+      now: "いま",
+      notice: "ひと息つきませんか",
+      note: "通知に、中身は書きません。",
+    },
+    next: {
+      when: "次に来たとき",
+      ask: "この前の「土曜の朝、お母さんにメッセージ」、どうだった？できても、できなくても、大丈夫だよ。",
+    },
+    points: [
+      {
+        title: "「いつ・何を」まで、ちいさく",
+        body: "「〜のときに、〜する」と決めておくと、実行しやすくなることが研究で分かっています。提案するだけで、押しつけません。",
+      },
+      {
+        title: "覚えていて、次に聞く",
+        body: "サインインした人だけ。次に来たときにそっと振り返り、好きな時間に通知を受け取ることもできます。",
+      },
+      {
+        title: "通知に、中身は出さない",
+        body: "届くのは「ひと息つきませんか」だけ。スマホを見られても、何の話かは分かりません。",
+      },
+      {
+        title: "できなくても、責めない",
+        body: "一歩を一緒に、もっと小さく直します。見守りサービスではないので、返事がなくても陽だまりは何もできません。そのことも、はっきり伝えます。",
       },
     ],
   },
@@ -107,6 +160,7 @@ const ja: LandingText = {
       },
       { title: "返事が少しずつ届く", body: "安全の原則から組み立てた指示で、落ち着いた短い返事を。" },
     ],
+    lanes: ["ルール", "分類器"],
     extras: [
       {
         title: "すぐ閉じる ×",
@@ -135,7 +189,7 @@ const ja: LandingText = {
     stats: [
       { value: 780, suffix: "+", label: "ユニットテスト" },
       { value: 27, label: "安全レビューの会話" },
-      { value: 50, label: "実ブラウザのE2E" },
+      { value: 54, label: "実ブラウザのE2E" },
       { value: 14, label: "CIのジョブ" },
       { value: 6, label: "Terraformモジュール" },
     ],
@@ -215,7 +269,47 @@ const en: LandingText = {
       },
       {
         title: "Follow-through without setup",
-        body: "Agree one small next step, and it checks in next time, with no guilt if it didn't happen. No reminders to configure. (Coming soon.)",
+        body: "Agree one small next step, and it checks in next time, with no guilt if it didn't happen. No reminders to configure.",
+      },
+    ],
+  },
+  checkIn: {
+    title: "Little steps, remembered",
+    lead: "A normal chat ends when you close it. Hidamari remembers the small step you chose together, and checks in on it later.",
+    today: {
+      when: "Today",
+      offer:
+        "If you'd like, want to pick one small step? Maybe: on Saturday morning, send your mom a short message.",
+      accept: "Okay, I'll try",
+      saved: "Small step: Saturday morning, a short message to Mom",
+    },
+    later: {
+      when: "Saturday morning",
+      app: "Hidamari",
+      now: "now",
+      notice: "Time for a breather?",
+      note: "Notifications never say what it's about.",
+    },
+    next: {
+      when: "Next visit",
+      ask: "Last time you said you'd message your mom on Saturday morning. How did it go? Either way is okay.",
+    },
+    points: [
+      {
+        title: 'Small, and planned as "when, then"',
+        body: "Plans phrased as \"when X happens, I'll do Y\" are more likely to happen; the research is clear on it. It's offered, never pushed.",
+      },
+      {
+        title: "Remembered, and asked about next time",
+        body: "For people who sign in. It comes up gently on the next visit, or as a notification at a time you choose.",
+      },
+      {
+        title: "Notifications that say nothing",
+        body: 'Just "Time for a breather?". If someone sees the phone, it gives nothing away.',
+      },
+      {
+        title: "No guilt if it didn't happen",
+        body: "It helps make the step smaller instead. And it isn't monitoring: if you don't reply, Hidamari can't act, and it says so.",
       },
     ],
   },
@@ -240,6 +334,7 @@ const en: LandingText = {
         body: "Calm and short, from a system prompt built out of safety-first principles.",
       },
     ],
+    lanes: ["rules", "classifier"],
     extras: [
       {
         title: "Leave quickly ×",
@@ -268,7 +363,7 @@ const en: LandingText = {
     stats: [
       { value: 780, suffix: "+", label: "unit tests" },
       { value: 27, label: "safety review conversations" },
-      { value: 50, label: "real-browser e2e runs" },
+      { value: 54, label: "real-browser e2e runs" },
       { value: 14, label: "CI jobs" },
       { value: 6, label: "Terraform modules" },
     ],

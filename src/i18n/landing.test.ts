@@ -14,6 +14,8 @@ describe("the landing page in both languages", () => {
       text.vision.points.length,
       text.safety.steps.length,
       text.safety.extras.length,
+      text.safety.lanes.length,
+      text.checkIn.points.length,
       text.built.layers.length,
       text.built.stats.length,
       text.founder.paragraphs.length,
@@ -36,6 +38,12 @@ describe("the landing page in both languages", () => {
     for (const text of [ja, en]) {
       expect(text.demo.cardEmergency).toMatch(/119.*110/);
       expect(text.demo.cardContacts.join()).not.toMatch(/119|110/);
+    }
+  });
+
+  it("keeps the check-in notification free of what it's about (FR12.5)", () => {
+    for (const text of [ja, en]) {
+      expect(text.checkIn.later.notice).not.toMatch(/お母さん|mom|メッセージ|message/i);
     }
   });
 
