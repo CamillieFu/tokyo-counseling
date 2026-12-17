@@ -21,6 +21,9 @@ export const CONVERSATION_LIMITS: readonly Window[] = [
 /** When the day's AI budget runs low, a throttled conversation may send at most this (06 §8). */
 export const SLOWDOWN_LIMITS: readonly Window[] = [{ seconds: MINUTE, max: 4 }];
 
+/** Wrap-ups per conversation (03 §11): each sends the whole conversation, so far fewer than messages. */
+export const WRAP_UP_LIMITS: readonly Window[] = [{ seconds: 60 * MINUTE, max: 10 }];
+
 /** Per network (IPv4, or IPv6 /64): high, because schools and carriers share addresses. Never exempt. */
 export const NETWORK_LIMITS: readonly Window[] = [
   { seconds: 10 * MINUTE, max: 600 },

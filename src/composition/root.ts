@@ -13,6 +13,9 @@ import { createValkeyRateLimitStore } from "@/adapters/valkey/valkey-rate-limit-
 import { createMemorySpendLedger } from "@/adapters/memory/memory-spend-ledger";
 import { createStdoutMetrics } from "@/adapters/observability/stdout-metrics";
 import { createMockChatModel } from "@/adapters/mock/mock-chat-model";
+import { createMockWrapUpModel } from "@/adapters/mock/mock-wrap-up-model";
+import { createAnthropicWrapUpModel } from "@/adapters/anthropic/wrap-up-model";
+import { wrapUp, type WrapUpInput, type WrapUpResult } from "@/application/wrap-up";
 import { createMockSafetyClassifier } from "@/adapters/mock/mock-safety-classifier";
 import {
   sendMessage,
@@ -37,6 +40,8 @@ import { SUPPORT_RESOURCES } from "@/content/support-resources";
 
 export interface Root {
   sendMessage(input: Omit<SendMessageInput, "networkKey"> & { headers: Headers }): Promise<SendMessageResult>;
+  /** The teen's きもちメモ at the end of a conversation (FR13.6); nothing is saved. */
+  wrapUp(input: Omit<WrapUpInput, "networkKey"> & { headers: Headers }): Promise<WrapUpResult>;
   /** Support for a request rejected before a turn could run (413, 500), from whatever body arrived. */
   supportForRejected(body: unknown, locale: "ja" | "en"): Support;
   /** Changes must come from Hidamari's own pages (03 §1). */
@@ -144,6 +149,9 @@ export function buildRoot(env: Env): Root {
     chatModel: gate
       ? createAnthropicChatModel({ calls: gate, model: env.CHAT_MODEL || DEFAULT_CHAT_MODEL, metrics })
       : createMockChatModel(),
+    wrapUpModel: gate
+      ? createAnthropicWrapUpModel({ calls: gate, model: env.CHAT_MODEL || DEFAULT_CHAT_MODEL, metrics })
+      : createMockWrapUpModel(),
     classifier: gate
       ? createAnthropicSafetyClassifier({
           calls: gate,
@@ -166,15 +174,21 @@ export function buildRoot(env: Env): Root {
     newConversationId: randomUUID,
   };
 
+  /**
+   * The hashed network key, or null when the address can't be identified: that skips the network rate
+   * limit and slows down per conversation, so a misconfigured header can't stop everyone; it shares one
+   * bucket only for the reserve's network caps. Counted, because in production the header is missing.
+   */
+  const networkOf = (headers: Headers): string | null => {
+    const address = clientAddress(environment, headers);
+    if (address !== "unknown") return networkKey(address);
+    metrics.count("network_unknown", {});
+    return null;
+  };
+
   return {
-    sendMessage: ({ headers, ...input }) => {
-      const address = clientAddress(environment, headers);
-      // An unidentifiable network skips the network rate limit and slows down per conversation, so a
-      // misconfigured header can't stop everyone; it shares one bucket only for the reserve's network
-      // caps. Counted, because in production it means the viewer header is missing.
-      if (address === "unknown") metrics.count("network_unknown", {});
-      return sendMessage(deps, { ...input, networkKey: address === "unknown" ? null : networkKey(address) });
-    },
+    sendMessage: ({ headers, ...input }) => sendMessage(deps, { ...input, networkKey: networkOf(headers) }),
+    wrapUp: ({ headers, ...input }) => wrapUp(deps, { ...input, networkKey: networkOf(headers) }),
     supportForRejected: (body, locale) => supportForRejectedRequest(deps, body, locale),
     isAllowedOrigin: (origin, requestUrl) =>
       origin !== null && origin === (env.PUBLIC_ORIGIN || new URL(requestUrl).origin),

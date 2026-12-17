@@ -28,6 +28,7 @@ import {
   type IdlePhase,
 } from "@/ui/chat/session";
 import { SupportContacts } from "@/ui/chat/SupportContacts";
+import { WrapUp } from "@/ui/chat/WrapUp";
 import { HidamariMark } from "@/ui/primitives/HidamariMark";
 import { Sheet } from "@/ui/primitives/Sheet";
 import styles from "./chat.module.css";
@@ -305,9 +306,12 @@ function ChatSession({ contacts, alwaysShown }: ChatScreenProps) {
 
           <footer className={styles.footer}>
             {conversation.messages.length > 0 ? (
-              <button type="button" className={styles.link} onClick={() => setSheet("startOver")}>
-                {text.startOver}
-              </button>
+              <div className={styles.footerActions}>
+                <WrapUp conversation={conversation} locale={locale} text={text} />
+                <button type="button" className={styles.link} onClick={() => setSheet("startOver")}>
+                  {text.startOver}
+                </button>
+              </div>
             ) : null}
             <Composer
               draft={conversation.draft}

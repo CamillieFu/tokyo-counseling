@@ -232,7 +232,8 @@ function applyEvent(conversation: Conversation, event: ChatEvent): Conversation 
  * 100-message limit. Unsigned replies are still sent (the server drops them from what Claude sees),
  * but they must be non-empty, and so must everything else.
  */
-export function historyFor(messages: readonly UiMessage[], text: string): ChatMessage[] {
+/** The messages the server will accept, alternating from the person, each question with its answer. */
+function pairedHistory(messages: readonly UiMessage[]): ChatMessage[] {
   const history: ChatMessage[] = [];
   for (const message of messages) {
     const expected = history.length % 2 === 0 ? "user" : "assistant";
@@ -248,7 +249,21 @@ export function historyFor(messages: readonly UiMessage[], text: string): ChatMe
     else if (message.role === "assistant") history.pop();
   }
   if (history.at(-1)?.role === "user") history.pop();
+  return history;
+}
+
+export function historyFor(messages: readonly UiMessage[], text: string): ChatMessage[] {
+  const history = pairedHistory(messages);
   history.push({ role: "user", content: text });
   const recent = history.slice(-(MAX_MESSAGES - 1)); // an odd count, so it can start with the person
+  return recent[0]?.role === "assistant" ? recent.slice(1) : recent;
+}
+
+/**
+ * The conversation for the きもちメモ (03 §4): the same history, ending with Hidamari's last reply, within
+ * the server's 100-message limit and starting with the person.
+ */
+export function wrapUpHistory(messages: readonly UiMessage[]): ChatMessage[] {
+  const recent = pairedHistory(messages).slice(-MAX_MESSAGES);
   return recent[0]?.role === "assistant" ? recent.slice(1) : recent;
 }

@@ -138,6 +138,16 @@ Called when the user taps 「今日はここまで」 / "That's enough for today
 
 Proposed notes never include crisis details, methods or plans. At most one vague `careful` note is allowed (E6). The user approves each item, and only then does the client call the save endpoints below.
 
+**As built (phase 1, teen only):**
+- **Request:** `{ messages, state, locale }`. `messages` alternate from the person as in `/api/chat`, but may end with either side, usually Hidamari's last reply. `state` is required.
+- **Response:** `200 { kimochiMemo, keepPrivate? }`. `keepPrivate: true` when the conversation has an `abuse` or `danger` flag, so the screen suggests remembering the key line instead of a screenshot (FR5.2).
+- **Errors:**
+  - `400 invalid_request` when the conversation isn't in teen mode. The signed-in and anonymous wrap-ups come with sign-in.
+  - `429 rate_limited`: 10 an hour per conversation, counted against the network too.
+  - `503 resting` when the day's budget is used up, except for a crisis conversation.
+  - `502 upstream_unavailable` when the model fails or declines.
+- **Nothing is saved:** the token isn't changed, and the memo never enters the tab's saved session.
+
 ---
 
 ## 5. Sign-in and account (phase 2)

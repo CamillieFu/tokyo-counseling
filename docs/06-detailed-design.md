@@ -450,6 +450,19 @@ With `B` = $500 and `T` = 6, a call cap sized so that one worst-case day stays u
 
 Every proposed note goes through the same E6 filter and crisis rules as a saved note before it's shown.
 
+**As built (teen).** Files:
+- `WrapUp` use case: `src/application/wrap-up.ts`
+- `AnthropicWrapUpModel`: `src/adapters/anthropic/wrap-up-model.ts`
+- the prompt: `src/principles/wrap-up-prompt.ts`
+- the scripted mock, which builds the memo from the person's last few messages
+- the 「今日はここまで」 button and sheet: `src/ui/chat/WrapUp.tsx`
+
+How it works:
+- **The prompt** reads the conversation as escaped data, as the classifier does. It asks for the teen's own words in the first person: what happened, how it felt, and who they plan to tell and their first line. It forbids names of people, schools or places, methods or plans of harm (it writes only the feeling), and anything they didn't say: no advice or praise from Hidamari.
+- **Only signed replies** are sent, like the reply model. The output is structured, `max_tokens` is 512, and an invalid answer gets one retry. A memo a little over 300 characters is cut at its last line or sentence end; anything else is an invalid answer.
+- **Spending:** every attempt goes through the spending gate as a reply. It is crisis-priority when the conversation is flagged, so a teen in crisis still gets their memo while Hidamari rests.
+- **The screen** shows the memo with Copy, and the right advice on keeping it. It is never stored: not on the server, not in the token, not in the tab's saved session. A failure offers Retry.
+
 ---
 
 ## 10. Configuration (`.env.example`)

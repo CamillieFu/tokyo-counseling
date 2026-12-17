@@ -73,6 +73,18 @@ const ja = {
     upstream_unavailable: "いまうまくつながりません。少ししてから、もう一度送ってみてください。",
     internal: "いまうまくつながりません。少ししてから、もう一度送ってみてください。",
   } satisfies Record<ErrorCode, string>,
+  wrapUp: "今日はここまで",
+  wrapUpTitle: "きもちメモ",
+  wrapUpLoading: "メモをまとめているよ…",
+  wrapUpIntro: "今日話したことを、あなたの言葉でまとめたよ。",
+  wrapUpKeep:
+    "コピーかスクショで残せるよ。このまま大人に見せてもいいし、次に来たときに貼りつければ、続きから話せるよ。陽だまりには何も残らないよ。",
+  /** When an adult at home may be the problem (FR5.2): nothing left where they could find it. */
+  wrapUpKeepPrivate:
+    "おうちの人にスマホを見られるかもしれないなら、スクショはせずに、いちばん大事な一行だけ覚えておくのがおすすめ。陽だまりには何も残らないよ。",
+  wrapUpCopy: "コピーする",
+  wrapUpCopied: "コピーしたよ",
+  wrapUpFailed: "いまはメモを作れなかった。少ししてから、もう一度ためしてみてね。",
   /** Between sentences joined into one message: none in Japanese. */
   sentenceSeparator: "",
   /** Added to `resting_crisis` only when the contacts shown include a chat. */
@@ -163,6 +175,17 @@ const en: Messages = {
     upstream_unavailable: "Can't connect right now. Please try sending again in a little while.",
     internal: "Can't connect right now. Please try sending again in a little while.",
   },
+  wrapUp: "That's enough for today",
+  wrapUpTitle: "Feelings note",
+  wrapUpLoading: "Putting your note together…",
+  wrapUpIntro: "Here's what you talked about today, in your own words.",
+  wrapUpKeep:
+    "You can copy it or take a screenshot. You can show it to an adult as it is, or paste it in next time to pick up where you left off. Hidamari doesn't keep it.",
+  wrapUpKeepPrivate:
+    "If someone at home might look at your phone, skip the screenshot and just remember the line that matters most. Hidamari doesn't keep it.",
+  wrapUpCopy: "Copy",
+  wrapUpCopied: "Copied",
+  wrapUpFailed: "I couldn't make the note right now. Please try again in a little while.",
   sentenceSeparator: " ",
   restingCrisisChat: "If calling feels hard, some of them take chat.",
   draftKept: "What you wrote is still in the box.",
