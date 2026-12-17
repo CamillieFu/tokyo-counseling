@@ -99,6 +99,7 @@ flowchart TB
 - **Three stages:** dependencies from the lockfile, the Next.js build, and a runtime holding only the standalone server (about 40 MB on top of Node).
 - **The base image** is pinned by digest: `node:24.23.0-alpine3.24`.
 - **It runs as the unprivileged `node` user.**
+- **No package managers in the final image:** npm, corepack and yarn are removed, and the Alpine security updates are applied at build. The first scan found 22 known holes in npm's bundled `tar` and 7 in Alpine packages; the app needs none of them.
 - **Health check:** on `GET /api/health`. It answers `ok` only if the composition root starts, so a task the environment guard refuses never receives traffic.
 - **`.dockerignore`** keeps every `.env` file, the git history and the docs out of the image. Secrets are only ever read at start.
 

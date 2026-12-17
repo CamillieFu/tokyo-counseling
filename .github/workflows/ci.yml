@@ -125,6 +125,8 @@ jobs:
           grep -q '"type":"done"' turn.ndjson
           # Runs as the unprivileged user, not root.
           test "$(docker exec app id -u)" != "0"
+          # No package managers in the runtime image.
+          ! docker exec app sh -c 'command -v npm || command -v npx || command -v yarn || command -v corepack'
       - name: Logs on failure
         if: failure()
         run: docker logs app || true

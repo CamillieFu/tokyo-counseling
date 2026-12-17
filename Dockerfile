@@ -24,6 +24,11 @@ RUN npx -y pnpm@${PNPM_VERSION} build
 
 # ── 3. Runtime: just the standalone output, run as an unprivileged user ──
 FROM ${NODE_IMAGE} AS runtime
+# Security updates for the system packages, and no package managers: the running app never installs
+# anything, and npm, corepack and yarn bring their own dependencies (and their vulnerabilities).
+RUN apk upgrade --no-cache \
+ && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-* \
+    /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn /usr/local/bin/yarnpkg
 WORKDIR /app
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
