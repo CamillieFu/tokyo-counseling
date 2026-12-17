@@ -17,6 +17,8 @@ export interface RequiredValues {
   kmsKeyId: boolean;
   databaseUrl: boolean;
   redisUrl: boolean;
+  /** `REDIS_URL` uses TLS (`rediss://` or `valkeys://`): rate-limit keys and counts never cross the network in clear. */
+  redisTls: boolean;
   /** The site's public origin, for the Origin check; behind CloudFront the request URL isn't it. */
   publicOrigin: boolean;
 }
@@ -55,6 +57,7 @@ export function assertSafeForEnvironment(
   if (!required.kmsKeyId) problems.push("KMS_KEY_ID is missing");
   if (!required.databaseUrl) problems.push("DATABASE_URL is missing");
   if (!required.redisUrl) problems.push("REDIS_URL is missing");
+  else if (!required.redisTls) problems.push("REDIS_URL must use TLS (rediss://)");
   if (!required.publicOrigin) problems.push("PUBLIC_ORIGIN is missing");
 
   if (problems.length > 0) throw new ConfigurationError(problems);

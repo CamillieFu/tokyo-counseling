@@ -126,6 +126,7 @@ export function buildRoot(env: Env): Root {
       kmsKeyId: Boolean(env.KMS_KEY_ID),
       databaseUrl: Boolean(env.DATABASE_URL),
       redisUrl: Boolean(env.REDIS_URL),
+      redisTls: /^(rediss|valkeys):\/\//.test(env.REDIS_URL ?? ""),
       publicOrigin: Boolean(env.PUBLIC_ORIGIN),
     },
   );

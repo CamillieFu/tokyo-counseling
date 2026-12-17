@@ -31,7 +31,7 @@ if allowed == 1 then
   for i = 0, windows - 1 do
     local seconds = tonumber(ARGV[2 + i * 2])
     redis.call('INCR', KEYS[1 + i * 2])
-    redis.call('EXPIRE', KEYS[1 + i * 2], seconds * 2)
+    redis.call('EXPIRE', KEYS[1 + i * 2], seconds * 2 + 60)
   end
 end
 table.insert(counts, 1, allowed)
@@ -45,13 +45,30 @@ export interface RateLimitScript {
 
 const counterKey = (key: string, window: Window, bucket: number) => `rl:${key}:${window.seconds}:${bucket}`;
 
+/**
+ * After a failure, checks skip Valkey for this long and use the in-memory fallback straight away, so
+ * an outage costs one timeout every few seconds, not one on every message.
+ */
+export const SKIP_AFTER_FAILURE_MS = 5_000;
+
+class UnexpectedReplyError extends Error {}
+
+/** Why a check failed, as a tag operators can act on; never the error's text, which could hold details. */
+export function failureReason(error: unknown): "timeout" | "unavailable" | "reply" | "server" {
+  if (error instanceof UnexpectedReplyError) return "reply";
+  const message = error instanceof Error ? error.message : "";
+  if (/timed out/i.test(message)) return "timeout";
+  if (error instanceof Error && error.name === "ReplyError") return "server";
+  return "unavailable";
+}
+
 function parseReply(reply: unknown, windows: number): { allowed: boolean; counts: number[] } {
   if (
     !Array.isArray(reply) ||
     reply.length !== 1 + windows * 2 ||
     !reply.every((value) => typeof value === "number" && Number.isInteger(value) && value >= 0)
   ) {
-    throw new Error("Unexpected reply from the rate-limit script");
+    throw new UnexpectedReplyError("Unexpected reply from the rate-limit script");
   }
   const [allowed, ...counts] = reply as number[];
   return { allowed: allowed === 1, counts };
@@ -60,10 +77,14 @@ function parseReply(reply: unknown, windows: number): { allowed: boolean; counts
 export function createValkeyRateLimitStore({
   script,
   metrics,
+  clock = () => Date.now(),
 }: {
   script: RateLimitScript;
   metrics: Metrics;
+  /** Milliseconds, for skipping Valkey after a failure. */
+  clock?: () => number;
 }): RateLimitStore {
+  let skipUntil = 0;
   return {
     async consume(checks: readonly RateCheck[], now: number): Promise<RateDecision> {
       const windows = checks.flatMap(({ key, windows }) => windows.map((window) => ({ key, window })));
@@ -76,12 +97,15 @@ export function createValkeyRateLimitStore({
         args.push(window.seconds, window.max);
       }
 
+      if (clock() < skipUntil) throw new Error("Skipping Valkey after a recent failure");
       let reply: { allowed: boolean; counts: number[] };
       try {
         reply = parseReply(await script.run(keys, args), windows.length);
       } catch (error) {
-        // The use case falls back to halved in-memory limits (03 §11); counted, so an outage is noticed.
-        metrics.count("rate_limit_store_failure", {});
+        // The use case falls back to halved in-memory limits (03 §11); counted by reason, so an outage
+        // (or a wrong password, or a certificate) is noticed and told apart.
+        metrics.count("rate_limit_store_failure", { reason: failureReason(error) });
+        skipUntil = clock() + SKIP_AFTER_FAILURE_MS;
         throw error;
       }
       if (reply.allowed) return { allowed: true };

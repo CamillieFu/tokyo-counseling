@@ -83,6 +83,8 @@ docker compose up -d             # Postgres and Valkey, bound to localhost
 npx pnpm@12.29.0 dev             # http://localhost:3000
 ```
 
+Without `docker compose`, the chat still runs: rate limits fall back to stricter in-memory counts, with a `rate_limit_store_failure` line at most every few seconds. `test:int` runs the adapters against those containers.
+
 Checks: `test` (unit), `lint`, `lint:architecture` (the dependency rules), `typecheck`, `build`. Without an Anthropic API key, a mock model with scripted replies (including crisis, teen and abuse cases) is used; the chat itself is still being built.
 
 ## Stack

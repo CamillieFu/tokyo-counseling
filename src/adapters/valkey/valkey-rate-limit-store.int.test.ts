@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { Valkey } from "iovalkey";
-import { scriptRunner } from "@/adapters/valkey/client";
+import { COMMAND_TIMEOUT_MS, connectValkey, scriptRunner } from "@/adapters/valkey/client";
 import { createMemoryRateLimitStore } from "@/adapters/memory/memory-rate-limit-store";
 import { createValkeyRateLimitStore, RATE_LIMIT_SCRIPT } from "@/adapters/valkey/valkey-rate-limit-store";
 import type { RateCheck, RateLimitStore } from "@/ports/rate-limit-store";
@@ -8,7 +8,13 @@ import type { RateCheck, RateLimitStore } from "@/ports/rate-limit-store";
 // The Lua script against a real Valkey (the compose container locally, a service container in CI):
 // it must decide exactly as the memory store does, count atomically, and expire its counters.
 
-const url = process.env.REDIS_URL ?? "redis://127.0.0.1:6379";
+// Its own database (15) on a server on this machine, so the flush between tests never touches real data.
+const base = new URL(process.env.REDIS_URL ?? "redis://127.0.0.1:6379");
+if (!["127.0.0.1", "localhost", "::1", "[::1]"].includes(base.hostname)) {
+  throw new Error(`Integration tests flush their database; refusing to run against ${base.hostname}`);
+}
+base.pathname = "/15";
+const url = base.toString();
 const NO_METRICS = { count: () => undefined };
 
 let client: Valkey;
@@ -90,7 +96,29 @@ describe("Valkey rate-limit store against a real server", () => {
   it("expires each counter after two of its windows", async () => {
     await store.consume([{ key: "cid:e", windows: [{ seconds: 60, max: 5 }] }], 1_800_000_000);
     const ttl = await client.ttl(`rl:cid:e:60:${Math.floor(1_800_000_000 / 60)}`);
-    expect(ttl).toBeGreaterThan(100);
-    expect(ttl).toBeLessThanOrEqual(120);
+    // Two windows plus a minute's margin for clocks that differ between tasks.
+    expect(ttl).toBeGreaterThan(160);
+    expect(ttl).toBeLessThanOrEqual(180);
+  });
+
+  it("runs a new task's first check once connected, rather than counting it as an outage", async () => {
+    const valkey = connectValkey(url);
+    await expect(
+      valkey.rateLimitScript.run(["rl:first:60:1", "rl:first:60:0"], [1_800_000_000, 60, 5]),
+    ).resolves.toEqual([1, 0, 0]);
+    await valkey.close();
+  });
+
+  it("gives up on a stuck server within the command timeout", async () => {
+    const valkey = connectValkey(url);
+    await valkey.rateLimitScript.run(["rl:warm:60:1", "rl:warm:60:0"], [1_800_000_000, 60, 5]); // connected
+    await client.call("CLIENT", "PAUSE", "1000", "ALL");
+    const started = Date.now();
+    await expect(
+      valkey.rateLimitScript.run(["rl:stuck:60:1", "rl:stuck:60:0"], [1_800_000_000, 60, 5]),
+    ).rejects.toThrow("timed out");
+    expect(Date.now() - started).toBeLessThan(COMMAND_TIMEOUT_MS + 200);
+    await new Promise((resolve) => setTimeout(resolve, 1_000)); // let the pause end
+    await valkey.close();
   });
 });

@@ -16,7 +16,13 @@ const productionAdapters: AdapterSelection = {
   spendLedger: "postgres",
 };
 
-const allPresent: RequiredValues = { kmsKeyId: true, databaseUrl: true, redisUrl: true, publicOrigin: true };
+const allPresent: RequiredValues = {
+  kmsKeyId: true,
+  databaseUrl: true,
+  redisUrl: true,
+  redisTls: true,
+  publicOrigin: true,
+};
 
 describe("resolveEnvironment", () => {
   it("returns local only when the value is exactly 'local'", () => {
@@ -53,6 +59,7 @@ describe("assertSafeForEnvironment in production", () => {
     ["DATABASE_URL", { databaseUrl: false }],
     ["PUBLIC_ORIGIN", { publicOrigin: false }],
     ["REDIS_URL", { redisUrl: false }],
+    ["REDIS_URL must use TLS", { redisTls: false }],
   ])("refuses to start without %s", (name, override) => {
     expect(() =>
       assertSafeForEnvironment("production", productionAdapters, { ...allPresent, ...override }),
@@ -71,7 +78,7 @@ describe("assertSafeForEnvironment in production", () => {
           rateLimitStore: "memory",
           spendLedger: "memory",
         },
-        { kmsKeyId: false, databaseUrl: false, redisUrl: false, publicOrigin: false },
+        { kmsKeyId: false, databaseUrl: false, redisUrl: false, redisTls: false, publicOrigin: false },
       ),
     );
     expect(error).toBeInstanceOf(ConfigurationError);
@@ -92,7 +99,7 @@ describe("assertSafeForEnvironment locally", () => {
           rateLimitStore: "memory",
           spendLedger: "memory",
         },
-        { kmsKeyId: false, databaseUrl: false, redisUrl: false, publicOrigin: false },
+        { kmsKeyId: false, databaseUrl: false, redisUrl: false, redisTls: false, publicOrigin: false },
       ),
     ).not.toThrow();
   });

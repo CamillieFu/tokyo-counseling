@@ -1,7 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
 import { connectValkey, scriptRunner } from "@/adapters/valkey/client";
-import { createValkeyRateLimitStore, RATE_LIMIT_SCRIPT } from "@/adapters/valkey/valkey-rate-limit-store";
+import {
+  createValkeyRateLimitStore,
+  failureReason,
+  RATE_LIMIT_SCRIPT,
+  SKIP_AFTER_FAILURE_MS,
+} from "@/adapters/valkey/valkey-rate-limit-store";
 import { retryAfterSeconds } from "@/core/limits/rate-limits";
 import type { Metrics } from "@/ports/metrics";
 
@@ -74,7 +79,7 @@ describe("Valkey rate-limit store", () => {
   ])("counts and rethrows a reply that is %s, so the use case falls back to memory", async (_name, reply) => {
     const { store, metrics } = storeReplying(reply);
     await expect(store.consume([{ key: "k", windows: [MINUTE] }], NOW)).rejects.toThrow("Unexpected reply");
-    expect(metrics.count).toHaveBeenCalledWith("rate_limit_store_failure", {});
+    expect(metrics.count).toHaveBeenCalledWith("rate_limit_store_failure", { reason: "reply" });
   });
 
   it("counts and rethrows a failed call", async () => {
@@ -84,7 +89,32 @@ describe("Valkey rate-limit store", () => {
       metrics,
     });
     await expect(store.consume([{ key: "k", windows: [MINUTE] }], NOW)).rejects.toThrow("closed");
-    expect(metrics.count).toHaveBeenCalledWith("rate_limit_store_failure", {});
+    expect(metrics.count).toHaveBeenCalledWith("rate_limit_store_failure", { reason: "unavailable" });
+  });
+
+  it("skips Valkey for a few seconds after a failure, so an outage costs one timeout, not one per message", async () => {
+    let time = 0;
+    const run = vi.fn<() => Promise<unknown>>(async () => Promise.reject(new Error("Command timed out")));
+    const metrics = metricsSpy();
+    const store = createValkeyRateLimitStore({ script: { run }, metrics, clock: () => time });
+    const check = [{ key: "k", windows: [MINUTE] }];
+    await expect(store.consume(check, NOW)).rejects.toThrow("timed out");
+    time = SKIP_AFTER_FAILURE_MS - 1;
+    await expect(store.consume(check, NOW)).rejects.toThrow("Skipping Valkey");
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(metrics.count).toHaveBeenCalledTimes(1);
+    time = SKIP_AFTER_FAILURE_MS;
+    run.mockResolvedValueOnce([1, 0, 0]);
+    await expect(store.consume(check, NOW)).resolves.toEqual({ allowed: true });
+  });
+
+  it.each([
+    ["timeout", new Error("Command timed out")],
+    ["server", Object.assign(new Error("WRONGPASS invalid username-password pair"), { name: "ReplyError" })],
+    ["unavailable", new Error("Stream isn't writeable and enableOfflineQueue options is false")],
+    ["unavailable", "not an error"],
+  ])("tells operators the reason: %s", (reason, error) => {
+    expect(failureReason(error)).toBe(reason);
   });
 });
 
@@ -119,7 +149,7 @@ describe("scriptRunner", () => {
 });
 
 describe("connectValkey", () => {
-  it("fails a check at once when Valkey can't be reached, instead of queueing it", async () => {
+  it("fails a check within a moment when Valkey can't be reached, instead of queueing it", async () => {
     // Port 1 on localhost refuses connections; nothing is ever listening there.
     const { rateLimitScript, close } = connectValkey("redis://127.0.0.1:1");
     const started = Date.now();
