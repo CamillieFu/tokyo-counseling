@@ -89,3 +89,45 @@ jobs:
           node-version: 24
       - run: $PNPM install --frozen-lockfile
       - run: $PNPM run build
+
+  image:
+    # The production image (05 §11): build it, scan it, and prove it serves, with the mock model.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: docker build --tag hidamari:ci .
+      - name: Scan for known vulnerabilities (fixable, high or critical)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: hidamari:ci
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "1"
+      - name: Smoke test
+        run: |
+          # Throwaway keys for this run only; real keys never exist in CI.
+          docker run --detach --name app --publish 127.0.0.1:3000:3000 \
+            --env HIDAMARI_ENV=local \
+            --env PUBLIC_ORIGIN=http://localhost:3000 \
+            --env TOKEN_SIGNING_KEYS="k1:$(openssl rand -base64 32)" \
+            --env RATE_LIMIT_HASH_KEY="$(openssl rand -base64 32)" \
+            hidamari:ci
+          for i in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:3000/api/health && break
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:3000/api/health | grep -qx ok
+          # A real turn through the image, streamed as NDJSON, ending in a signed reply.
+          curl -fsS -N http://127.0.0.1:3000/api/chat \
+            -H "origin: http://localhost:3000" -H "content-type: application/json" \
+            --data '{"messages":[{"role":"user","content":"最近ちょっと疲れてて"}],"locale":"ja"}' \
+            | tee turn.ndjson
+          grep -q '"type":"done"' turn.ndjson
+          # Runs as the unprivileged user, not root.
+          test "$(docker exec app id -u)" != "0"
+          # No package managers in the runtime image.
+          ! docker exec app sh -c 'command -v npm || command -v npx || command -v yarn || command -v corepack'
+      - name: Logs on failure
+        if: failure()
+        run: docker logs app || true

@@ -1,0 +1,21 @@
+# Never in the image: secrets, local state and anything the build doesn't need.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p8
+*.p12
+.git
+.github
+.claude
+.data
+node_modules
+.next
+coverage
+*.tsbuildinfo
+docs
+README.md
+Dockerfile
+.dockerignore
+docker-compose.yml
