@@ -10,9 +10,8 @@ const ja = {
   quickExitHelp:
     "すぐに別のページに切り替えて、この会話を消します。ブラウザの履歴などに残るものを完全には消せないこともあります。",
   switchLanguage: "English",
-  noticeLead: "陽だまりはAIで、人ではありません。",
-  notice:
-    "返事を書くために、メッセージは米国のAnthropicに送られます。陽だまりは会話を保存しません（Anthropicは最大30日間保管し、安全確認が必要な場合はもっと長くなることがあります）。",
+  noticeShort:
+    "陽だまりはAIで、人ではありません。返事を書くために、メッセージは米国のAnthropicに送られます。陽だまりには保存されません。",
   noticeLink: "くわしく",
   quickExitHint: "右上の × かEscキーで、すぐに別のページに切り替わり、この会話は消えます。",
   privacyTitle: "陽だまりと、あなたの言葉",
@@ -119,9 +118,8 @@ const en: Messages = {
   quickExitHelp:
     "Switches straight to another page and clears this conversation. It can't remove every trace, such as your browser history.",
   switchLanguage: "日本語",
-  noticeLead: "Hidamari is an AI, not a person.",
-  notice:
-    "To write replies, your messages are sent to Anthropic in the US. Hidamari doesn't keep your conversation (Anthropic keeps it for up to 30 days, longer if a safety review is needed).",
+  noticeShort:
+    "Hidamari is an AI, not a person. To write replies, your messages are sent to Anthropic in the US. Hidamari doesn't save them.",
   noticeLink: "More",
   quickExitHint:
     "The × at the top right, or the Esc key, switches straight to another page and clears this conversation.",
