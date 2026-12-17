@@ -64,6 +64,9 @@ export interface SendMessageDeps {
 /** A reply silent this long has stalled; real chunks arrive every few hundred milliseconds. */
 export const MODEL_STALL_MS = 30_000;
 
+/** The network bucket for callers whose network can't be identified. */
+export const UNKNOWN_NETWORK = "unknown";
+
 /** How long to wait for a model stream to close before letting it finish in the background. */
 const CLOSE_WAIT_MS = 1_000;
 
@@ -289,10 +292,19 @@ export async function sendMessage(
   const modelMessages = messagesForModel(request.messages, (message) =>
     deps.signer.verifyReply(state.cid, message.content, message.sig),
   );
+  // An unknown network shares one bucket for the slowdown and the reserve's caps, so a missing address
+  // can't reset them; the network rate limit above still skips it, to not stop everyone at once.
+  const network = input.networkKey ?? UNKNOWN_NETWORK;
   const budgetFor = (priority: Priority): CallBudget => ({
     priority,
     conversationId: state.cid,
-    networkKey: input.networkKey,
+    networkKey: network,
+  });
+  const slowedDown = (retryAfterSeconds: number): SendMessageResult => ({
+    kind: "rate_limited",
+    retryAfterSeconds,
+    support: { ...support(), show: true },
+    state: deps.signer.issue(state),
   });
 
   // The gradual slowdown (06 §8): as the day's budget runs low, new conversations slow down first, then
@@ -301,9 +313,17 @@ export async function sendMessage(
   const admission = admissionFor(deps.spend.shareUsedToday(), priority);
   let screened: ClassifierResult | undefined;
   if (admission === "rest") {
+    // Messages to a resting page are slowed per network, so they can't use up the safety check's share.
+    const resting = await consumeWithFallback(
+      deps,
+      [{ key: `rest:net:${network}`, windows: SLOWDOWN_LIMITS }],
+      now,
+    );
+    if (!resting.allowed) return slowedDown(resting.retryAfterSeconds);
     // The safety check still runs (from its own share of the reserve): a crisis in words the rules
-    // don't catch must still reach the reserve, not a resting page.
-    screened = await classifyWithin(deps.classifier, modelMessages, signal, budgetFor(priority));
+    // don't catch must still reach the reserve, not a resting page. It goes as crisis for the gate's
+    // rate and concurrency limits, so a busy instance can't skip it.
+    screened = await classifyWithin(deps.classifier, modelMessages, signal, budgetFor("crisis"));
     state = addSignals(classifierSignals(screened));
     if (state.flags.length === 0) {
       return {
@@ -316,17 +336,9 @@ export async function sendMessage(
   }
   if (admission === "throttle") {
     // A new conversation is slowed per network, so dropping the token doesn't start a fresh allowance.
-    const key =
-      priority === "new" && input.networkKey !== null ? `slow:net:${input.networkKey}` : `slow:${state.cid}`;
+    const key = priority === "new" ? `slow:net:${network}` : `slow:${state.cid}`;
     const slow = await consumeWithFallback(deps, [{ key, windows: SLOWDOWN_LIMITS }], now);
-    if (!slow.allowed) {
-      return {
-        kind: "rate_limited",
-        retryAfterSeconds: slow.retryAfterSeconds,
-        support: { ...support(), show: true },
-        state: deps.signer.issue(state),
-      };
-    }
+    if (!slow.allowed) return slowedDown(slow.retryAfterSeconds);
   }
   const budget = budgetFor(priority);
 
@@ -380,17 +392,20 @@ export async function sendMessage(
       if (event) yield event;
     }
 
-    const iterator = deps.chatModel
-      .stream({
-        mode: modeOf(state),
-        flags: state.flags,
-        language,
-        screenLocale: request.locale,
-        messages: modelMessages,
-        signal: turnSignal,
-        budget,
-      })
-      [Symbol.asyncIterator]();
+    const openReply = (replyBudget: CallBudget) =>
+      deps.chatModel
+        .stream({
+          mode: modeOf(state),
+          flags: state.flags,
+          language,
+          screenLocale: request.locale,
+          messages: modelMessages,
+          signal: turnSignal,
+          budget: replyBudget,
+        })
+        [Symbol.asyncIterator]();
+    let iterator = openReply(budget);
+    let retriedAsCrisis = false;
     type Step =
       | { kind: "model"; result: IteratorResult<ChatModelEvent> }
       | { kind: "failed"; outOfBudget?: true }
@@ -439,6 +454,20 @@ export async function sendMessage(
         if (step.kind === "failed") {
           if (signal.aborted) return; // the person left; nobody is listening
           yield* classifierSupport();
+          if (
+            step.outOfBudget &&
+            budget.priority !== "crisis" &&
+            state.flags.length > 0 &&
+            !retriedAsCrisis
+          ) {
+            // The classifier found a crisis the rules missed, after the reply was refused as an ordinary
+            // one: try once more as a crisis reply, which may use the reserve.
+            retriedAsCrisis = true;
+            await closeWithin(iterator, CLOSE_WAIT_MS);
+            iterator = openReply(budgetFor("crisis"));
+            pending = nextStep();
+            continue;
+          }
           if (step.outOfBudget) {
             // The budget, not the connection: every contact, and calm words that don't invite retries.
             const every = everyContactFor(deps.supportResources, state, english);

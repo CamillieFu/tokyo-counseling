@@ -6,7 +6,9 @@ import {
   dailyBudgetUsd,
   maySpend,
   priceFor,
-  RESERVE_CAP_SHARE,
+  CONVERSATION_RESERVE_SHARE,
+  NETWORK_RESERVE_SHARE,
+  NETWORK_SCREENING_SHARE,
   reserveShareOf,
   SCREENING_RESERVE_SHARE,
   sharedPoolUsd,
@@ -67,7 +69,7 @@ describe("maySpend: one shared pool, then a 10% reserve for the safety check and
   const budget = 10;
   const shared = sharedPoolUsd(budget); // 9
   const reserve = budget - shared; // 1
-  const none: ReserveTotals = { conversation: 0, network: 0, screening: 0 };
+  const none: ReserveTotals = { conversation: 0, network: 0, screening: 0, networkScreening: 0 };
   const ask = (
     over: Partial<Parameters<typeof maySpend>[0]> & Pick<Parameters<typeof maySpend>[0], "committed">,
   ) =>
@@ -101,16 +103,20 @@ describe("maySpend: one shared pool, then a 10% reserve for the safety check and
     expect(verdict.allowed && verdict.fromReserve).toBeCloseTo(0.05);
   });
 
-  it("caps one crisis conversation's real use of the reserve, and one network's", () => {
-    const cap = reserve * RESERVE_CAP_SHARE;
+  it("caps one crisis conversation's real use of the reserve, and one network's, more loosely", () => {
     const crisis = { committed: shared, priority: "crisis" as const };
-    expect(ask({ ...crisis, reserve: { ...none, conversation: cap - 0.01 } }).allowed).toBe(true);
-    expect(ask({ ...crisis, reserve: { ...none, conversation: cap } })).toEqual({ allowed: false });
-    expect(ask({ ...crisis, reserve: { ...none, network: cap } })).toEqual({ allowed: false });
+    const conversationCap = reserve * CONVERSATION_RESERVE_SHARE;
+    const networkCap = reserve * NETWORK_RESERVE_SHARE;
+    expect(ask({ ...crisis, reserve: { ...none, conversation: conversationCap - 0.01 } }).allowed).toBe(true);
+    expect(ask({ ...crisis, reserve: { ...none, conversation: conversationCap } })).toEqual({
+      allowed: false,
+    });
+    expect(ask({ ...crisis, reserve: { ...none, network: conversationCap } }).allowed).toBe(true);
+    expect(ask({ ...crisis, reserve: { ...none, network: networkCap } })).toEqual({ allowed: false });
   });
 
   it("lets a crisis reply in even when its worst case is larger than the cap", () => {
-    const cap = reserve * RESERVE_CAP_SHARE;
+    const cap = reserve * CONVERSATION_RESERVE_SHARE;
     expect(ask({ committed: shared, priority: "crisis", costUsd: cap * 2 }).allowed).toBe(true);
   });
 
@@ -121,11 +127,16 @@ describe("maySpend: one shared pool, then a 10% reserve for the safety check and
     expect(ask({ committed: 0, priority: "crisis", reserveReplyRunning: true }).allowed).toBe(true);
   });
 
-  it("lets the safety check into its own share of the reserve, whoever is asking", () => {
+  it("lets the safety check into its own share of the reserve, whoever is asking, a quarter per network", () => {
     const screening = { committed: shared, purpose: "screening" as const, costUsd: 0.01 };
     expect(ask(screening)).toEqual({ allowed: true, fromReserve: expect.closeTo(0.01, 9) });
-    const used = reserve * SCREENING_RESERVE_SHARE;
-    expect(ask({ ...screening, reserve: { ...none, screening: used } })).toEqual({ allowed: false });
+    const share = reserve * SCREENING_RESERVE_SHARE;
+    expect(ask({ ...screening, reserve: { ...none, screening: share } })).toEqual({ allowed: false });
+    expect(
+      ask({ ...screening, reserve: { ...none, networkScreening: share * NETWORK_SCREENING_SHARE } }),
+    ).toEqual({
+      allowed: false,
+    });
   });
 
   it("never passes the daily budget, even for a crisis", () => {

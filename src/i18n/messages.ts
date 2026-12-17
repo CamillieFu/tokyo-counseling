@@ -67,12 +67,19 @@ const ja = {
     unsafe_note: "うまく送れませんでした。もう一度試してみてください。",
     rate_limited: "少し間をおいてから、また話しかけてね。",
     resting:
-      "今日はたくさんの人が話していて、陽だまりは今日はお休みしています。「話せる場所」の窓口には、いまも連絡できます。",
+      "今日はたくさんの人が話していて、陽だまりはいま新しいお話を受けられません。朝9時ごろには、また話せるようになります。「話せる場所」の窓口には、いまも連絡できます。",
     resting_crisis:
-      "いまは陽だまりから返事ができません。でも、あなたの話を聞いてくれる人がいます。「話せる場所」から、いま連絡してみてください。",
+      "いまは陽だまりから返事ができなくなっています。あなたのせいではありません。あなたの話を聞いてくれる人が、ほかにもいます。よければ、「話せる場所」の窓口に連絡してみてください。",
     upstream_unavailable: "いまうまくつながりません。少ししてから、もう一度送ってみてください。",
     internal: "いまうまくつながりません。少ししてから、もう一度送ってみてください。",
   } satisfies Record<ErrorCode, string>,
+  /** Added to `resting_crisis` only when the contacts shown include a chat. */
+  restingCrisisChat: "電話が難しければ、チャットの窓口もあります。",
+  /** Added while resting when the unsent message went back into the box. */
+  draftKept: "書いた言葉は、入力欄に残っています。",
+  /** Instead of `upstream_unavailable` when the card is showing: the contacts come first. */
+  unavailableWithSupport:
+    "いまうまく返事ができません。少ししてから、もう一度送ってみてください。そのあいだも、「話せる場所」の窓口には連絡できます。",
 } as const;
 
 type Messages = {
@@ -148,12 +155,16 @@ const en: Messages = {
     unsafe_note: "That didn't send. Please try again.",
     rate_limited: "Let's take a short pause, then talk again.",
     resting:
-      'A lot of people talked today, so Hidamari is resting for the rest of the day. The contacts under "Talk to someone" are there for you right now.',
+      'So many people have talked with Hidamari today that it can\'t take new chats right now. It should be back around 9:00 a.m. Japan time. The contacts under "Talk to someone" are there for you right now.',
     resting_crisis:
-      'Hidamari can\'t reply right now, but there are people who will listen to you. Please reach out through "Talk to someone" now.',
+      "Hidamari can't reply right now. It's not because of anything you said. There are people who will listen to you, and you can reach them under \"Talk to someone\".",
     upstream_unavailable: "Can't connect right now. Please try sending again in a little while.",
     internal: "Can't connect right now. Please try sending again in a little while.",
   },
+  restingCrisisChat: "If calling feels hard, some of them take chat.",
+  draftKept: "What you wrote is still in the box.",
+  unavailableWithSupport:
+    'Hidamari can\'t reply right now. Please try again in a little while; the contacts under "Talk to someone" are there for you in the meantime.',
 };
 
 export const MESSAGES: Readonly<Record<Locale, Messages>> = { ja, en };

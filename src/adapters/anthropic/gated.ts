@@ -90,6 +90,8 @@ export function requestSize(params: { system?: TextLike; messages: readonly { co
 
 interface Hold {
   usd: number;
+  /** The input part of `usd`: charged when a call ends before reporting its usage. */
+  inputUsd: number;
   fromReserve: number;
   model: string;
   budget: CallBudget;
@@ -108,14 +110,13 @@ export function createGatedAnthropic(
   const committed = (time: Date) =>
     ledger.spentToday(time) + [...holds].reduce((sum, hold) => sum + hold.usd, 0);
 
-  /** Whether a reply drawing on the reserve is running for this conversation or network. */
+  /** Whether a reply drawing on the reserve is running for this conversation (others on its network may). */
   const reserveReplyRunning = (budget: CallBudget) =>
     [...holds].some(
       (hold) =>
         hold.purpose === "reply" &&
         hold.fromReserve > 0 &&
-        (hold.budget.conversationId === budget.conversationId ||
-          (budget.networkKey !== null && hold.budget.networkKey === budget.networkKey)),
+        hold.budget.conversationId === budget.conversationId,
     );
 
   /** Every HTTP attempt counts, including the SDK's retries, so a call reserves 1 + maxRetries. */
@@ -124,12 +125,15 @@ export function createGatedAnthropic(
     { budget, purpose, maxRetries = 0 }: GatedOptions,
   ): Hold => {
     const time = now();
-    const crisis = budget.priority === "crisis";
-    const allowed = (limit: number) => (crisis ? limit : limit * (1 - CRISIS_RESERVE_SHARE));
-    const usd = worstCaseCostUsd(
-      { ...requestSize(params), maxTokens: params.max_tokens },
-      priceFor(params.model, limits.prices),
-    );
+    // Crisis replies and every safety check may use the whole limits, and checks skip the concurrency
+    // cap (at most one per turn, small, two seconds at most): a busy instance must still find a crisis.
+    const screening = purpose === "screening";
+    const full = budget.priority === "crisis" || screening;
+    const allowed = (limit: number) => (full ? limit : limit * (1 - CRISIS_RESERVE_SHARE));
+    const price = priceFor(params.model, limits.prices);
+    const size = requestSize(params);
+    const usd = worstCaseCostUsd({ ...size, maxTokens: params.max_tokens }, price);
+    const inputUsd = worstCaseCostUsd({ ...size, maxTokens: 0 }, price);
     const verdict = maySpend({
       budget: limits.dailyBudgetUsd,
       committed: committed(time),
@@ -143,17 +147,24 @@ export function createGatedAnthropic(
     while (attempts.length > 0 && (attempts[0] ?? 0) <= time.getTime() - MINUTE_MS) attempts.shift();
     const needed = 1 + maxRetries;
     if (attempts.length + needed > allowed(limits.attemptsPerMinute)) throw new GateClosedError("rate");
-    if (holds.size + 1 > allowed(limits.maxConcurrent)) throw new GateClosedError("concurrency");
+    const running = [...holds].filter((hold) => hold.purpose !== "screening").length;
+    if (!screening && running + 1 > allowed(limits.maxConcurrent)) throw new GateClosedError("concurrency");
     for (let i = 0; i < needed; i += 1) attempts.push(time.getTime());
-    const hold: Hold = { usd, fromReserve: verdict.fromReserve, model: params.model, budget, purpose };
+    const hold: Hold = {
+      usd,
+      inputUsd,
+      fromReserve: verdict.fromReserve,
+      model: params.model,
+      budget,
+      purpose,
+    };
     holds.add(hold);
     return hold;
   };
 
   /** Releases a hold and charges the real cost, once; the reserve is charged only what reached it. */
-  const settle = (hold: Hold, usage: TokenUsage) => {
+  const settle = (hold: Hold, usd: number) => {
     if (!holds.delete(hold)) return;
-    const usd = costUsd(usage, priceFor(hold.model, limits.prices));
     const fromReserve = reserveShareOf({ realUsd: usd, held: hold.usd, fromReserve: hold.fromReserve });
     ledger.record(
       usd,
@@ -173,21 +184,45 @@ export function createGatedAnthropic(
     async stream(params, options) {
       const hold = admit(params, options);
       const { budget: _budget, purpose: _purpose, ...requestOptions } = options;
-      let events: AsyncIterable<RawMessageStreamEvent>;
+      let source: AsyncIterator<RawMessageStreamEvent>;
       try {
-        events = await calls.stream(params, requestOptions);
+        source = (await calls.stream(params, requestOptions))[Symbol.asyncIterator]();
       } catch (error) {
-        settle(hold, usageOf(undefined, 0));
+        settle(hold, 0);
         throw error;
       }
+      const price = priceFor(params.model, limits.prices);
+      const closeSource = () => Promise.resolve(source.return?.()).catch(() => undefined);
       let start: UsageFields | undefined;
       let delta: UsageFields | undefined;
       let output = 0;
-      const finish = () => settle(hold, usageOf(start, output, delta));
+      let streamed = 0; // characters of text streamed, an upper bound on output tokens so far
+      let started = false;
+      /**
+       * Charged however the stream ends: tokens used are tokens paid. Output arrives in the final
+       * `message_delta`, so a reply stopped early is charged what it streamed; input not yet reported
+       * is charged at its estimate.
+       */
+      const finish = () => {
+        const usage = usageOf(start, delta ? output : Math.max(output, streamed), delta);
+        settle(hold, costUsd(usage, price) + (start ? 0 : hold.inputUsd));
+      };
       const gated = (async function* () {
+        started = true;
+        let done = false;
         try {
-          for await (const event of events) {
+          for (;;) {
+            const step = await source.next();
+            if (step.done) {
+              done = true;
+              return;
+            }
+            const event = step.value;
             if (event.type === "message_start") start = event.message.usage;
+            if (event.type === "content_block_delta") {
+              if (event.delta.type === "text_delta") streamed += event.delta.text.length;
+              if (event.delta.type === "thinking_delta") streamed += event.delta.thinking.length;
+            }
             if (event.type === "message_delta") {
               delta = event.usage;
               output = event.usage.output_tokens;
@@ -195,15 +230,18 @@ export function createGatedAnthropic(
             yield event;
           }
         } finally {
-          // Charged however the stream ends (finished, failed, or abandoned): tokens used are tokens paid.
           finish();
+          if (!done) await closeSource(); // stops a request the reader abandoned
         }
       })();
-      // A generator closed before its first step never runs its `finally`: settle here too, so the
-      // hold and its slot are released even if nobody reads the stream.
+      // A generator closed before its first step never runs its body: release the hold and close the
+      // request here, charging the input the request may already have used.
       const close = gated.return.bind(gated);
-      gated.return = (value) => {
-        finish();
+      gated.return = async (value) => {
+        if (!started) {
+          settle(hold, hold.inputUsd);
+          await closeSource();
+        }
         return close(value);
       };
       return gated;
@@ -216,10 +254,13 @@ export function createGatedAnthropic(
       try {
         response = await calls.create(params, requestOptions);
       } catch (error) {
-        settle(hold, usageOf(undefined, 0));
+        settle(hold, 0);
         throw error;
       }
-      settle(hold, usageOf(response.usage, response.usage.output_tokens));
+      settle(
+        hold,
+        costUsd(usageOf(response.usage, response.usage.output_tokens), priceFor(params.model, limits.prices)),
+      );
       return response;
     },
 

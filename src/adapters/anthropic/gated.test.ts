@@ -10,7 +10,12 @@ import {
   type GatedOptions,
 } from "@/adapters/anthropic/gated";
 import { createMemorySpendLedger } from "@/adapters/memory/memory-spend-ledger";
-import { RESERVE_CAP_SHARE, sharedPoolUsd, worstCaseCostUsd } from "@/core/spend/budget";
+import {
+  CONVERSATION_RESERVE_SHARE,
+  NETWORK_RESERVE_SHARE,
+  sharedPoolUsd,
+  worstCaseCostUsd,
+} from "@/core/spend/budget";
 import type { Priority, Purpose } from "@/core/spend/budget";
 
 const NOW = new Date("2026-12-17T12:00:00Z");
@@ -47,6 +52,11 @@ const delta = (output: number, usage: Record<string, number | null> = {}) =>
     delta: { stop_reason: "end_turn" },
     usage: { output_tokens: output, ...usage },
   }) as unknown as RawMessageStreamEvent;
+
+const textDelta = (text: string) =>
+  ({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text } }) as RawMessageStreamEvent;
+/** The input part of HOLD: what a call is charged when it ends before reporting its usage. */
+const HOLD_INPUT = worstCaseCostUsd({ characters: 984, messages: 2, maxTokens: 0 }, { input: 2, output: 10 });
 
 /** A reply of 1,000 input and 500 output tokens: $0.007 at Sonnet's price. */
 const REPLY = [start(1_000), delta(500)];
@@ -107,13 +117,58 @@ describe("GatedAnthropic: charging", () => {
     expect(ledger.spentToday(NOW)).toBeCloseTo(0.002);
   });
 
-  it("releases a stream's hold and slot even if it's closed before anyone reads it", async () => {
-    const { gate } = gateAt(0, fakeCalls(), { maxConcurrent: 1 });
+  it("charges a reply stopped before its final usage for the text it streamed", async () => {
+    const { gate, ledger } = gateAt(0, fakeCalls([start(1_000), textDelta("x".repeat(400)), delta(500)]));
+    const stream = (await gate.stream(params, opts()))[Symbol.asyncIterator]();
+    await stream.next();
+    await stream.next();
+    await stream.return?.(undefined);
+    // 1,000 input × $2 + 400 characters as output tokens × $10, per million.
+    expect(ledger.spentToday(NOW)).toBeCloseTo(0.002 + 0.004);
+  });
+
+  it("charges a stream that never reported its input at the input's estimate", async () => {
+    const { gate, ledger } = gateAt(0, fakeCalls([]));
+    await drain(await gate.stream(params, opts()));
+    expect(ledger.spentToday(NOW)).toBeCloseTo(HOLD_INPUT);
+  });
+
+  it("closes a stream nobody reads, releasing its slot and charging the input it may have used", async () => {
+    const close = vi.fn(async () => ({ done: true as const, value: undefined }));
+    const calls = fakeCalls();
+    vi.mocked(calls.stream).mockImplementationOnce(
+      async () =>
+        ({
+          [Symbol.asyncIterator]: () => ({ next: vi.fn(), return: close }),
+        }) as unknown as AsyncIterable<RawMessageStreamEvent>,
+    );
+    const { gate, ledger } = gateAt(0, calls, { maxConcurrent: 1 });
     const unread = (await gate.stream(params, opts("crisis")))[Symbol.asyncIterator]();
     expect(gate.shareUsedToday()).toBeCloseTo(HOLD / SHARED);
     await unread.return?.(undefined);
-    expect(gate.shareUsedToday()).toBe(0);
+    expect(ledger.spentToday(NOW)).toBeCloseTo(HOLD_INPUT);
+    expect(gate.shareUsedToday()).toBeCloseTo(HOLD_INPUT / SHARED);
     await expect(gate.stream(params, opts("crisis"))).resolves.toBeDefined();
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it("closes the request behind a stream abandoned part-way", async () => {
+    let closed = false;
+    const calls = fakeCalls();
+    vi.mocked(calls.stream).mockImplementationOnce(async () =>
+      (async function* () {
+        try {
+          yield* REPLY;
+        } finally {
+          closed = true;
+        }
+      })(),
+    );
+    const { gate } = gateAt(0, calls);
+    const stream = (await gate.stream(params, opts()))[Symbol.asyncIterator]();
+    await stream.next();
+    await stream.return?.(undefined);
+    expect(closed).toBe(true);
   });
 
   it("reads usage that a stream never reported as zero", () => {
@@ -160,7 +215,8 @@ describe("GatedAnthropic: the budget", () => {
     }
     throw new Error("never refused");
   }
-  const CAP = RESERVE_CAP_SHARE * (1 - SHARED);
+  const CAP = CONVERSATION_RESERVE_SHARE * (1 - SHARED);
+  const NETWORK_CAP = NETWORK_RESERVE_SHARE * (1 - SHARED);
 
   it("charges a crisis conversation's reserve use to it through its own replies, and caps it", async () => {
     const { gate, ledger } = gateAt(SHARED);
@@ -172,27 +228,25 @@ describe("GatedAnthropic: the budget", () => {
     expect(used - CAP).toBeLessThan(REPLY_USD);
   });
 
-  it("caps a network too, so dropping the token to start a new conversation doesn't reset it", async () => {
+  it("caps a network more loosely, so several people can share it but a new token doesn't reset it", async () => {
     const { gate } = gateAt(SHARED);
-    await repliesUntilRefused(gate, "c9", "n1");
+    const first = await repliesUntilRefused(gate, "c9", "n1");
+    const second = await repliesUntilRefused(gate, "c8", "n1");
+    expect(second).toBeGreaterThan(0);
+    expect((first + second) * REPLY_USD - NETWORK_CAP).toBeLessThan(REPLY_USD);
     await expect(gate.stream(params, opts("crisis", "fresh", "n1"))).rejects.toEqual(
       new GateClosedError("budget"),
     );
     await expect(gate.stream(params, opts("crisis", "fresh", "n2"))).resolves.toBeDefined();
   });
 
-  it("runs one reserve reply at a time per conversation and per network", async () => {
+  it("runs one reserve reply at a time per conversation, while others on its network go on", async () => {
     const { gate } = gateAt(SHARED);
     const running = await gate.stream(params, opts("crisis", "c9", "n1"));
-    for (const [conversation, network] of [
-      ["c9", "n2"],
-      ["c8", "n1"],
-    ] as const) {
-      await expect(gate.stream(params, opts("crisis", conversation, network))).rejects.toEqual(
-        new GateClosedError("budget"),
-      );
-    }
-    await expect(gate.stream(params, opts("crisis", "c7", "n3"))).resolves.toBeDefined();
+    await expect(gate.stream(params, opts("crisis", "c9", "n2"))).rejects.toEqual(
+      new GateClosedError("budget"),
+    );
+    await expect(gate.stream(params, opts("crisis", "c8", "n1"))).resolves.toBeDefined();
     await drain(running);
     await expect(gate.stream(params, opts("crisis", "c9", "n1"))).resolves.toBeDefined();
   });
@@ -205,10 +259,20 @@ describe("GatedAnthropic: the budget", () => {
       conversation: 0,
       network: 0,
       screening: expect.closeTo(REPLY_USD, 9),
+      networkScreening: expect.closeTo(REPLY_USD, 9),
     });
     await expect(gate.stream(params, opts("new", "c1", "n1", "reply"))).rejects.toEqual(
       new GateClosedError("budget"),
     );
+  });
+
+  it("caps one network's safety checks at a quarter of their share, so others still get theirs", async () => {
+    const { gate } = gateAt(SHARED);
+    await drain(await gate.stream(params, opts("new", "c1", "n1", "screening")));
+    await expect(gate.stream(params, opts("new", "c2", "n1", "screening"))).rejects.toEqual(
+      new GateClosedError("budget"),
+    );
+    await expect(gate.stream(params, opts("new", "c3", "n2", "screening"))).resolves.toBeDefined();
   });
 });
 
@@ -221,6 +285,17 @@ describe("GatedAnthropic: rate and concurrency", () => {
       new GateClosedError("rate"),
     );
     await expect(gate.stream(params, { ...opts("crisis"), maxRetries: 1 })).resolves.toBeDefined();
+  });
+
+  it("never refuses a safety check for concurrency, and doesn't count checks against replies", async () => {
+    const { gate } = gateAt(0, fakeCalls(), { maxConcurrent: 3 });
+    const running = await Promise.all([0, 1].map((i) => gate.stream(params, opts("crisis", `c${i}`))));
+    const check = await gate.stream(params, opts("new", "c2", "n1", "screening"));
+    await expect(gate.stream(params, opts("crisis", "c3"))).resolves.toBeDefined();
+    await expect(gate.stream(params, opts("crisis", "c4"))).rejects.toEqual(
+      new GateClosedError("concurrency"),
+    );
+    for (const stream of [...running, check]) await drain(stream);
   });
 
   it("lets attempts older than a minute fall out of the count", async () => {

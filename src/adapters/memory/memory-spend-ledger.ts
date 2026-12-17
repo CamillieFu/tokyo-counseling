@@ -11,6 +11,7 @@ export function createMemorySpendLedger(): SpendLedger {
   let screening = 0;
   let byConversation = new Map<string, number>();
   let byNetwork = new Map<string, number>();
+  let screeningByNetwork = new Map<string, number>();
 
   const roll = (now: Date) => {
     const today = utcDay(now);
@@ -20,6 +21,7 @@ export function createMemorySpendLedger(): SpendLedger {
       screening = 0;
       byConversation = new Map();
       byNetwork = new Map();
+      screeningByNetwork = new Map();
     }
   };
   const add = (totals: Map<string, number>, key: string, usd: number) =>
@@ -36,6 +38,7 @@ export function createMemorySpendLedger(): SpendLedger {
       if (!reserve || reserve.usd <= 0) return;
       if (reserve.purpose === "screening") {
         screening += reserve.usd;
+        if (reserve.networkKey !== null) add(screeningByNetwork, reserve.networkKey, reserve.usd);
         return;
       }
       add(byConversation, reserve.conversationId, reserve.usd);
@@ -47,6 +50,7 @@ export function createMemorySpendLedger(): SpendLedger {
         conversation: byConversation.get(who.conversationId) ?? 0,
         network: who.networkKey === null ? 0 : (byNetwork.get(who.networkKey) ?? 0),
         screening,
+        networkScreening: who.networkKey === null ? 0 : (screeningByNetwork.get(who.networkKey) ?? 0),
       };
     },
   };

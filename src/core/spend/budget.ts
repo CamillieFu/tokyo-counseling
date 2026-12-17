@@ -46,8 +46,9 @@ const TOKENS_PER_MESSAGE = 16;
 
 /**
  * What a call can cost at most, held before it starts so calls still running count against the budget.
- * Input is estimated at one token per character, all written to the cache (Claude's tokenizer uses
- * fewer for ordinary Japanese and English text), plus every output token `maxTokens` allows.
+ * Input is estimated at one token per character, all written to the cache, plus every output token
+ * `maxTokens` allows. Approximate: ordinary Japanese and English use fewer tokens, but rare kanji or
+ * emoji can use more, so the ceiling holds to within that margin.
  */
 export function worstCaseCostUsd(
   input: { characters: number; messages: number; maxTokens: number },
@@ -70,11 +71,15 @@ export function dailyBudgetUsd(monthlyBudgetUsd: number, maxTasks: number): numb
 export const CRISIS_RESERVE_SHARE = 0.1;
 /** The share of the reserve the safety classifier may use, so it can always run, even while resting. */
 export const SCREENING_RESERVE_SHARE = 0.2;
+/** The share of the screening share one network may use, so one network can't use it up for everyone. */
+export const NETWORK_SCREENING_SHARE = 0.25;
+/** The share of the reserve one crisis conversation may use in a day: several replies. */
+export const CONVERSATION_RESERVE_SHARE = 0.3;
 /**
- * The share of the reserve one conversation, or one network, may use in a day: enough for several
- * replies, and a script that drops its token to start over still shares its network's cap.
+ * The share of the reserve one network may use in a day: room for several people on a shared network
+ * (a school, a shelter), while a script that drops its token to start over still shares this cap.
  */
-export const RESERVE_CAP_SHARE = 0.25;
+export const NETWORK_RESERVE_SHARE = 0.5;
 
 /** What everyone shares; the rest of the daily budget is the crisis reserve. */
 export function sharedPoolUsd(budget: number): number {
@@ -106,19 +111,19 @@ export function admissionFor(shareUsed: number, priority: Priority): Admission {
 /** What the reserve has given today: real, settled costs. */
 export interface ReserveTotals {
   conversation: number;
-  /** Zero when the network can't be identified; the conversation's cap still applies. */
   network: number;
   screening: number;
+  /** The safety checks this network has had from the reserve. */
+  networkScreening: number;
 }
 
 export type SpendVerdict = { allowed: true; fromReserve: number } | { allowed: false };
 
 /**
- * Whether a call may start. Everyone shares the pool; past it, only the safety check (within its
- * share) and crisis replies (within their conversation's and network's caps, one at a time) may use
- * the reserve, and nothing passes the daily budget. `committed` counts spend plus what running calls
- * hold, so the day's total stays within the budget; the caps use real costs, so a worst-case hold
- * larger than a cap never blocks a crisis reply, and one at a time keeps a cap's overshoot to one reply.
+ * Whether a call may start. Everyone shares the pool; past it, only safety checks and crisis replies
+ * may use the reserve, each within its caps, and nothing passes the daily budget. `committed` counts
+ * what running calls hold, so the day stays within budget; the caps use real costs, one reply at a
+ * time per conversation, so a large worst case never blocks a crisis reply and overshoot is one reply.
  */
 export function maySpend(input: {
   budget: number;
@@ -127,7 +132,7 @@ export function maySpend(input: {
   priority: Priority;
   purpose: Purpose;
   reserve: ReserveTotals;
-  /** A reserve reply is already running for this conversation or network. */
+  /** A reserve reply is already running for this conversation. */
   reserveReplyRunning: boolean;
 }): SpendVerdict {
   const after = input.committed + input.costUsd;
@@ -138,13 +143,14 @@ export function maySpend(input: {
 
   const reserve = input.budget - shared;
   if (input.purpose === "screening") {
-    return input.reserve.screening < reserve * SCREENING_RESERVE_SHARE
+    const share = reserve * SCREENING_RESERVE_SHARE;
+    return input.reserve.screening < share && input.reserve.networkScreening < share * NETWORK_SCREENING_SHARE
       ? { allowed: true, fromReserve }
       : { allowed: false };
   }
   if (input.priority !== "crisis" || input.reserveReplyRunning) return { allowed: false };
-  const cap = reserve * RESERVE_CAP_SHARE;
-  return input.reserve.conversation < cap && input.reserve.network < cap
+  return input.reserve.conversation < reserve * CONVERSATION_RESERVE_SHARE &&
+    input.reserve.network < reserve * NETWORK_RESERVE_SHARE
     ? { allowed: true, fromReserve }
     : { allowed: false };
 }

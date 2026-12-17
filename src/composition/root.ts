@@ -76,7 +76,7 @@ function wholeNumber(env: Env, name: string, fallback: number, min: number): num
   return value;
 }
 
-/** Each turn runs a classifier call and a reply (with one retry) at once: room for one turn, plus the reserve. */
+/** A turn runs a classifier call and a reply at once (retries count only per minute): two slots, plus the crisis share. */
 export const MIN_CONCURRENT = 3;
 export const MIN_ATTEMPTS_PER_MIN = 10;
 

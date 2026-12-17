@@ -592,14 +592,26 @@ describe("the spending ceiling's slowdown (06 §8)", () => {
     });
   });
 
-  it("still runs the safety check while resting, with the caller's priority, before deciding", async () => {
+  it("still runs the safety check while resting, as crisis for the gate's rate limits, before deciding", async () => {
     const classify = classifierSaying([]);
     await send(deps({ spend: at(1), classifier: { classify } }), "こんにちは");
     expect(classify.mock.calls[0]?.[0].budget).toEqual({
-      priority: "new",
+      priority: "crisis",
       conversationId: "new-cid",
       networkKey: "n",
     });
+  });
+
+  it("slows messages to a resting page per network, before spending a safety check on them", async () => {
+    const { store, checks } = recording("rest:");
+    const classify = classifierSaying([]);
+    const result = await send(
+      deps({ spend: at(1), rateLimits: store, classifier: { classify } }),
+      "こんにちは",
+    );
+    expect(result).toMatchObject({ kind: "rate_limited", support: { show: true } });
+    expect(checks.at(-1)).toEqual({ key: "rest:net:n", windows: [{ seconds: 60, max: 4 }] });
+    expect(classify).not.toHaveBeenCalled();
   });
 
   it("turns a resting conversation the safety check flags into a crisis one, checked only once", async () => {
@@ -632,10 +644,15 @@ describe("the spending ceiling's slowdown (06 §8)", () => {
     expect(checks.at(-1)).toEqual({ key: "slow:net:n", windows: [{ seconds: 60, max: 4 }] });
   });
 
-  it("throttles a new conversation by its own ID when the network is unknown", async () => {
+  it("puts callers with an unknown network in one shared bucket, so dropping the token resets nothing", async () => {
     const { store, checks } = recording();
-    await send(deps({ spend: at(0.75), rateLimits: store }), "こんにちは", { networkKey: null });
-    expect(checks.at(-1)?.key).toBe("slow:new-cid");
+    const chatModel = model(reply("ok"));
+    const result = await send(deps({ spend: at(0.75), rateLimits: store, chatModel }), "こんにちは", {
+      networkKey: null,
+    });
+    expect(checks.at(-1)?.key).toBe("slow:net:unknown");
+    if (result.kind === "stream") for await (const _ of result.events);
+    expect(chatModel.inputs[0]?.budget.networkKey).toBe("unknown");
   });
 
   it("lets a throttled conversation through within its four a minute", async () => {
@@ -676,6 +693,32 @@ describe("the spending ceiling's slowdown (06 §8)", () => {
     expect(types(events)).toEqual(["meta", "support", "error"]);
     expect(events[1]).toMatchObject({ type: "support", resourceIds: ["emergency", "line-24h"] });
     expect(events[2]).toEqual({ type: "error", code: "resting" });
+  });
+
+  it("retries once as a crisis reply when the classifier finds a crisis the budget refused as ordinary", async () => {
+    const chatModel = model(async function* () {
+      if (chatModel.inputs.at(-1)?.budget.priority !== "crisis") throw new OutOfBudgetError();
+      yield* reply("聞かせてくれてありがとう");
+    });
+    const classify = classifierSaying(["self_harm"]);
+    const events = await run(
+      deps({ spend: at(0.5), chatModel, classifier: { classify } }),
+      request([user("x")]),
+    );
+    expect(chatModel.inputs.map((input) => input.budget.priority)).toEqual(["new", "crisis"]);
+    expect(chatModel.inputs[1]?.flags).toEqual(["self_harm"]);
+    expect(types(events)).toEqual(["meta", "support", "text", "done"]);
+  });
+
+  it("retries only once, then tells the person in crisis to reach a person", async () => {
+    const chatModel = model(async function* () {
+      yield* [];
+      throw new OutOfBudgetError();
+    });
+    const classify = classifierSaying(["self_harm"]);
+    const events = await run(deps({ chatModel, classifier: { classify } }), request([user("x")]));
+    expect(chatModel.inputs).toHaveLength(2);
+    expect(events.at(-1)).toEqual({ type: "error", code: "resting_crisis" });
   });
 
   it("tells a crisis conversation whose reserve is used up to reach a person now", async () => {
