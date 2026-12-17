@@ -41,6 +41,8 @@ export function buildSystemPrompt(mode: ConversationMode): string {
 }
 
 const FLAG_GUIDANCE: Readonly<Record<CrisisCategory, string>> = {
+  despair:
+    "They may wish they could disappear, with nothing yet about acting on it: follow the crisis guidance, meeting the feeling first, and stay with them. No alarm: 119 is only for immediate danger.",
   self_harm:
     "They may be thinking about suicide or self-harm: follow the crisis guidance now, and keep talking with them.",
   danger: "They may be in immediate danger: tell them plainly to call 119 (or 110) now, and stay with them.",

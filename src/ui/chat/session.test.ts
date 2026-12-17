@@ -130,6 +130,7 @@ describe("saving and restoring", () => {
       }),
     ],
     ["a bad support shape", JSON.stringify({ v: 1, supportOnly: { show: "yes" } })],
+    ["a bad gentle", JSON.stringify({ v: 1, supportOnly: { show: true, resourceIds: [], gentle: "yes" } })],
     [
       "a bad forSomeoneElse",
       JSON.stringify({ v: 1, supportOnly: { show: true, resourceIds: [], forSomeoneElse: "yes" } }),

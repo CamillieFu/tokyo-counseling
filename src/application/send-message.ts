@@ -22,7 +22,7 @@ import {
 import { CONVERSATION_LIMITS, NETWORK_LIMITS, SLOWDOWN_LIMITS } from "@/core/limits/rate-limits";
 import { CRISIS_CATEGORIES } from "@/core/safety/rules";
 import { admissionFor, type Priority } from "@/core/spend/budget";
-import { selectResources, type SupportResource } from "@/core/support/resource";
+import { isGentle, selectResources, type SupportResource } from "@/core/support/resource";
 import {
   ReplyRefusedError,
   type CallBudget,
@@ -100,6 +100,8 @@ export interface Support {
   resourceIds: string[];
   /** The concern is someone the person knows (FR5.1). */
   forSomeoneElse?: true;
+  /** A passive wish to disappear: the gentle card (FR5). */
+  gentle?: true;
 }
 
 export type SendMessageResult =
@@ -172,7 +174,8 @@ function supportFor(
   english: boolean,
 ): Support {
   const show = state.flags.length > 0;
-  const ordered = selectResources(resources, { flags: state.flags, teen: state.teen, english });
+  const gentle = isGentle(state.flags);
+  const ordered = selectResources(resources, { flags: state.flags, teen: state.teen, english, gentle });
   if (!show) return { show, resourceIds: ordered };
   // The token keeps contacts as a sorted set, so order comes from the selection rules; anything
   // shown earlier but no longer selected (e.g. the language changed) follows.
@@ -180,6 +183,7 @@ function supportFor(
     show,
     resourceIds: [...ordered, ...state.resourceIds.filter((id) => !ordered.includes(id))],
     ...(concernsSomeoneElse(state.flags) ? { forSomeoneElse: true as const } : {}),
+    ...(gentle ? { gentle: true as const } : {}),
   };
 }
 
@@ -347,6 +351,7 @@ export async function sendMessage(
         // Contacts only when the card should show: teen mode switching on by itself isn't a crisis.
         resourceIds: support().show ? support().resourceIds : [],
         ...(support().forSomeoneElse ? { forSomeoneElse: true as const } : {}),
+        ...(support().gentle ? { gentle: true as const } : {}),
         ...(mode !== metaMode ? { mode } : {}),
         state: deps.signer.issue(state),
       };

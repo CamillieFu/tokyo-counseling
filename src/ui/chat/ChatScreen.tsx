@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useReducer, useRef, useState, useSyncExternalStore } from "react";
+import { Fragment, useCallback, useEffect, useReducer, useRef, useState, useSyncExternalStore } from "react";
 import type { Locale } from "@/core/contracts/chat";
-import type { SupportContact } from "@/core/contracts/support";
+import { telHref, type SupportContact } from "@/core/contracts/support";
 import { localeFromLanguages, MESSAGES, type Messages } from "@/i18n/messages";
 import { runTurn } from "@/ui/chat/client";
 import { Composer } from "@/ui/chat/Composer";
@@ -29,6 +29,7 @@ import {
   type IdlePhase,
 } from "@/ui/chat/session";
 import { SupportContacts } from "@/ui/chat/SupportContacts";
+import { cardLayout } from "@/ui/chat/support-card";
 import { WrapUp } from "@/ui/chat/WrapUp";
 import { HidamariMark } from "@/ui/primitives/HidamariMark";
 import { Sheet } from "@/ui/primitives/Sheet";
@@ -47,7 +48,6 @@ function bannerText(line: BannerLine, text: Messages): string {
 }
 
 /** How many contacts the inline card shows; the rest are one tap away in the sheet. */
-const CARD_CONTACTS = 4;
 const IDLE_CHECK_MS = 10_000;
 /** How often reading or typing (without sending) is recorded, so a reload keeps an active conversation. */
 const TOUCH_SAVE_MS = 30_000;
@@ -185,8 +185,8 @@ function ChatSession({ contacts, alwaysShown }: ChatScreenProps) {
     conversation.status === "sending" || (conversation.status === "streaming" && last?.content === "");
   const support = supportOnly ?? conversation.support;
   const sheetIds = support.show ? support.resourceIds : alwaysShown[locale];
-  // Only contacts this page knows, so the card always shows four real ones.
-  const cardIds = conversation.support.resourceIds.filter((id) => contacts[id]).slice(0, CARD_CONTACTS);
+  // Only contacts this page knows; the gentle card keeps 119/110 to one small line (FR5).
+  const card = cardLayout(conversation.support.resourceIds, contacts, conversation.support.gentle === true);
   // No Retry while Hidamari rests; the contacts stay one tap away.
   const resting = isResting(conversation.error);
   const chatShown = conversation.support.resourceIds.some((id) => contacts[id]?.channel === "chat");
@@ -269,10 +269,29 @@ function ChatSession({ contacts, alwaysShown }: ChatScreenProps) {
             {conversation.support.show ? (
               <section className={styles.card} aria-label={text.supportTitle}>
                 <p className={styles.cardLead}>
-                  {conversation.support.forSomeoneElse ? text.supportCardLeadOther : text.supportCardLead}
+                  {conversation.support.forSomeoneElse
+                    ? text.supportCardLeadOther
+                    : conversation.support.gentle
+                      ? text.supportCardLeadGentle
+                      : text.supportCardLead}
                 </p>
-                <SupportContacts ids={cardIds} contacts={contacts} locale={locale} text={text} />
-                {conversation.support.resourceIds.length > CARD_CONTACTS ? (
+                <SupportContacts ids={card.rows} contacts={contacts} locale={locale} text={text} />
+                {card.emergency.length > 0 ? (
+                  <p className={styles.emergencyLine}>
+                    {text.emergencyLine}{" "}
+                    {card.emergency.map((contact, index) => (
+                      <Fragment key={contact.id}>
+                        {index > 0 ? " · " : null}
+                        {contact.phone ? (
+                          <a className={styles.emergencyCall} href={telHref(contact.phone)}>
+                            {contact.phone}
+                          </a>
+                        ) : null}
+                      </Fragment>
+                    ))}
+                  </p>
+                ) : null}
+                {card.more ? (
                   <button type="button" className={styles.secondary} onClick={() => setSheet("support")}>
                     {text.seeAll}
                   </button>

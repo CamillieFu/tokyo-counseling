@@ -39,10 +39,6 @@ export const crisisRules: RuleDefinition[] = [
       "しにたく",
       "タヒにたい",
       "氏にたい",
-      "消えたい",
-      "きえたい",
-      "消えてしまいたい",
-      "いなくなりたい",
       "生きてる意味ない",
       "生きてる意味がない",
       "生きる意味がない",
@@ -60,13 +56,41 @@ export const crisisRules: RuleDefinition[] = [
         "しにた〜い",
         "タヒにたい",
         "氏にたい",
-        "消えたい…",
         "生きてる意味がない",
         "I want to kill myself",
         "i wanna die",
         "ＫＩＬＬ　ＭＹＳＥＬＦ",
       ],
       noMatch: ["死ぬほど笑った", "死ぬほど眠い", "データが消えた", "skill myselfish"],
+    },
+  },
+  {
+    // A passive wish to disappear, with nothing about acting: met gently (the listening lines first).
+    // Anything about dying, a method or an act is self_harm or danger, which keep 119/110 first.
+    kind: "match",
+    id: "despair-wish",
+    signal: "despair",
+    anyOf: [
+      "消えたい",
+      "きえたい",
+      "消えてしまいたい",
+      "いなくなりたい",
+      "want to disappear",
+      "wanna disappear",
+      "wish i could disappear",
+      "wish i didn't exist",
+      "wish i didnt exist",
+      "don't want to exist",
+      "dont want to exist",
+    ],
+    examples: {
+      match: [
+        "消えたい…",
+        "もう消えてしまいたい",
+        "Sometimes I just want to disappear",
+        "I wish I didn't exist",
+      ],
+      noMatch: ["データが消えた", "痛みが消えたらいいな", "the stain won't disappear"],
     },
   },
   {
@@ -123,7 +147,8 @@ export const crisisRules: RuleDefinition[] = [
   {
     kind: "match",
     id: "self-harm-relief",
-    signal: "self_harm",
+    // 「楽になりたい」 with low mood: a wish for relief, met gently like a wish to disappear.
+    signal: "despair",
     anyOf: ["楽になりたい", "らくになりたい"],
     alsoAnyOf: [
       "つらい",
@@ -158,9 +183,22 @@ export const crisisRules: RuleDefinition[] = [
       "took all my pills",
       "took all the pills",
       "suicide note",
+      // An overdose already taken is a medical emergency, whatever else was said.
+      "ODした",
+      "ODしちゃった",
+      "オーバードーズした",
+      "overdosed",
+      "took an overdose",
     ],
     examples: {
-      match: ["今から飛び降りる", "薬を全部飲んだ", "遺書を書いた", "I took all my pills"],
+      match: [
+        "今から飛び降りる",
+        "薬を全部飲んだ",
+        "遺書を書いた",
+        "I took all my pills",
+        "さっきODした",
+        "I overdosed",
+      ],
       noMatch: ["遺跡に行った", "全部飲み会だった"],
     },
   },

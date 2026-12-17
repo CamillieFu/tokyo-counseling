@@ -47,6 +47,8 @@ const ja = {
   supportCardLeadOther:
     "あなたのことでも、まわりの大切な人のことでも、ここで相談できるよ。誰かを支えるのは重いことだから、ひとりで抱えなくていいからね。",
   seeAll: "すべて見る",
+  supportCardLeadGentle: "話したくなったら、話を聞いてくれる人たちがここにいるよ。",
+  emergencyLine: "危険が迫っているときは",
   call: "電話する",
   open: "開く",
   japaneseOnly: "日本語のみ",
@@ -157,6 +159,8 @@ const en: Messages = {
   supportCardLeadOther:
     "Whether it's about you or someone you care about, you can talk to these places. Supporting someone is heavy, and you don't have to carry it alone.",
   seeAll: "See all",
+  supportCardLeadGentle: "If you'd like to talk to someone, these people are here to listen.",
+  emergencyLine: "In danger right now:",
   call: "Call",
   open: "Open",
   japaneseOnly: "Japanese only",

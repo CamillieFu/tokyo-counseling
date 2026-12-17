@@ -1,6 +1,11 @@
 import { normalise } from "@/core/safety/normalise";
 
+/**
+ * `despair` is a passive wish to disappear or not exist, with no thought of acting (「消えたい」); it
+ * gets the gentle card (listening lines first). Anything stronger is `self_harm` or `danger`.
+ */
 export const CRISIS_CATEGORIES = [
+  "despair",
   "self_harm",
   "danger",
   "abuse",

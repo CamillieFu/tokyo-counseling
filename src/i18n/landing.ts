@@ -219,7 +219,7 @@ const ja: LandingText = {
       { value: 0, label: "サーバーに保存するメッセージ" },
       { value: 10, suffix: "%", label: "危機のために取っておく、1日の予算" },
       { value: 2, label: "すべてのメッセージを確かめる、独立したチェック" },
-      { value: 27, label: "変更のたびに自動で確かめる、危機の場面" },
+      { value: 31, label: "変更のたびに自動で確かめる、危機の場面" },
     ],
     stack: [
       "TypeScript strict",
@@ -419,7 +419,7 @@ const en: LandingText = {
       { value: 0, label: "messages stored on the server" },
       { value: 10, suffix: "%", label: "of each day's budget kept for crisis" },
       { value: 2, label: "independent safety checks on every message" },
-      { value: 27, label: "crisis scenarios tested automatically on every change" },
+      { value: 31, label: "crisis scenarios tested automatically on every change" },
     ],
     stack: [
       "TypeScript strict",
