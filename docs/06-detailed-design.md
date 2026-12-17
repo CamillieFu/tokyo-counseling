@@ -331,6 +331,16 @@ Sections 2–4 are generated from the principle records (statement, examples, ap
 
 **Rate-limit counting in Valkey: a sliding-window counter, not a log.** One Lua script per check, atomic. For each scope and window it keeps two integer counters, the current and the previous fixed window (`rl:{scope}:{id}:{window}:{bucket}`), and estimates the sliding count as `current + previous × (fraction of the previous window still inside the sliding window)`. The script **checks first and only increments if allowed**, so rejected requests don't count. Only counts are stored, never timestamps or anything per request, which matches 03 §12 ("plus a count"). Keys expire after two windows. Scopes: `cid`, `net` (IPv4, or IPv6 /64, HMAC-hashed), `acct`, `tok:net` / `tok:acct` (token sums for the day, `INCRBY`).
 
+**As built.** `src/adapters/valkey/`:
+- **One script per request.** It covers every window of every key the request checks, so "check all, count only if all allow" is atomic across scopes, not just within one. It returns the counts, and `Retry-After` is computed by the same `retryAfterSeconds` the memory store uses.
+- **Counters** are `rl:{scope}:{id}:{seconds}:{bucket}`, each expiring after two of its windows.
+- **Running the script:** by its hash (`EVALSHA`), sending the source once on `NOSCRIPT`.
+- **Failing fast:** the client has no offline queue and a 250 ms command timeout. A check that can't reach Valkey fails at once, and the use case falls back to the halved in-memory limits (03 §11). `rate_limit_store_failure` counts each fallback, for the "Valkey unreachable" alarm (05 §8).
+- **Tests:** the integration test (`*.int.test.ts`, against the compose container locally and a Valkey service container in CI) runs random days of requests through both stores and requires identical decisions, including refusals. It also checks atomicity under 50 concurrent requests and the expiry.
+- **Not yet, with Terraform:**
+  - ElastiCache IAM authentication, a short-lived SigV4 token refreshed before it expires. Today the URL carries any credentials.
+  - Cluster mode must stay **disabled** (one shard with a replica): the script touches keys of several scopes, which a sharded cluster would put on different nodes.
+
 **Starting values** (03 §11, ⚠ to tune with real traffic):
 
 Limits only stop inhuman request rates; spending is bounded by the daily dollar budget below.
