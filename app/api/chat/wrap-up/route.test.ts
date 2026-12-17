@@ -45,15 +45,15 @@ beforeEach(() => {
 });
 
 describe("POST /api/chat/wrap-up", () => {
-  it("returns the memo as JSON, uncached, with keepPrivate only when it applies", async () => {
-    respond = async () => ({ kind: "memo", kimochiMemo: "くやしかった。", keepPrivate: false });
+  it("returns the memo as JSON, uncached, with care only when it applies", async () => {
+    respond = async () => ({ kind: "memo", kimochiMemo: "くやしかった。", care: undefined });
     const response = await POST(post(valid));
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("no-store");
     await expect(response.json()).resolves.toEqual({ kimochiMemo: "くやしかった。" });
 
-    respond = async () => ({ kind: "memo", kimochiMemo: "x", keepPrivate: true });
-    await expect((await POST(post(valid))).json()).resolves.toEqual({ kimochiMemo: "x", keepPrivate: true });
+    respond = async () => ({ kind: "memo", kimochiMemo: "x", care: "danger" });
+    await expect((await POST(post(valid))).json()).resolves.toEqual({ kimochiMemo: "x", care: "danger" });
   });
 
   it.each([
@@ -70,7 +70,7 @@ describe("POST /api/chat/wrap-up", () => {
   });
 
   it("ends with the person's message too (any ending is fine)", async () => {
-    respond = async () => ({ kind: "memo", kimochiMemo: "x", keepPrivate: false });
+    respond = async () => ({ kind: "memo", kimochiMemo: "x", care: undefined });
     const response = await POST(post({ ...valid, messages: [{ role: "user", content: "うん" }] }));
     expect(response.status).toBe(200);
   });
@@ -83,6 +83,15 @@ describe("POST /api/chat/wrap-up", () => {
   ])("rejects %s without calling the use case", async (_name, body) => {
     const response = await POST(post(body));
     expect(response.status).toBe(400);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("answers 413, like /api/chat, when a message is simply too long", async () => {
+    const response = await POST(
+      post({ ...valid, messages: [{ role: "user", content: "あ".repeat(5_000) }] }),
+    );
+    expect(response.status).toBe(413);
+    await expect(response.json()).resolves.toEqual({ error: { code: "too_long" } });
     expect(calls).toHaveLength(0);
   });
 

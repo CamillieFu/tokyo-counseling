@@ -5,11 +5,9 @@ import type { AnthropicCalls } from "@/adapters/anthropic/client";
 import { GateClosedError } from "@/adapters/anthropic/gated";
 import {
   createAnthropicWrapUpModel,
-  fitMemo,
   WRAP_UP_MAX_TOKENS,
   WRAP_UP_TIMEOUT_MS,
 } from "@/adapters/anthropic/wrap-up-model";
-import { KIMOCHI_MEMO_MAX_CHARS } from "@/core/contracts/chat";
 import type { Metrics } from "@/ports/metrics";
 import type { KimochiMemoInput } from "@/ports/wrap-up-model";
 
@@ -85,10 +83,30 @@ describe("Anthropic wrap-up model", () => {
     expect(metrics.count).toHaveBeenCalledWith("wrap_up_failure", { kind: "invalid_output", attempt: 0 });
   });
 
-  it("retries once after an answer that isn't JSON, then gives up", async () => {
-    const { model, create } = modelWith(answer("not json"), answer(memoJson("   ")));
+  it("retries once after an answer that isn't JSON, then gives up, counting each attempt", async () => {
+    const { model, create, metrics } = modelWith(answer("not json"), answer("still not json"));
     await expect(model.kimochiMemo(input())).resolves.toEqual({ kind: "failed" });
     expect(create).toHaveBeenCalledTimes(2);
+    expect(metrics.count).toHaveBeenCalledWith("wrap_up_failure", { kind: "invalid_output", attempt: 0 });
+    expect(metrics.count).toHaveBeenCalledWith("wrap_up_failure", { kind: "invalid_output", attempt: 1 });
+  });
+
+  it("gives up on an empty memo after its retry", async () => {
+    const { model, create } = modelWith(answer(memoJson("  ")), answer(memoJson("")));
+    await expect(model.kimochiMemo(input())).resolves.toEqual({ kind: "failed" });
+    expect(create).toHaveBeenCalledTimes(2);
+  });
+
+  it("doesn't retry an answer cut off at max_tokens: the same request would be cut off again", async () => {
+    const { model, create, metrics } = modelWith(answer('{"kimochi_memo": "途中', "max_tokens"));
+    await expect(model.kimochiMemo(input())).resolves.toEqual({ kind: "failed" });
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(metrics.count).toHaveBeenCalledWith("wrap_up_failure", { kind: "max_tokens", attempt: 0 });
+  });
+
+  it.each(["rate", "concurrency"] as const)("reports a gate refusal for %s as busy", async (reason) => {
+    const { model } = modelWith(new GateClosedError(reason));
+    await expect(model.kimochiMemo(input())).resolves.toEqual({ kind: "busy" });
   });
 
   it("reports the day's budget as out of budget, not a failure", async () => {
@@ -100,7 +118,11 @@ describe("Anthropic wrap-up model", () => {
   it("counts other failures by kind and status, but not a person leaving", async () => {
     const failing = modelWith(new APIError(529, undefined, "overloaded", new Headers()));
     await expect(failing.model.kimochiMemo(input())).resolves.toEqual({ kind: "failed" });
-    expect(failing.metrics.count).toHaveBeenCalledWith("wrap_up_failure", { kind: "api_error", status: 529 });
+    expect(failing.metrics.count).toHaveBeenCalledWith("wrap_up_failure", {
+      kind: "api_error",
+      status: 529,
+      attempt: 0,
+    });
 
     const left = modelWith(new APIUserAbortError());
     await expect(left.model.kimochiMemo(input())).resolves.toEqual({ kind: "failed" });
@@ -111,22 +133,5 @@ describe("Anthropic wrap-up model", () => {
     const { model, metrics } = modelWith(answer("", "refusal"));
     await model.kimochiMemo(input());
     expect(metrics.count).toHaveBeenCalledWith("wrap_up_refusal", { category: "none" });
-  });
-});
-
-describe("fitMemo", () => {
-  it("keeps a memo within the limit as it is, trimmed", () => {
-    expect(fitMemo("  くやしかった。  ")).toBe("くやしかった。");
-  });
-
-  it("cuts a memo a little over the limit at the last line or sentence end", () => {
-    const memo = `${"あ".repeat(250)}。${"い".repeat(100)}`;
-    expect(fitMemo(memo)).toBe(`${"あ".repeat(250)}。`);
-    expect(fitMemo(memo)?.length).toBeLessThanOrEqual(KIMOCHI_MEMO_MAX_CHARS);
-  });
-
-  it("gives up on an empty memo, or one with no place to cut in its second half", () => {
-    expect(fitMemo("   ")).toBeUndefined();
-    expect(fitMemo("あ".repeat(400))).toBeUndefined();
   });
 });

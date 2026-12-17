@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { EMPTY_CONVERSATION, wrapUpHistory, type Conversation, type UiMessage } from "@/ui/chat/conversation";
-import { canWrapUp, requestWrapUp } from "@/ui/chat/wrap-up";
+import { canWrapUp, memoScreen, requestWrapUp } from "@/ui/chat/wrap-up";
 
 const MESSAGES: UiMessage[] = [
   { role: "user", content: "中2なんだけど" },
@@ -47,19 +47,23 @@ describe("wrapUpHistory", () => {
 
 describe("requestWrapUp", () => {
   it("sends the conversation and its token, and returns the memo", async () => {
-    const fetchImpl = respond(200, { kimochiMemo: "くやしかった。", keepPrivate: true });
+    const fetchImpl = respond(200, { kimochiMemo: "くやしかった。", care: "danger" });
     await expect(ask(fetchImpl)).resolves.toEqual({
       kind: "memo",
       kimochiMemo: "くやしかった。",
-      keepPrivate: true,
+      care: "danger",
     });
     const [url, init] = fetchImpl.mock.calls[0] ?? [];
     expect(url).toBe("/api/chat/wrap-up");
     expect(JSON.parse(String(init?.body))).toEqual({ messages: MESSAGES, locale: "ja", state: "token" });
   });
 
-  it("treats a missing keepPrivate as false", async () => {
-    await expect(ask(respond(200, { kimochiMemo: "x" }))).resolves.toMatchObject({ keepPrivate: false });
+  it("passes no care when the conversation wasn't flagged", async () => {
+    await expect(ask(respond(200, { kimochiMemo: "x" }))).resolves.toEqual({
+      kind: "memo",
+      kimochiMemo: "x",
+      care: undefined,
+    });
   });
 
   it.each([
@@ -79,4 +83,20 @@ describe("requestWrapUp", () => {
     });
     expect(fetchImpl).not.toHaveBeenCalled();
   });
+});
+
+describe("memoScreen", () => {
+  it("gives an unflagged teen the open advice and a plain Copy button", () => {
+    expect(memoScreen(undefined)).toEqual({ pointer: undefined, advice: "wrapUpKeep", copy: "button" });
+  });
+
+  it.each([
+    ["danger", "wrapUpDanger"],
+    ["support", "wrapUpSupport"],
+  ] as const)(
+    "gives a flagged teen (%s) a fixed line pointing to help, private advice and copying demoted",
+    (care, pointer) => {
+      expect(memoScreen(care)).toEqual({ pointer, advice: "wrapUpKeepPrivate", copy: "anyway" });
+    },
+  );
 });

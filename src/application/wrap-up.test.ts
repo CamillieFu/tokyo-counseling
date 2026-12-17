@@ -81,7 +81,7 @@ describe("wrapUp: the teen's きもちメモ", () => {
     expect(result).toEqual({
       kind: "memo",
       kimochiMemo: "くやしかった。担任の先生に話してみる。",
-      keepPrivate: false,
+      care: undefined,
     });
     expect(inputs[0]?.messages).toEqual([
       { role: "user", content: "中2なんだけど、部活でくやしいことがあって" },
@@ -92,25 +92,28 @@ describe("wrapUp: the teen's きもちメモ", () => {
     expect(inputs[0]?.budget).toEqual({ priority: "ongoing", conversationId: "c1", networkKey: "n1" });
   });
 
-  it.each(["abuse", "danger"] as const)(
-    "asks the screen to keep it private when an adult at home may be the problem (%s)",
-    async (flag) => {
-      const { wrapUpModel, inputs } = model();
-      const result = await run(deps({ wrapUpModel }), request(teen({ flags: [flag] })));
-      expect(result).toMatchObject({ kind: "memo", keepPrivate: true });
-      expect(inputs[0]?.budget.priority).toBe("crisis");
-    },
-  );
-
-  it("doesn't ask for privacy for other flags", async () => {
-    await expect(run(deps(), request(teen({ flags: ["self_harm"] })))).resolves.toMatchObject({
-      keepPrivate: false,
+  it.each([
+    [["danger"], "danger"],
+    [["abuse"], "support"],
+    [["self_harm"], "support"],
+  ] as const)("points to help for flags %j (%s), never spending the crisis reserve", async (flags, care) => {
+    const { wrapUpModel, inputs } = model();
+    await expect(run(deps({ wrapUpModel }), request(teen({ flags: [...flags] })))).resolves.toMatchObject({
+      kind: "memo",
+      care,
     });
+    expect(inputs[0]?.budget.priority).toBe("ongoing");
+  });
+
+  it("notices this turn's own words, in case the token that flagged them never arrived", async () => {
+    const messages: ChatMessage[] = [{ role: "user", content: "中2なんだけど、親に毎日叩かれてる" }];
+    await expect(run(deps(), request(teen(), messages))).resolves.toMatchObject({ care: "support" });
   });
 
   it.each([
     ["a conversation that isn't in teen mode", request(teen({ teen: false }))],
     ["a token that can't be read", request("forged")],
+    ["a token with no signed reply (from an aborted turn)", request(teen({ signedReplies: 0 }))],
   ])("isn't available for %s (signed-in and anonymous wrap-ups come with sign-in)", async (_name, req) => {
     const { wrapUpModel, inputs } = model();
     await expect(run(deps({ wrapUpModel }), req)).resolves.toEqual({ kind: "not_available" });
@@ -139,11 +142,26 @@ describe("wrapUp: the teen's きもちメモ", () => {
     expect(inputs[0]?.budget.networkKey).toBe("unknown");
   });
 
-  it("rests when the day's budget is used up, but not for a crisis conversation", async () => {
+  it("rests when the day's budget is used up, for every conversation: the memo does no safety work", async () => {
     const spend = { shareUsedToday: () => 1 };
     await expect(run(deps({ spend }), request(teen()))).resolves.toEqual({ kind: "resting" });
-    await expect(run(deps({ spend }), request(teen({ flags: ["self_harm"] })))).resolves.toMatchObject({
+    await expect(run(deps({ spend }), request(teen({ flags: ["self_harm"] })))).resolves.toEqual({
+      kind: "resting",
+    });
+  });
+
+  it("accepts an old token: nothing is issued, and its teen mode and flags never expire", async () => {
+    await expect(run(deps(), request(teen({ iat: NOW - 3 * 24 * 60 * 60 })))).resolves.toMatchObject({
       kind: "memo",
+    });
+  });
+
+  it("asks to try again shortly when the instance is busy", async () => {
+    await expect(
+      run(deps({ wrapUpModel: model({ kind: "busy" }).wrapUpModel }), request(teen())),
+    ).resolves.toEqual({
+      kind: "rate_limited",
+      retryAfterSeconds: 30,
     });
   });
 

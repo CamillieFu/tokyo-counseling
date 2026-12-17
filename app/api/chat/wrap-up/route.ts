@@ -1,5 +1,5 @@
 import { getRoot, type Root } from "@/composition/root";
-import { wrapUpRequestSchema, type WrapUpResponse } from "@/core/contracts/chat";
+import { isTooLongOnly, wrapUpRequestSchema, type WrapUpResponse } from "@/core/contracts/chat";
 import { errorResponse, MAX_BODY_BYTES, readLimited } from "../../_http/request";
 
 // POST /api/chat/wrap-up (03 §4): the teen's きもちメモ, as JSON. Nothing is saved or logged (FR13.6,
@@ -30,7 +30,11 @@ export async function POST(request: Request): Promise<Response> {
     return errorResponse(400, "invalid_request");
   }
   const parsed = wrapUpRequestSchema.safeParse(body);
-  if (!parsed.success) return errorResponse(400, "invalid_request");
+  if (!parsed.success) {
+    return isTooLongOnly(parsed.error)
+      ? errorResponse(413, "too_long")
+      : errorResponse(400, "invalid_request");
+  }
 
   try {
     const result = await root.wrapUp({
@@ -42,7 +46,7 @@ export async function POST(request: Request): Promise<Response> {
       case "memo": {
         const response: WrapUpResponse = {
           kimochiMemo: result.kimochiMemo,
-          ...(result.keepPrivate ? { keepPrivate: true as const } : {}),
+          ...(result.care ? { care: result.care } : {}),
         };
         return new Response(JSON.stringify(response), {
           status: 200,

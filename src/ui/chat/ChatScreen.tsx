@@ -307,7 +307,12 @@ function ChatSession({ contacts, alwaysShown }: ChatScreenProps) {
           <footer className={styles.footer}>
             {conversation.messages.length > 0 ? (
               <div className={styles.footerActions}>
-                <WrapUp conversation={conversation} locale={locale} text={text} />
+                <WrapUp
+                  conversation={conversation}
+                  locale={locale}
+                  text={text}
+                  onTalkToSomeone={() => setSheet("support")}
+                />
                 <button type="button" className={styles.link} onClick={() => setSheet("startOver")}>
                   {text.startOver}
                 </button>

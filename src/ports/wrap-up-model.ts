@@ -12,10 +12,15 @@ export interface KimochiMemoInput {
 
 /**
  * `refused`: the model declined (treated like a reply refusal: no memo, never a raw error).
- * `out_of_budget`: the day's AI budget can't pay for it (06 §8). `failed`: anything else.
+ * `out_of_budget`: the day's AI budget can't pay for it (06 §8). `busy`: the instance's rate or
+ * concurrency limits are full; try again shortly. `failed`: anything else.
  */
 export type KimochiMemoResult =
-  { kind: "ok"; kimochiMemo: string } | { kind: "refused" } | { kind: "out_of_budget" } | { kind: "failed" };
+  | { kind: "ok"; kimochiMemo: string }
+  | { kind: "refused" }
+  | { kind: "out_of_budget" }
+  | { kind: "busy" }
+  | { kind: "failed" };
 
 /** Writes the teen's きもちメモ at the end of a conversation (FR13.6): Claude, or a scripted mock locally. */
 export interface WrapUpModel {

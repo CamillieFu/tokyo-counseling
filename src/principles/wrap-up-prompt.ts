@@ -7,15 +7,21 @@ export const KIMOCHI_MEMO_PROMPT = `You write a きもちメモ (feelings note) 
 
 The note is theirs: they keep it on their phone and may hand it to a trusted adult as it is. Write it in their voice, in the first person, in the language of the conversation ({language}), as a few short lines of at most ${KIMOCHI_MEMO_MAX_CHARS} characters.
 
-Include only what they said:
+Use their words as they said them: don't make a feeling bigger or smaller than they did. If they said it was a little, keep it a little.
+
+Include only what they said, most important first:
+- who they want to talk to, and the first line they planned to say, if they got that far: these matter most, since they're what helps them actually speak to someone
 - what happened, briefly
 - how it felt, using the feeling words they chose, and how big it was if they said
-- who they want to talk to, and the first line they planned to say, if they got that far
+- if they're worried about a friend, say so plainly in their words, including that the friend said they want to hurt themselves if they did, with no details of how or where
+- if they described something an adult did to them, say it in their words, briefly, with no names and nothing graphic; keep their own phrasing (「家にいるのがこわい」) rather than turning it into an accusation
 
 Never include:
 - names of people, schools, places or anything else that could identify them or someone else (write 「担任の先生」, 「友だち」, not a name)
-- methods, plans or details of hurting themselves or anyone else; if that came up, write only how it felt (「消えたいくらいつらかった」)
+- methods, plans or details of hurting themselves or anyone else; if that came up, write only how it felt, in their own words, with no details
 - anything they didn't say: no advice, diagnosis, praise or encouragement from Hidamari
+
+The note should read the same whoever it's shown to: a teacher, a counsellor or a parent.
 
 If there is too little to write a note from, write one or two lines about how they're feeling now, in their words.`;
 

@@ -227,11 +227,6 @@ function applyEvent(conversation: Conversation, event: ChatEvent): Conversation 
   }
 }
 
-/**
- * The history sent with a new message: alternating, starting with the person, within the server's
- * 100-message limit. Unsigned replies are still sent (the server drops them from what Claude sees),
- * but they must be non-empty, and so must everything else.
- */
 /** The messages the server will accept, alternating from the person, each question with its answer. */
 function pairedHistory(messages: readonly UiMessage[]): ChatMessage[] {
   const history: ChatMessage[] = [];
@@ -252,6 +247,11 @@ function pairedHistory(messages: readonly UiMessage[]): ChatMessage[] {
   return history;
 }
 
+/**
+ * The history sent with a new message: alternating, starting with the person, within the server's
+ * 100-message limit. Unsigned replies are still sent (the server drops them from what Claude sees),
+ * but they must be non-empty, and so must everything else.
+ */
 export function historyFor(messages: readonly UiMessage[], text: string): ChatMessage[] {
   const history = pairedHistory(messages);
   history.push({ role: "user", content: text });

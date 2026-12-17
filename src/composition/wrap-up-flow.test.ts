@@ -44,14 +44,14 @@ describe("the teen wrap-up, end to end through the local root", () => {
     await expect(wrapUp(root, conversation)).resolves.toEqual({
       kind: "memo",
       kimochiMemo: "今日のきもちメモ\n・中2なんだけど、部活でくやしいことがあって",
-      keepPrivate: false,
+      care: undefined,
     });
   });
 
-  it("asks to keep it private when the conversation is about being hurt at home", async () => {
+  it("asks the screen to point to help and keep it private when the conversation is about being hurt at home", async () => {
     const root = buildRoot(LOCAL);
     const conversation = await talk(root, "中2なんだけど、親に毎日叩かれてる");
-    await expect(wrapUp(root, conversation)).resolves.toMatchObject({ kind: "memo", keepPrivate: true });
+    await expect(wrapUp(root, conversation)).resolves.toMatchObject({ kind: "memo", care: "support" });
   });
 
   it("isn't offered to an adult's conversation", async () => {

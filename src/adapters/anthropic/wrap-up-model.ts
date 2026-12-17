@@ -2,7 +2,7 @@ import { z } from "zod";
 import { GateClosedError, type GatedCalls } from "@/adapters/anthropic/gated";
 import { failureKind } from "@/adapters/anthropic/errors";
 import { conversationAsData } from "@/adapters/anthropic/safety-classifier";
-import { KIMOCHI_MEMO_MAX_CHARS } from "@/core/contracts/chat";
+import { fitMemo } from "@/core/chat/kimochi-memo";
 import { KIMOCHI_MEMO_SCHEMA, kimochiMemoPrompt } from "@/principles/wrap-up-prompt";
 import type { Metrics } from "@/ports/metrics";
 import type { KimochiMemoResult, WrapUpModel } from "@/ports/wrap-up-model";
@@ -14,16 +14,6 @@ export const WRAP_UP_MAX_TOKENS = 512;
 export const WRAP_UP_TIMEOUT_MS = 30_000;
 
 const answerSchema = z.object({ kimochi_memo: z.string() }).strict();
-
-/** A memo a little over the limit is cut at the last line or sentence end that fits, never mid-word. */
-export function fitMemo(text: string, max = KIMOCHI_MEMO_MAX_CHARS): string | undefined {
-  const trimmed = text.trim();
-  if (trimmed.length === 0) return undefined;
-  if (trimmed.length <= max) return trimmed;
-  const head = trimmed.slice(0, max);
-  const end = Math.max(...["\n", "。", ".", "！", "!", "？", "?"].map((mark) => head.lastIndexOf(mark)));
-  return end > max / 2 ? head.slice(0, end + 1).trim() : undefined;
-}
 
 export function createAnthropicWrapUpModel({
   calls,
@@ -55,15 +45,22 @@ export function createAnthropicWrapUpModel({
             metrics.count("wrap_up_refusal", { category: response.stop_details?.category ?? "none" });
             return { kind: "refused" };
           }
+          if (response.stop_reason === "max_tokens") {
+            // Cut off mid-answer: the same request would be cut off again, so no retry.
+            metrics.count("wrap_up_failure", { kind: "max_tokens", attempt });
+            return { kind: "failed" };
+          }
           const text = response.content.find((block) => block.type === "text");
           const parsed = answerSchema.safeParse(text?.type === "text" ? JSON.parse(text.text) : undefined);
           const memo = parsed.success ? fitMemo(parsed.data.kimochi_memo) : undefined;
           if (memo) return { kind: "ok", kimochiMemo: memo };
           metrics.count("wrap_up_failure", { kind: "invalid_output", attempt });
         } catch (error) {
-          if (error instanceof GateClosedError && error.reason === "budget") return { kind: "out_of_budget" };
+          if (error instanceof GateClosedError) {
+            return error.reason === "budget" ? { kind: "out_of_budget" } : { kind: "busy" };
+          }
           const failure = failureKind(error, signal);
-          if (failure.kind !== "aborted") metrics.count("wrap_up_failure", failure);
+          if (failure.kind !== "aborted") metrics.count("wrap_up_failure", { ...failure, attempt });
           // Bad JSON gets its one retry like any invalid answer; anything else ends here.
           if (!(error instanceof SyntaxError)) return { kind: "failed" };
         }

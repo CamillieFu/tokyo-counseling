@@ -26,6 +26,11 @@ describe("mock wrap-up model", () => {
     expect(result.kind === "ok" && result.kimochiMemo.length).toBe(KIMOCHI_MEMO_MAX_CHARS);
   });
 
+  it("stays within the limit the client checks, even with emoji", async () => {
+    const result = await createMockWrapUpModel().kimochiMemo(input(["😢".repeat(400)]));
+    expect(result.kind === "ok" && result.kimochiMemo.length).toBeLessThanOrEqual(KIMOCHI_MEMO_MAX_CHARS);
+  });
+
   it.each([
     ["[mock:refusal]", "refused"],
     ["[mock:error]", "failed"],

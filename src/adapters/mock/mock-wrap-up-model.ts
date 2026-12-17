@@ -1,4 +1,4 @@
-import { KIMOCHI_MEMO_MAX_CHARS } from "@/core/contracts/chat";
+import { fitMemo } from "@/core/chat/kimochi-memo";
 import type { WrapUpModel } from "@/ports/wrap-up-model";
 
 // Local stand-in for the wrap-up (05 §1), refused in production with the other mocks (ADR 0008).
@@ -15,7 +15,8 @@ export function createMockWrapUpModel(): WrapUpModel {
       if (said.some((text) => text.includes("[mock:refusal]"))) return { kind: "refused" };
       if (said.some((text) => text.includes("[mock:error]"))) return { kind: "failed" };
       const lines = [OPENING[language], ...said.slice(-3).map((text) => `・${text.replace(/\s+/g, " ")}`)];
-      return { kind: "ok", kimochiMemo: [...lines.join("\n")].slice(0, KIMOCHI_MEMO_MAX_CHARS).join("") };
+      const memo = fitMemo(lines.join("\n"));
+      return memo ? { kind: "ok", kimochiMemo: memo } : { kind: "failed" };
     },
   };
 }

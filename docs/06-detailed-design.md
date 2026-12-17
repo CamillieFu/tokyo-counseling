@@ -454,14 +454,30 @@ Every proposed note goes through the same E6 filter and crisis rules as a saved 
 - `WrapUp` use case: `src/application/wrap-up.ts`
 - `AnthropicWrapUpModel`: `src/adapters/anthropic/wrap-up-model.ts`
 - the prompt: `src/principles/wrap-up-prompt.ts`
+- fitting the memo and what the screen adds around it: `src/core/chat/kimochi-memo.ts`
 - the scripted mock, which builds the memo from the person's last few messages
 - the 「今日はここまで」 button and sheet: `src/ui/chat/WrapUp.tsx`
 
 How it works:
-- **The prompt** reads the conversation as escaped data, as the classifier does. It asks for the teen's own words in the first person: what happened, how it felt, and who they plan to tell and their first line. It forbids names of people, schools or places, methods or plans of harm (it writes only the feeling), and anything they didn't say: no advice or praise from Hidamari.
-- **Only signed replies** are sent, like the reply model. The output is structured, `max_tokens` is 512, and an invalid answer gets one retry. A memo a little over 300 characters is cut at its last line or sentence end; anything else is an invalid answer.
-- **Spending:** every attempt goes through the spending gate as a reply. It is crisis-priority when the conversation is flagged, so a teen in crisis still gets their memo while Hidamari rests.
-- **The screen** shows the memo with Copy, and the right advice on keeping it. It is never stored: not on the server, not in the token, not in the tab's saved session. A failure offers Retry.
+- **The prompt** reads the conversation as escaped data, as the classifier does. It asks for the teen's own words in the first person, with feelings exactly as big or small as they said. It includes, most important first:
+  - who they'll talk to and their first line
+  - what happened
+  - how it felt
+  - a friend at risk, said plainly without details
+  - what an adult did, in their phrasing rather than as an accusation
+
+  It forbids names of people, schools or places; methods, plans or details of harm (only how it felt); and anything they didn't say.
+- **Not yet backed by a server-side check:** nothing reliable and cheap detects a name or a method in free text. Memo cases belong in the NFR-S4 safety script, which is still to be built, run against the real model.
+- **The model sees** only signed replies, and only the last 30 messages (`MAX_MODEL_MESSAGES`), so the start of a very long conversation can fall out of the memo.
+- **The answer:**
+  - Structured output, with `max_tokens` 512.
+  - An invalid answer gets one retry. An answer cut off at the length limit isn't retried, since the same request would be cut off again.
+  - A memo over 300 UTF-16 units is cut at its last line or sentence end, or else just before the limit with "…", never splitting a character.
+- **Spending:** every attempt goes through the spending gate as an **ordinary** call. It never draws on the crisis reserve, and rests with everyone when the shared pool is used up.
+- **The screen:**
+  - For a flagged teen, a fixed line written by us, not the model, comes first: 110/119 for `danger`, otherwise the people they can talk to. It has a button that opens the contacts. The advice is private: 「…スクショやコピーはしないでね。いちばん大事な一行だけ覚えておくか、誰にも見られない場所に書いておこう…」, with "Copy anyway" and a warning.
+  - An unflagged teen gets Copy and the open advice: show an adult, or paste it next time.
+  - The memo is announced to screen readers. It is never stored: not on the server, not in the token, not in the tab's saved session.
 
 ---
 

@@ -4,14 +4,17 @@ import {
   type ErrorCode,
   type Locale,
   type WrapUpRequest,
+  type WrapUpResponse,
 } from "@/core/contracts/chat";
 import { wrapUpHistory, type Conversation } from "@/ui/chat/conversation";
+
+type MemoCare = NonNullable<WrapUpResponse["care"]>;
 
 // Talking to POST /api/chat/wrap-up (03 §4): the conversation and its token in, the きもちメモ out.
 // Nothing is stored on the way: the memo lives in this tab until the person copies or closes it.
 
 export type WrapUpOutcome =
-  | { kind: "memo"; kimochiMemo: string; keepPrivate: boolean }
+  | { kind: "memo"; kimochiMemo: string; care: MemoCare | undefined }
   | { kind: "failed"; code: ErrorCode | "offline" };
 
 /** Offered only in teen mode, after at least one exchange, and not while a reply is still coming. */
@@ -24,6 +27,24 @@ export function canWrapUp(
     conversation.state !== undefined &&
     conversation.messages.some((message) => message.role === "assistant" && message.content !== "")
   );
+}
+
+/**
+ * What the memo screen shows around the memo (FR13.11, FR5.2). A flagged teen gets a fixed line pointing
+ * to help first, advice to keep it private, and copying demoted with a warning; otherwise the open
+ * advice (copy, screenshot, show an adult, paste it next time) and a plain Copy button.
+ */
+export function memoScreen(care: MemoCare | undefined): {
+  pointer: "wrapUpDanger" | "wrapUpSupport" | undefined;
+  advice: "wrapUpKeep" | "wrapUpKeepPrivate";
+  copy: "button" | "anyway";
+} {
+  if (!care) return { pointer: undefined, advice: "wrapUpKeep", copy: "button" };
+  return {
+    pointer: care === "danger" ? "wrapUpDanger" : "wrapUpSupport",
+    advice: "wrapUpKeepPrivate",
+    copy: "anyway",
+  };
 }
 
 export async function requestWrapUp(input: {
@@ -55,11 +76,7 @@ export async function requestWrapUp(input: {
     if (response.ok) {
       const parsed = wrapUpResponseSchema.safeParse(json);
       if (parsed.success) {
-        return {
-          kind: "memo",
-          kimochiMemo: parsed.data.kimochiMemo,
-          keepPrivate: parsed.data.keepPrivate === true,
-        };
+        return { kind: "memo", kimochiMemo: parsed.data.kimochiMemo, care: parsed.data.care };
       }
     } else {
       const parsed = errorBodySchema.safeParse(json);
