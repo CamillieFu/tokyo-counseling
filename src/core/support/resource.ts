@@ -168,16 +168,20 @@ function clauseRank(clause: readonly Trigger[]): number {
  * specifically the contact fits (English, teen, topic, always), then list order.
  */
 export function selectResources(resources: readonly SupportResource[], context: SelectionContext): string[] {
-  const matches: { id: string; tier: number; rank: number; index: number }[] = [];
+  const matches: { id: string; group: number; tier: number; rank: number; index: number }[] = [];
   resources.forEach((resource, index) => {
     const ranks = resource.shownWhen
       .filter((clause) => clause.every((trigger) => holds(trigger, context)))
       .map(clauseRank);
     if (ranks.length === 0) return;
-    matches.push({ id: resource.id, tier: TIERS.indexOf(resource.tier), rank: Math.min(...ranks), index });
+    const tier = TIERS.indexOf(resource.tier);
+    // For someone who reads English, a line they can talk to comes before one they can't (FR5): after
+    // 119/110, every English-capable line, then the Japanese-only ones.
+    const group = tier === 0 ? 0 : context.english && !resource.languages.includes("en") ? 2 : 1;
+    matches.push({ id: resource.id, group, tier, rank: Math.min(...ranks), index });
   });
   return matches
-    .sort((a, b) => a.tier - b.tier || a.rank - b.rank || a.index - b.index)
+    .sort((a, b) => a.group - b.group || a.tier - b.tier || a.rank - b.rank || a.index - b.index)
     .map((match) => match.id);
 }
 

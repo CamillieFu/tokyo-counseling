@@ -20,7 +20,7 @@ const source = { url: "https://example.jp/page", expectedDomain: "example.jp", e
 function phone(
   id: string,
   shownWhen: SupportResource["shownWhen"],
-  { tier = "24h" as Tier, lastVerified = "2026-12-15" } = {},
+  { tier = "24h" as Tier, lastVerified = "2026-12-15", languages = ["ja"] } = {},
 ): SupportResource {
   return {
     id,
@@ -29,7 +29,7 @@ function phone(
     phone: "0120-000-000",
     name: { ja: id, en: id },
     hours: { ja: "24時間", en: "24 hours" },
-    languages: ["ja"],
+    languages,
     shownWhen,
     source,
     lastVerified,
@@ -117,7 +117,7 @@ describe("selectResources", () => {
     phone("emergency", [["always"]], { tier: "emergency" }),
     phone("abuse-24h", [["abuse"]]),
     phone("teen-abuse-24h", [["abuse"], ["teen", "abuse"]]),
-    phone("english-limited", [["english"]], { tier: "limited" }),
+    phone("english-limited", [["english"]], { tier: "limited", languages: ["en"] }),
     phone("adult-only", [["harm_to_others", "adult"]], { tier: "limited" }),
   ];
   const base = { flags: [], teen: false, english: false } as const;
@@ -144,12 +144,16 @@ describe("selectResources", () => {
     ]);
   });
 
-  it("never puts an English line above emergency or 24-hour lines", () => {
+  it("puts every line an English speaker can talk to right after emergency, never above it", () => {
     expect(selectResources(list, { ...base, english: true })).toEqual([
       "emergency",
-      "always-24h",
       "english-limited",
+      "always-24h",
     ]);
+  });
+
+  it("keeps 24-hour lines first for everyone else", () => {
+    expect(selectResources(list, base).slice(0, 2)).toEqual(["emergency", "always-24h"]);
   });
 
   it("shows an adult-only contact only outside teen mode", () => {

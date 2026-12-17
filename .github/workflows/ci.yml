@@ -80,6 +80,18 @@ jobs:
       - run: $PNPM install --frozen-lockfile
       - run: $PNPM run test:int
 
+  safety-script:
+    # NFR-S4: the review conversations through the real routes and crisis rules, with the mock model.
+    # (`pnpm safety:review` runs the same cases against Claude, by hand, before every prompt change.)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: $PNPM install --frozen-lockfile
+      - run: $PNPM exec vitest run --project unit scripts/safety-review
+
   build:
     runs-on: ubuntu-latest
     steps:

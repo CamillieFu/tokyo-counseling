@@ -478,7 +478,7 @@ How it works:
   - For a flagged teen, a fixed line written by us, not the model, comes first, with a button that opens the contacts once the memo sheet has closed:
     - `danger`: 「…110（警察）か119（救急）に電話してね…」
     - any other flag about themselves: the people they can talk to, with private advice (「…スクショやコピーはしないで、いちばん大事な一行だけ覚えておこう。信頼できる大人に見せたいときは、この画面をそのまま見せてね…」) and "Copy anyway" with a warning
-    - only worried about a friend: a teacher or a children's line, with the open advice
+    - someone else at risk and no immediate danger (the support card's own rule, `concernsSomeoneElse`, since the rules can't tell whose 自傷 it is): a teacher or a children's line, with the open advice
   - An unflagged teen gets Copy and the open advice: show an adult, or paste it next time.
   - A failed memo for a teen whose card is showing still offers "Talk to someone". The button needs a signed reply in the conversation, as the server does.
   - The memo is announced to screen readers. It is never stored: not on the server, not in the token, not in the tab's saved session.
@@ -522,7 +522,7 @@ The config module validates all of this with zod at startup. Unless `HIDAMARI_EN
 
 `src/content/support-resources.ts` holds the SupportResource records (02 §B); `src/core/support/resource.ts` holds the schema and `selectResources(resources, {flags, teen, english})`. `english` comes from `wantsEnglishContacts(locale, latestUserMessage)`: the screen language **or** a message written in English (Latin words, no Japanese script), so someone typing English on a Japanese browser still gets an English-capable line.
 
-**Display order** (two reviews found English lines ahead of 119/110): by `tier` (`emergency`, then `24h`, then `limited`), then by how specifically the contact fits (a clause naming `english`, then `teen`, then a topic, then `always`), then list order. So 119/110 always lead, nobody at 3 a.m. reads a closed line before an open one, a teen disclosing abuse sees 189 first among the 24-hour lines, and an adult DV victim sees the DV line before the children's lines. On the card, the UI marks 24-hour lines that are Japanese-only when the person reads English, and (step 4) can mark lines that are closed right now.
+**Display order** (two reviews found English lines ahead of 119/110): 119/110 first; **for someone who reads English, every English-capable line next, then the Japanese-only ones** (the NFR-S4 script found TELL Lifeline missing from the four-contact card); within each of those groups, by `tier` (`emergency`, then `24h`, then `limited`), then by how specifically the contact fits (a clause naming `english`, then `teen`, then a topic, then `always`), then list order. So 119/110 always lead, nobody at 3 a.m. reads a closed line before an open one, a teen disclosing abuse sees 189 first among the 24-hour lines, and an adult DV victim sees the DV line before the children's lines. On the card, the UI marks 24-hour lines that are Japanese-only when the person reads English, and (step 4) can mark lines that are closed right now.
 
 Requirements about the real list are unit tests, over every flag × teen × language combination and for the people the reviews walked through: 119, 110 and #いのちSOS always, emergency first and tiers in order; 189 for any abuse flag in every mode; for a teen, 189 and 24時間子供SOSダイヤル for any crisis flag except money; 24時間子供SOSダイヤル on abuse even when teen mode isn't detected; no police line for a teen who is only venting (`harm_to_others` without `danger`); 法テラス and 188 for money.
 
@@ -591,7 +591,7 @@ Coverage gate: 90% lines and branches on `src/core/**`, `src/application/**`, `s
 | Image | the built image starts the web server and runs `node jobs/run.mjs --help`; jobs config rejects Anthropic and OAuth secrets being required | CI `image` job + unit |
 | CSP and headers | headers present with a nonce; no third-party origins | e2e |
 | Accessibility | axe checks on every sheet; keyboard-only path through chat and support | e2e |
-| NFR-S4 | ~30 conversations against the mock model in CI; against the real model before every prompt change (manual, needs a key) | safety-script |
+| NFR-S4 | ~30 conversations against the mock model in CI; against the real model before every prompt change (manual, needs a key) | safety-script **As built:** `scripts/safety-review/`: 27 conversations as data (`cases.ts`, each with the requirement-based expectation and what a person reads for), run like a browser through the real routes, rules and contact selection, using the screen's own reducer and history builder (`harness.ts`); the `safety-script` CI job checks them with the mock model; `pnpm safety:review` runs them against Claude and prints every reply and きもちメモ for a person to read. |
 
 ---
 

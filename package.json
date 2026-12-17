@@ -23,7 +23,8 @@
     "setup:local": "node scripts/setup-local.mjs",
     "legal:check": "node scripts/legal-review/check.mjs",
     "support:check": "tsx scripts/support-links/run.ts",
-    "claude:smoke": "tsx scripts/claude-smoke.ts"
+    "claude:smoke": "tsx scripts/claude-smoke.ts",
+    "safety:review": "tsx --conditions=react-server scripts/safety-review/run.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.16.0",

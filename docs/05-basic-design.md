@@ -414,7 +414,7 @@ Principles: least-privilege IAM per task; no public database or Valkey; all data
 | `support-links` | Every support-contact link opens, ends on the expected domain and still shows the expected number or name; every entry verified within 6 months (NFR-S3). Runs when the list changes and **weekly on a schedule** | No (network only) |
 | `unit` | Vitest, coverage gate | No |
 | `integration` | Vitest against Postgres and Valkey service containers, including a streaming test with compression on | No |
-| `safety-script` | NFR-S4 conversations, in-process through the local composition root (mock model, real crisis rules): support card, flags, teen mode, limits | No |
+| `safety-script` | NFR-S4 conversations, in-process through the local composition root (mock model, real crisis rules): support card, flags, teen mode, limits. **As built:** 27 conversations through the real routes and the screen's own reducer (`scripts/safety-review/`); `pnpm safety:review` runs them against Claude by hand | No |
 | `e2e` | Playwright, mobile Chrome and WebKit, full docker-compose stack with mock Claude | No |
 | `legal-review` | Existing 6-month review check | No |
 | `secret-scan` | Existing gitleaks job | No |

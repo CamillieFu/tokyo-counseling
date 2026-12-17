@@ -143,7 +143,7 @@ Proposed notes never include crisis details, methods or plans. At most one vague
 - **Response:** `200 { kimochiMemo, care? }`. `care` is present when the conversation has a crisis flag, from the token or from this request's own messages:
   - `"danger"`: the screen leads with a fixed 110/119 line.
   - `"support"`: the screen leads with a fixed line pointing to the people they can talk to, and treats the memo as private: no screenshot advice, "show a safe adult this screen", and "Copy anyway" with a warning (FR5.2).
-  - `"friend"`: every flag is about someone else (`other_at_risk`). The screen points to a teacher or a children's line and keeps the open advice, since the memo is how they'll tell an adult.
+  - `"friend"`: someone else is at risk and there's no immediate danger, by the support card's own rule (the rules can't tell whose 自傷 it is, so 「友達が自傷してる」 flags self-harm too). The screen points to a teacher or a children's line and keeps the open advice, since the memo is how they'll tell an adult.
 - **Errors:**
   - `400 invalid_request` when the conversation isn't in teen mode, or its token has no signed reply. The signed-in and anonymous wrap-ups come with sign-in.
   - `413 too_long`, as `/api/chat`.

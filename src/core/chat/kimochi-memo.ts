@@ -1,4 +1,5 @@
 import { KIMOCHI_MEMO_MAX_CHARS, type WrapUpResponse } from "@/core/contracts/chat";
+import { concernsSomeoneElse } from "@/core/chat/turn";
 import type { CrisisCategory } from "@/core/safety/rules";
 
 // Rules for the きもちメモ that don't need a model (FR13.6, FR5.2): fitting it to its limit, and what the
@@ -27,11 +28,12 @@ export function fitMemo(text: string, max = KIMOCHI_MEMO_MAX_CHARS): string | un
 export type MemoCare = NonNullable<WrapUpResponse["care"]>;
 
 /**
- * Which fixed line the memo screen adds, from the conversation's flags: `danger` first; any flag about
- * themselves next; `friend` only when every flag is about someone else (`other_at_risk`).
+ * Which fixed line the memo screen adds, from the conversation's flags: `danger` first; then `friend`
+ * by the same rule as the support card (`concernsSomeoneElse`: the rules can't tell whose 自傷 it is,
+ * so 「友達が自傷してる」 flags self-harm too); any other flag is `support`.
  */
 export function memoCare(flags: readonly CrisisCategory[]): MemoCare | undefined {
   if (flags.includes("danger")) return "danger";
-  if (flags.some((flag) => flag !== "other_at_risk")) return "support";
-  return flags.length > 0 ? "friend" : undefined;
+  if (concernsSomeoneElse(flags)) return "friend";
+  return flags.length > 0 ? "support" : undefined;
 }
