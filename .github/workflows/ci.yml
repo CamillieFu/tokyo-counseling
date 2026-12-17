@@ -109,6 +109,7 @@ jobs:
           # Throwaway keys for this run only; real keys never exist in CI.
           docker run --detach --name app --publish 127.0.0.1:3000:3000 \
             --env HIDAMARI_ENV=local \
+            --env PUBLIC_ORIGIN=http://localhost:3000 \
             --env TOKEN_SIGNING_KEYS="k1:$(openssl rand -base64 32)" \
             --env RATE_LIMIT_HASH_KEY="$(openssl rand -base64 32)" \
             hidamari:ci
