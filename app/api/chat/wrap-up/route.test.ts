@@ -59,14 +59,14 @@ describe("POST /api/chat/wrap-up", () => {
   it.each([
     [{ kind: "not_available" } as const, 400, "invalid_request"],
     [{ kind: "rate_limited", retryAfterSeconds: 30 } as const, 429, "rate_limited"],
-    [{ kind: "resting" } as const, 503, "resting"],
-    [{ kind: "unavailable" } as const, 502, "upstream_unavailable"],
+    [{ kind: "resting" } as const, 429, "resting"],
+    [{ kind: "unavailable" } as const, 500, "upstream_unavailable"],
   ])("answers %o with %i %s", async (result, status, code) => {
     respond = async () => result;
     const response = await POST(post(valid));
     expect(response.status).toBe(status);
     await expect(response.json()).resolves.toEqual({ error: { code } });
-    if (status === 429) expect(response.headers.get("retry-after")).toBe("30");
+    if (code === "rate_limited") expect(response.headers.get("retry-after")).toBe("30");
   });
 
   it("ends with the person's message too (any ending is fine)", async () => {

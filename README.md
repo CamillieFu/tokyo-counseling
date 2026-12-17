@@ -89,6 +89,10 @@ Without `docker compose`, the chat still runs: rate limits fall back to stricter
 
 Checks: `test` (unit), `lint`, `lint:architecture` (the dependency rules), `typecheck`, `build`. Without an Anthropic API key, a mock model with scripted replies (including crisis, teen and abuse cases) is used; the chat itself is still being built.
 
+## Infrastructure (designed, never applied)
+
+`infra/terraform/` describes the whole AWS production setup in Tokyo, module by module: network, keys and secrets, Postgres and Valkey, the app on ECS Fargate, CloudFront with WAF, and alarms. CI checks it on every push (format, validate, lint, security scan) but **never applies it**, so it costs nothing and needs no AWS credentials. See [05 §10](docs/05-basic-design.md#10-infrastructure-as-code).
+
 ## Stack
 
 Next.js 16 (App Router) · TypeScript 6 (strict) · CSS Modules (no CSS frameworks) · zod 4 · Drizzle + Postgres · Valkey · Anthropic Claude (Sonnet for replies, Haiku for safety classification) · Vitest · Playwright · Terraform (AWS) · GitHub Actions

@@ -386,7 +386,7 @@ At the local default budget ($10 a month), one crisis reply's worst-case hold is
   ```
   It renews the lease every minute and checkpoints its spend every 10 attempts and on shutdown: a `SIGTERM` handler (registered by `instrumentation.ts`) checkpoints and releases the slot, and the ECS task's `stopTimeout` allows time for it. The lease and its timers start **once per process**, from `instrumentation.ts` `register()` (Node.js runtime only), through the composition root memoised on `globalThis`, so dev hot reloads and repeated module loads can't lease extra slots or double the caps. The lease lives behind the `SpendLedger` port (`PostgresSpendLedger`); the tier and reserve arithmetic is pure code in `src/core/spend`. At UTC midnight it releases its slot and leases one for the new day.
 - Production always has Postgres (signed-in features need it), so this doesn't add a dependency. Locally, without Postgres, the mock model costs nothing and the in-memory budget is enough.
-- If no slot is free, the task serves the static support page and keeps retrying. If the database can't be reached at startup, the task runs on **10% of `D`** until it can lease a slot.
+- If no slot is free, the task serves the static support page (200, or 429 for the API, never 502–504, which CloudFront would replace) and keeps retrying. If the database can't be reached at startup, the task runs on **10% of `D`** until it can lease a slot.
 - So however many tasks come and go, the day's total stays at `T × D` plus at most one checkpoint interval per task.
 
 **Gradual slowdown as a slot's budget runs low** (each task checks its own slot, so no extra shared state is needed). Shares are of the **shared pool** (90% of `D`); the last 10% is the reserve:
@@ -503,8 +503,8 @@ How it works:
 | `PUBLIC_ORIGIN` | yes (`https://…`, the site's public origin; behind CloudFront and the ALB the request URL isn't it) | the request's own origin |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | for push | push off |
 | `ANTHROPIC_MONTHLY_BUDGET_USD` (B), `ANTHROPIC_MAX_TASKS` (T), `ANTHROPIC_ATTEMPTS_PER_MIN`, `ANTHROPIC_MAX_CONCURRENT` | yes | B = $10, T = 1 (about $0.50 a day), 120, 50 |
-| `ANTHROPIC_PRICES` | yes (per-model input / output / cache prices, used by the spend budget) | defaults |
-| `RUNTIME_FLAGS_SOURCE` | `appconfig:<id>` (kill switch read every 30 s) | `env`, with `KILL_SWITCH=static` serving the static support page |
+| `ANTHROPIC_PRICES` | yes (per-model input / output / cache prices, used by the spend budget) | defaults | ⚠ Not read yet: the prices are the defaults in `src/core/spend/budget.ts`.
+| `KILL_SWITCH_PARAMETER` | the SSM parameter holding the kill switch, read every 30 s (⚠ the app side is not built yet; Terraform creates the parameter and lets the task read it) | `KILL_SWITCH=static` serving the static support page |
 
 **Per-process schemas.** `src/config` exports `webConfig` and `jobsConfig`, which share the `HIDAMARI_ENV` guard. Jobs need only `HIDAMARI_ENV`, `DATABASE_URL`, `SUBJECT_HASH_KEY` (auto-deletion writes ConsentProofs), the VAPID keys and `RUNTIME_FLAGS_SOURCE`. They decrypt nothing (pushes are content-free and deletion only deletes rows), so they get **no KMS access**, and they never receive `ANTHROPIC_API_KEY`, OAuth secrets or token-signing keys, so each ECS task definition gets only its own secrets (least privilege, 05 §10).
 

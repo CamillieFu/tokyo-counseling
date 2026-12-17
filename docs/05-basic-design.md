@@ -83,9 +83,9 @@ flowchart TB
 
 | Hop | Setting | Why |
 |---|---|---|
-| CloudFront | `/api/*`: caching off, all viewer headers forwarded (including `Origin`); `/api/internal/*` blocked | Streams pass through unbuffered; the Origin check works; internal routes aren't reachable from outside |
-| CloudFront error pages | 5xx from the origin → a static support page on S3 (rendered from `src/content/support-resources.ts` at build, no scripts) | **Hotline numbers stay reachable even when every app task is down** |
-| AWS WAF | Body-inspecting managed rules (`SizeRestrictions_BODY` blocks bodies over 8 KB, plus XSS/SQLi rules on free text) set to **count only** for `/api/chat*`. Rate rules set well above the app's own limits. Custom block response = the static support page. | A Japanese conversation passes 8 KB after a few turns; and a WAF block must never hide the support contacts (03 §11) |
+| CloudFront | `/api/*`: caching off, only the headers the app needs forwarded (including `Origin` and `CloudFront-Viewer-Address`, never `Host`); `/api/internal/*` blocked | Streams pass through unbuffered; the Origin check works; internal routes aren't reachable from outside |
+| CloudFront error pages | 502, 503 or 504 from the origin (the API never uses these for its own errors, 03 §10) → a static support page on S3 (rendered from `src/content/support-resources.ts` at build, no scripts) | **Hotline numbers stay reachable even when every app task is down** |
+| AWS WAF | Body-inspecting managed rules (`SizeRestrictions_BODY` blocks bodies over 8 KB, plus XSS/SQLi rules on free text) set to **count only** for `/api/chat*`. Rate rules set well above the app's own limits. Custom block response = the static support page. | A Japanese conversation passes 8 KB after a few turns; and a WAF block must never hide the support contacts (03 §11) | **As built:** the managed rules only count and label; two rules of ours block on those labels outside `/api/chat*`, so every block answers with the support page.
 | ALB | Security group allows only CloudFront's managed prefix list; requests must carry a secret origin header set by CloudFront | Nobody can bypass the WAF by calling the ALB directly |
 | App | Client IP read only from `CloudFront-Viewer-Address` (never the client-controllable start of `X-Forwarded-For`); compression off for `/api/chat`; `Cache-Control: no-store, no-transform` on streams ⚠ verify Next.js compression doesn't buffer streamed route output | Per-network rate limits can't be spoofed; streams aren't held back by gzip |
 
@@ -104,7 +104,7 @@ flowchart TB
 - **`.dockerignore`** keeps every `.env` file, the git history and the docs out of the image. Secrets are only ever read at start.
 
 **The trade-off: fixed cost at low traffic.** Fargate keeps tasks running, plus a load balancer and a NAT gateway, even with no users. Lambda (via OpenNext, with response streaming) would cost almost nothing when idle, but builds differently from local, needs RDS Proxy for connections, and has cold starts. Lambda is the right call if idle cost matters most; Fargate is chosen here for production parity. Ways to reduce the fixed cost:
-- **VPC endpoints** for ECR, Secrets Manager, KMS and CloudWatch Logs, plus an **S3 gateway endpoint** (container image layers are pulled from S3), so AWS traffic doesn't go through the NAT gateway (only Anthropic and the sign-in providers need it)
+- **VPC endpoints** for ECR, Secrets Manager, KMS and CloudWatch Logs, plus an **S3 gateway endpoint** (container image layers are pulled from S3), so AWS traffic doesn't go through the NAT gateway (only Anthropic and the sign-in providers need it) ⚠ They cost money themselves: six interface endpoints in two zones run about $120 a month, likely more than the NAT data they save at low traffic. They stay for keeping AWS traffic private, not for cost.
 - **Minimum of 2 tasks** stays (two AZs), because the CloudFront fallback page covers outages but not normal chat; dropping to 1 would be the next saving if availability mattered less
 - **Graviton (ARM) tasks**, which are cheaper per vCPU
 
@@ -130,7 +130,7 @@ What this repo does, what production would do, and why. Costs are deliberately n
 | Concern | In this repo | In production | Why |
 |---|---|---|---|
 | **App hosting** | Docker container | ECS Fargate, 2+ tasks across 2 Tokyo AZs, autoscaling on CPU and request count | Streaming, pooled DB connections, no cold starts; two AZs survive one data-centre outage |
-| **Edge** | None | CloudFront + AWS WAF (managed rules tuned for chat bodies, rate rules per IP and /64 above the app limits), S3 static support page for errors and WAF blocks | TLS, caching static files, an outer rate limit before requests cost money, and hotlines that survive an outage |
+| **Edge** | None | CloudFront + AWS WAF (managed rules tuned for chat bodies, a rate rule per address above the app limits (per IPv6 /64 is ⚠ a later refinement)), S3 static support page for errors and WAF blocks | TLS, caching static files, an outer rate limit before requests cost money, and hotlines that survive an outage |
 | **Database** | Postgres container | RDS Postgres, Multi-AZ, encrypted with KMS, point-in-time recovery (7 days) | Managed backups and failover; mental-health data deserves both |
 | **Rate-limit store** | Valkey container | ElastiCache for Valkey (AWS's default engine, cheaper than Redis OSS; encryption in transit and at rest; IAM auth) | Shared counters across tasks |
 | **Encryption keys** | A local 256-bit key from `.env.local` | **AWS KMS envelope encryption**: KMS wraps per-user data keys; the master key never leaves KMS; key rotation yearly | A stolen database dump is useless without KMS access, which is logged in CloudTrail. **Not** crypto-shredding: the wrapped keys live in the same database, so a backup holds both (see §7). True crypto-shredding would need a key store that isn't backed up, e.g. a separate table store with backups off, at the cost of losing keys on a disaster. |
@@ -144,7 +144,7 @@ What this repo does, what production would do, and why. Costs are deliberately n
 | **Logs and metrics** | Console (structured JSON) | CloudWatch Logs (90-day retention, no message content), metrics and alarms to SNS → email / phone. CloudFront, ALB and WAF access logs: **off by default**; when on for an investigation, 7-day retention | §8 |
 | **Error tracking** | Console | Server-side error tracking with field allowlisting (no request bodies), e.g. self-hosted or a vendor with a Tokyo/EU region and DPA | No browser SDK, because NFR-SEC4 forbids third-party scripts |
 | **Domain and TLS** | `localhost` | Route 53 domain, ACM certificate, HSTS preload | |
-| **Deploys** | None | GitHub Actions → ECR → ECS, using GitHub OIDC (no long-lived AWS keys), blue/green with automatic rollback on alarm. Both task sets count toward the spending ceiling's task maximum (03 §11). | The deploy job exists in CI but is disabled (§11) |
+| **Deploys** | None | GitHub Actions → ECR → ECS, using GitHub OIDC (no long-lived AWS keys), a rolling deploy (new tasks before old ones stop) with automatic rollback when new tasks fail their health check (blue/green with CodeDeploy is ⚠ the later upgrade). Both task sets count toward the spending ceiling's task maximum (03 §11). | The deploy job exists in CI but is disabled (§11) |
 | **People and process** | — | A 弁護士 review before launch (legal checklist); quarterly hotline re-verification; an incident runbook (legal L4); a penetration test before launch; an on-call rota for alarms | The safety of the product depends on these as much as on the code |
 
 ---
@@ -338,7 +338,7 @@ infra/terraform/
 │  ├─ network/        # VPC, 2 AZs, private subnets, NAT, interface endpoints (ECR, Secrets Manager, KMS, logs) + S3 gateway endpoint
 │  ├─ edge/           # CloudFront (/api/* uncached, all headers forwarded, /api/internal/* blocked, secret origin header),
 │  │                  #   WAF (body rules count-only on /api/chat*, rate rules above app limits, custom block page),
-│  │                  #   S3 static support page for 5xx and WAF blocks, ACM, Route 53
+│  │                  #   S3 static support page for 502–504 and WAF blocks, ACM, Route 53
 │  ├─ app/            # ECR, ECS cluster, Fargate service (min 2, max T), ALB (CloudFront prefix list only), task IAM role,
 │  │                  #   AppConfig kill switch
 │  ├─ data/           # RDS Postgres (Multi-AZ, KMS, PITR 7 days, manage_master_user_password), ElastiCache for Valkey (IAM auth)
@@ -348,6 +348,57 @@ infra/terraform/
 ├─ envs/prod/         # composes the modules; backend: S3 + DynamoDB lock (declared, never initialised)
 └─ .tflint.hcl
 ```
+
+**As built** (`infra/terraform/`, Terraform 1.17.3, AWS provider 6.74.0, never applied):
+- **`network`:** a VPC across two Tokyo zones. Public subnets hold only the load balancer and one NAT gateway (a second is the upgrade when availability matters more). The app and the data stores are in private subnets. Interface endpoints for ECR, Secrets Manager, KMS, Logs and SSM, plus the S3 gateway endpoint. The default security group allows nothing.
+- **`secrets`:** two customer-managed KMS keys with yearly rotation. The data key covers RDS, ElastiCache, Secrets Manager, ECR and envelope encryption. The logs key covers CloudWatch Logs and the alarm topic. Empty Secrets Manager entries hold the app's secrets, each exposed to the task as an environment variable of the same name.
+- **`data`:**
+  - RDS Postgres 16, Multi-AZ: KMS, 7-day point-in-time recovery, a master password RDS manages, TLS only, and no statements in the logs.
+  - ElastiCache Valkey 8: two nodes with failover, cluster mode disabled, TLS required, KMS at rest, and IAM auth for an app user limited to `rl:*` keys, with the `default` user switched off.
+  - Both admit only the app's security group.
+- **`app`:**
+  - **Registry:** ECR with immutable tags, scanned on push.
+  - **Service:** ECS Fargate on Graviton, 2 tasks minimum, autoscaling on CPU and requests. A deploy starts new tasks before stopping old ones, and rolls back if they fail their health check.
+  - **Load balancer:**
+    - accepts only CloudFront's addresses and refuses requests without its secret header
+    - health check on `/api/health`
+    - a 120 s idle timeout and a 120 s deregistration delay, so streaming replies finish during a deploy
+  - **Roles:** the task role may read the kill switch, use the data key, and connect to Valkey; nothing else.
+- **`edge`:**
+  - **CloudFront:**
+    - pages and API uncached, uncompressed and streamed
+    - `/_next/static/*` cached
+    - `/api/internal/*` refused at the edge
+    - forwards only the headers the app needs, including `CloudFront-Viewer-Address`
+    - HSTS preload and security headers
+    - 502–504 replaced by the static support page from a private S3 bucket. This is why the app never answers 502–504 itself (03 §10).
+  - **WAF:**
+    - a per-address rate rule above the app's limits
+    - AWS's common rules enforced everywhere except `/api/chat*`, where they only count
+    - known bad inputs blocked
+    - a block answers with a short page carrying 119/110 and a link to the full list
+  - **Certificates and DNS:** ACM certificates (viewer in us-east-1, origin in Tokyo), and Route 53.
+- **`observability`:** metric filters on the app's metric lines (never content). Alarms, to an encrypted SNS topic with email subscriptions, for:
+  - classifier, reply and wrap-up failures
+  - Valkey on the fallback
+  - a missing viewer address
+  - spiking refusals
+  - app 5xx
+  - fewer than two healthy tasks
+- **Checked in CI (`terraform` job):** `fmt -check`, `init -backend=false` and `validate`, `tflint` with the AWS ruleset, and Trivy's misconfiguration scan, where high or critical findings fail it. The few accepted exceptions are commented where they apply, each with its reason: access and WAF logs off by default, the public load balancer as CloudFront's origin, HTTPS out to Anthropic, and S3-managed encryption for the public support page.
+- **Applied today, it would serve no chat.** The app's own guard refuses production until the KMS key provider and the Postgres spend ledger exist (phase 2). The secrets also start empty and must be filled before the first deploy. Because the app now builds its wiring as it starts and exits when refused (`instrumentation.ts`), no task would register: the load balancer would answer 503 and CloudFront would serve the static support page. The hotlines would stay reachable even then.
+- **The Terraform state holds a secret:** CloudFront's origin header is stored in plain text in the listener rule and the distribution (`sensitive` only hides it in output), so the state bucket is sensitive. To rotate the header, set `origin_verify_next_secret` first, so the load balancer accepts both while CloudFront switches over.
+- **Deploys and Terraform split the work:** the deploy job registers task definitions (the image), and Terraform ignores which one is running, so a later `apply` never rolls production back.
+- **Not yet:**
+  - **`scheduler`:** there are no jobs until phase 2.
+  - **Budget alarms** at 50/80/95% of B (06 §8), and the sign-in and push secrets (LINE, Google, Apple, VAPID): with phase 2.
+  - **An ARM64 image check in CI:** production runs on Graviton, but CI builds and tests the amd64 image; the deploy job builds for `linux/arm64`.
+  - **Until the app's Valkey IAM auth exists,** every rate-limit check falls back to memory in production and the `rate_limit_store_failure` alarm fires constantly; that's expected.
+  - **The app's side of Valkey IAM auth:** a short-lived token from the task role. Today `REDIS_URL` is plain `rediss://`.
+  - **`DATABASE_URL`:** a secret set outside Terraform until the app assembles it from RDS's managed secret.
+  - **A read-only root filesystem:** Next.js writes its cache under `.next`.
+  - **Rendering the static support page into its bucket:** the deploy job's step.
+  - **The deploy job itself:** defined later and disabled.
 
 Principles: least-privilege IAM per task; no public database or Valkey; all data stores encrypted with customer-managed KMS keys; **secret values never pass through Terraform**: Secrets Manager entries are created empty, RDS manages its own master password, and Valkey uses IAM auth, so no password appears in variables or state. The one exception is the CloudFront → ALB origin header, generated outside Terraform and passed in as a sensitive variable from Secrets Manager (⚠ check this keeps it out of state; otherwise rotate it as an operational task).
 

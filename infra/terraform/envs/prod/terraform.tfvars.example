@@ -1,0 +1,7 @@
+# Copy to terraform.tfvars (gitignored). No secrets here: the origin header comes from the
+# environment (TF_VAR_origin_verify_secret), and app secrets are set in Secrets Manager directly.
+domain_name           = "hidamari.example.jp"
+hosted_zone_id        = "Z0000000000000000000"
+monthly_ai_budget_usd = 500
+max_tasks             = 3
+alarm_emails          = ["oncall@example.jp"]

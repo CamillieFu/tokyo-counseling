@@ -74,7 +74,8 @@ export async function POST(request: Request): Promise<Response> {
       });
     }
     if (result.kind === "resting") {
-      return errorResponse(503, "resting", { support: result.support, state: result.state });
+      // 429, never 502–504: CloudFront shows its static support page for those (05 §2).
+      return errorResponse(429, "resting", { support: result.support, state: result.state });
     }
     return new Response(ndjson(result.events, stop), {
       status: 200,
