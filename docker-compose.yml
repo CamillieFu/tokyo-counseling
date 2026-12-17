@@ -31,5 +31,27 @@ services:
       timeout: 3s
       retries: 10
 
+  # The production image, run locally (05 §2): `docker compose --profile app up --build`. Behind a
+  # profile so `docker compose up -d` still starts only the databases for `pnpm dev`.
+  app:
+    profiles: ["app"]
+    build: .
+    ports:
+      - "127.0.0.1:3000:3000"
+    # Read at start, never baked into the image (.dockerignore excludes every .env file).
+    env_file:
+      - path: .env.local
+        required: true
+    environment:
+      HIDAMARI_ENV: local
+      # Inside compose the databases are reached by service name, not localhost.
+      REDIS_URL: redis://valkey:6379
+      DATABASE_URL: postgres://hidamari:${LOCAL_POSTGRES_PASSWORD:-local-only}@postgres:5432/hidamari
+    depends_on:
+      valkey:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+
 volumes:
   postgres-data:
