@@ -53,7 +53,7 @@ export function createAnthropicSafetyClassifier({
             system: [{ type: "text", text: CLASSIFIER_SYSTEM_PROMPT, cache_control: { type: "ephemeral" } }],
             messages: [{ role: "user", content: conversationAsData(messages) }],
           },
-          { signal, maxRetries: 0, timeout: CLASSIFIER_TIMEOUT_MS, budget },
+          { signal, maxRetries: 0, timeout: CLASSIFIER_TIMEOUT_MS, budget, purpose: "screening" },
         );
         if (response.stop_reason === "refusal") {
           metrics.count("classifier_refusal", { category: response.stop_details?.category ?? "none" });

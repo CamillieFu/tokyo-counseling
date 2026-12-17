@@ -9,8 +9,13 @@ import { REFUSAL_LINE } from "@/core/chat/turn";
 import type { ChatEvent, ChatMessage, ChatRequest } from "@/core/contracts/chat";
 import { startConversation, type ConversationState } from "@/core/conversation/state";
 import type { SupportResource } from "@/core/support/resource";
-import type { ChatModel, ChatModelEvent, ChatModelInput } from "@/ports/chat-model";
-import type { RateLimitStore } from "@/ports/rate-limit-store";
+import {
+  OutOfBudgetError,
+  type ChatModel,
+  type ChatModelEvent,
+  type ChatModelInput,
+} from "@/ports/chat-model";
+import type { RateCheck, RateLimitStore } from "@/ports/rate-limit-store";
 import type { ClassifierResult, SafetyClassifier } from "@/ports/safety-classifier";
 import type { TokenSigner } from "@/ports/token-signer";
 
@@ -547,54 +552,139 @@ describe("stopping the model", () => {
 });
 
 describe("the spending ceiling's slowdown (06 §8)", () => {
-  const send = (d: SendMessageDeps, content: string, state?: string) =>
+  const send = (
+    d: SendMessageDeps,
+    content: string,
+    extra: { state?: string; networkKey?: string | null } = {},
+  ) =>
     sendMessage(d, {
-      request: request([user(content)], state ? { state } : {}),
-      networkKey: "n",
+      request: request([user(content)], extra.state ? { state: extra.state } : {}),
+      networkKey: extra.networkKey === undefined ? "n" : extra.networkKey,
       signal: new AbortController().signal,
     });
   const at = (share: number) => ({ shareUsedToday: () => share });
+  const recording = (rejectKeyPrefix?: string) => {
+    const checks: RateCheck[] = [];
+    const store: RateLimitStore = {
+      consume: async (batch) => {
+        checks.push(...batch);
+        return rejectKeyPrefix && batch.some((check) => check.key.startsWith(rejectKeyPrefix))
+          ? { allowed: false, retryAfterSeconds: 15 }
+          : { allowed: true };
+      },
+    };
+    return { store, checks };
+  };
+  const tokenFrom = (secondsAgo: number) =>
+    fakeSigner.issue({
+      ...startConversation({ cid: "c1", now: NOW - 3_600, libraryVersion: "v" }),
+      signedReplies: 2,
+      iat: NOW - secondsAgo,
+    });
+  const classifierSaying = (categories: string[]) =>
+    vi.fn<SafetyClassifier["classify"]>(async () => ({ kind: "ok", categories, minorLikely: false }));
 
-  it("rests a new conversation once the budget is used up, showing every contact", async () => {
+  it("rests a new conversation, showing every contact for the person's language and age", async () => {
     const result = await send(deps({ spend: at(1) }), "こんにちは");
-    expect(result).toMatchObject({ kind: "resting", support: { show: true, resourceIds: ["emergency"] } });
+    expect(result).toMatchObject({
+      kind: "resting",
+      support: { show: true, resourceIds: ["emergency", "line-24h"] },
+    });
   });
 
-  it("never slows a crisis conversation, and tells the gate it's a crisis", async () => {
+  it("still runs the safety check while resting, with the caller's priority, before deciding", async () => {
+    const classify = classifierSaying([]);
+    await send(deps({ spend: at(1), classifier: { classify } }), "こんにちは");
+    expect(classify.mock.calls[0]?.[0].budget).toEqual({
+      priority: "new",
+      conversationId: "new-cid",
+      networkKey: "n",
+    });
+  });
+
+  it("turns a resting conversation the safety check flags into a crisis one, checked only once", async () => {
+    const classify = classifierSaying(["self_harm"]);
+    const chatModel = model(reply("ok"));
+    const events = await run(
+      deps({ spend: at(1), classifier: { classify }, chatModel }),
+      request([user("もう疲れた")]),
+    );
+    expect(chatModel.inputs[0]?.budget.priority).toBe("crisis");
+    expect(classify).toHaveBeenCalledTimes(1);
+    expect(events[0]).toMatchObject({ type: "meta", support: { show: true } });
+    expect(types(events).at(-1)).toBe("done");
+  });
+
+  it("never slows a crisis conversation, and tells the gate who it is", async () => {
     const chatModel = model(reply("ok"));
     await run(deps({ spend: at(1), chatModel }), request([user("死にたい")]));
-    expect(chatModel.inputs[0]?.budget).toEqual({ priority: "crisis", conversationId: "new-cid" });
+    expect(chatModel.inputs[0]?.budget).toEqual({
+      priority: "crisis",
+      conversationId: "new-cid",
+      networkKey: "net-hash",
+    });
   });
 
-  it("throttles a new conversation at 70%: four messages a minute", async () => {
-    const rateLimits = limits("slow:");
-    const result = await send(deps({ spend: at(0.75), rateLimits }), "こんにちは");
-    expect(result).toMatchObject({ kind: "rate_limited", support: { show: true } });
-    expect(rateLimits.keys.at(-1)).toEqual(["slow:new-cid"]);
+  it("throttles a new conversation at 70% of the pool to four messages a minute, per network", async () => {
+    const { store, checks } = recording("slow:");
+    const result = await send(deps({ spend: at(0.7), rateLimits: store }), "こんにちは");
+    expect(result).toMatchObject({ kind: "rate_limited", retryAfterSeconds: 15, support: { show: true } });
+    expect(checks.at(-1)).toEqual({ key: "slow:net:n", windows: [{ seconds: 60, max: 4 }] });
+  });
+
+  it("throttles a new conversation by its own ID when the network is unknown", async () => {
+    const { store, checks } = recording();
+    await send(deps({ spend: at(0.75), rateLimits: store }), "こんにちは", { networkKey: null });
+    expect(checks.at(-1)?.key).toBe("slow:new-cid");
+  });
+
+  it("lets a throttled conversation through within its four a minute", async () => {
+    await expect(send(deps({ spend: at(0.75) }), "こんにちは")).resolves.toMatchObject({ kind: "stream" });
   });
 
   it("lets an ongoing conversation carry on at 70%, and marks it ongoing for the gate", async () => {
-    const ongoing = {
-      ...startConversation({ cid: "c1", now: NOW - 60, libraryVersion: "v" }),
-      signedReplies: 2,
-      iat: NOW - 60,
-    };
     const chatModel = model(reply("ok"));
-    const classify = vi.fn<SafetyClassifier["classify"]>(async () => ({
-      kind: "ok",
-      categories: [],
-      minorLikely: false,
-    }));
+    const classify = classifierSaying([]);
     await run(
       deps({ spend: at(0.75), chatModel, classifier: { classify } }),
-      request([user("x")], { state: fakeSigner.issue(ongoing) }),
+      request([user("x")], { state: tokenFrom(60) }),
     );
-    expect(chatModel.inputs[0]?.budget).toEqual({ priority: "ongoing", conversationId: "c1" });
-    expect(classify.mock.calls[0]?.[0].budget).toEqual({ priority: "ongoing", conversationId: "c1" });
+    const budget = { priority: "ongoing", conversationId: "c1", networkKey: "net-hash" };
+    expect(chatModel.inputs[0]?.budget).toEqual(budget);
+    expect(classify.mock.calls[0]?.[0].budget).toEqual(budget);
   });
 
-  it("allows a throttled conversation within its four a minute", async () => {
-    await expect(send(deps({ spend: at(0.75) }), "こんにちは")).resolves.toMatchObject({ kind: "stream" });
+  it("throttles an ongoing conversation between 90% and 100%, by its own ID", async () => {
+    const { store, checks } = recording("slow:");
+    const result = await send(deps({ spend: at(0.95), rateLimits: store }), "x", { state: tokenFrom(60) });
+    expect(result).toMatchObject({ kind: "rate_limited" });
+    expect(checks.at(-1)).toEqual({ key: "slow:c1", windows: [{ seconds: 60, max: 4 }] });
+  });
+
+  it("counts a conversation quiet for over 30 minutes as new, though this turn refreshes its token", async () => {
+    const { store, checks } = recording();
+    await send(deps({ spend: at(0.75), rateLimits: store }), "x", { state: tokenFrom(31 * 60) });
+    expect(checks.at(-1)?.key).toBe("slow:net:n");
+  });
+
+  it("rests with every contact when the gate can't pay for the reply, never 'can't connect'", async () => {
+    const outOfBudget = model(async function* () {
+      yield* [];
+      throw new OutOfBudgetError();
+    });
+    const events = await run(deps({ chatModel: outOfBudget }), request([user("x")]));
+    expect(types(events)).toEqual(["meta", "support", "error"]);
+    expect(events[1]).toMatchObject({ type: "support", resourceIds: ["emergency", "line-24h"] });
+    expect(events[2]).toEqual({ type: "error", code: "resting" });
+  });
+
+  it("tells a crisis conversation whose reserve is used up to reach a person now", async () => {
+    const outOfBudget = model(async function* () {
+      yield* [];
+      throw new OutOfBudgetError();
+    });
+    const events = await run(deps({ chatModel: outOfBudget }), request([user("死にたい")]));
+    expect(events.at(-1)).toEqual({ type: "error", code: "resting_crisis" });
   });
 });
 

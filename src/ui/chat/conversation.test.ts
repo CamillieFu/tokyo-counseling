@@ -3,6 +3,7 @@ import type { ChatEvent } from "@/core/contracts/chat";
 import {
   EMPTY_CONVERSATION,
   historyFor,
+  isResting,
   mergeSupport,
   reduce,
   type Action,
@@ -117,6 +118,29 @@ describe("for someone else (FR5.1)", () => {
 });
 
 describe("calm failures (FR9)", () => {
+  it.each([
+    ["resting", true],
+    ["resting_crisis", true],
+    ["upstream_unavailable", false],
+    [undefined, false],
+  ] as const)("treats %s as resting (no Retry): %s", (code, resting) => {
+    expect(isResting(code)).toBe(resting);
+  });
+
+  it("shows every contact the stream sends when the budget stops a reply", () => {
+    const after = run([
+      { type: "send", text: "x" },
+      meta(),
+      event({ type: "support", resourceIds: ["emergency", "line-24h"], state: "t2" }),
+      event({ type: "error", code: "resting" }),
+    ]);
+    expect(after).toMatchObject({
+      error: "resting",
+      draft: "x",
+      support: { show: true, resourceIds: ["emergency", "line-24h"] },
+    });
+  });
+
   it("puts unanswered text back in the box when the request fails, with the code and any card", () => {
     const after = run([
       { type: "send", text: "もう消えたい" },

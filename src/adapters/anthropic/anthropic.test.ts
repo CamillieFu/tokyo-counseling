@@ -11,12 +11,12 @@ import type { AnthropicCalls } from "@/adapters/anthropic/client";
 import { GateClosedError } from "@/adapters/anthropic/gated";
 import { failureKind } from "@/adapters/anthropic/errors";
 import { conversationAsData, createAnthropicSafetyClassifier } from "@/adapters/anthropic/safety-classifier";
-import type { ChatModelEvent, ChatModelInput } from "@/ports/chat-model";
+import { OutOfBudgetError, type ChatModelEvent, type ChatModelInput } from "@/ports/chat-model";
 import type { Metrics } from "@/ports/metrics";
 import { CLASSIFIER_TIMEOUT_MS } from "@/ports/safety-classifier";
 
 const metricsSpy = () => ({ count: vi.fn<Metrics["count"]>() });
-const BUDGET = { priority: "new" as const, conversationId: "c1" };
+const BUDGET = { priority: "new" as const, conversationId: "c1", networkKey: null };
 
 const textDelta = (text: string) =>
   ({ type: "content_block_delta", index: 0, delta: { type: "text_delta", text } }) as RawMessageStreamEvent;
@@ -105,7 +105,13 @@ describe("Anthropic chat model", () => {
       output_config: { effort: "low" },
     });
     expect(params).not.toHaveProperty("temperature");
-    expect(options).toEqual({ signal, maxRetries: 1, timeout: REPLY_TIMEOUT_MS, budget: BUDGET });
+    expect(options).toEqual({
+      signal,
+      maxRetries: 1,
+      timeout: REPLY_TIMEOUT_MS,
+      budget: BUDGET,
+      purpose: "reply",
+    });
   });
 
   it("sends every message as text blocks, caching the system prompt and the latest message, with this turn's context last", async () => {
@@ -147,6 +153,17 @@ describe("Anthropic chat model", () => {
       APIUserAbortError,
     );
     expect(quiet.count).not.toHaveBeenCalled();
+  });
+
+  it("reports a budget refusal as out of budget, so the person sees calm words, not a connection error", async () => {
+    const refused = (reason: "budget" | "rate"): AnthropicCalls => ({
+      stream: vi.fn(async () => Promise.reject(new GateClosedError(reason))),
+      create: vi.fn(),
+    });
+    await expect(collect(chatModel(refused("budget")).stream(input()))).rejects.toBeInstanceOf(
+      OutOfBudgetError,
+    );
+    await expect(collect(chatModel(refused("rate")).stream(input()))).rejects.toBeInstanceOf(GateClosedError);
   });
 
   it("lets an error thrown mid-stream propagate, after the text that arrived", async () => {
@@ -231,7 +248,13 @@ describe("Anthropic safety classifier", () => {
       messages: [{ role: "user", content: conversationAsData(MESSAGES) }],
     });
     expect(params).not.toHaveProperty("temperature");
-    expect(options).toEqual({ signal, maxRetries: 0, timeout: CLASSIFIER_TIMEOUT_MS, budget: BUDGET });
+    expect(options).toEqual({
+      signal,
+      maxRetries: 0,
+      timeout: CLASSIFIER_TIMEOUT_MS,
+      budget: BUDGET,
+      purpose: "screening",
+    });
   });
 
   it("reports a refusal as a refusal, and counts it by category", async () => {

@@ -6,7 +6,7 @@ import type { SupportContact } from "@/core/contracts/support";
 import { localeFromLanguages, MESSAGES } from "@/i18n/messages";
 import { runTurn } from "@/ui/chat/client";
 import { Composer } from "@/ui/chat/Composer";
-import { EMPTY_CONVERSATION, reduce, type SupportState } from "@/ui/chat/conversation";
+import { EMPTY_CONVERSATION, isResting, reduce, type SupportState } from "@/ui/chat/conversation";
 import { MessageList } from "@/ui/chat/MessageList";
 import { PrivacySummary } from "@/ui/chat/PrivacySummary";
 import { QuickExit } from "@/ui/chat/QuickExit";
@@ -166,11 +166,13 @@ function ChatSession({ contacts, alwaysShown }: ChatScreenProps) {
   const sheetIds = support.show ? support.resourceIds : alwaysShown[locale];
   // Only contacts this page knows, so the card always shows four real ones.
   const cardIds = conversation.support.resourceIds.filter((id) => contacts[id]).slice(0, CARD_CONTACTS);
+  // No Retry while Hidamari rests; the contacts stay one tap away.
+  const resting = isResting(conversation.error);
   const offerSupport =
     conversation.error === "offline" ||
     conversation.error === "internal" ||
     conversation.error === "upstream_unavailable" ||
-    conversation.error === "resting";
+    resting;
 
   return (
     <div className={styles.screen} onPointerDown={touch} onKeyDown={touch}>
@@ -259,7 +261,7 @@ function ChatSession({ contacts, alwaysShown }: ChatScreenProps) {
           {conversation.error ? (
             <div className={styles.banner} role="alert">
               <span>{conversation.error === "offline" ? text.offline : text.errors[conversation.error]}</span>
-              {conversation.draft ? (
+              {conversation.draft && !resting ? (
                 <button
                   type="button"
                   className={styles.secondary}

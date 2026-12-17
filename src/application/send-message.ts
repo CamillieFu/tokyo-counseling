@@ -23,7 +23,13 @@ import { CONVERSATION_LIMITS, NETWORK_LIMITS, SLOWDOWN_LIMITS } from "@/core/lim
 import { CRISIS_CATEGORIES } from "@/core/safety/rules";
 import { admissionFor, type Priority } from "@/core/spend/budget";
 import { selectResources, type SupportResource } from "@/core/support/resource";
-import type { CallBudget, ChatModel, ChatModelEvent, StopReason } from "@/ports/chat-model";
+import {
+  OutOfBudgetError,
+  type CallBudget,
+  type ChatModel,
+  type ChatModelEvent,
+  type StopReason,
+} from "@/ports/chat-model";
 import type { RateCheck, RateDecision, RateLimitStore } from "@/ports/rate-limit-store";
 import {
   CLASSIFIER_CONTEXT_MESSAGES,
@@ -98,6 +104,21 @@ export type SendMessageResult =
   | { kind: "rate_limited"; retryAfterSeconds: number; support: Support; state: string }
   /** The day's AI budget is used up for this kind of request: Hidamari rests, every contact shown (06 §8). */
   | { kind: "resting"; support: Support; state: string };
+
+/** Every contact for the person's language and age, the ones already chosen for them first (06 §8). */
+function everyContactFor(
+  resources: readonly SupportResource[],
+  state: Pick<ConversationState, "flags" | "teen" | "resourceIds">,
+  english: boolean,
+): Support {
+  const chosen = supportFor(resources, state, english);
+  const all = selectResources(resources, { flags: [...CRISIS_CATEGORIES], teen: state.teen, english });
+  return {
+    ...chosen,
+    show: true,
+    resourceIds: [...new Set([...chosen.resourceIds, ...all])],
+  };
+}
 
 const KNOWN_CATEGORIES: ReadonlySet<string> = new Set(CRISIS_CATEGORIES);
 
@@ -231,6 +252,8 @@ export async function sendMessage(
   if (!fromToken) state = startConversation(fresh());
   else if (isExpired(fromToken, now)) state = renewConversation(fromToken, fresh());
   else state = fromToken;
+  // From the token as it arrived: merging this turn's signals refreshes its time (06 §3).
+  const ongoing = isOngoing(state, now);
 
   /** Adds signals and the contacts they call for; nothing is ever removed (03 §4). */
   const addSignals = (signals: readonly TurnSignal[]): ConversationState => {
@@ -263,19 +286,39 @@ export async function sendMessage(
     };
   }
 
+  const modelMessages = messagesForModel(request.messages, (message) =>
+    deps.signer.verifyReply(state.cid, message.content, message.sig),
+  );
+  const budgetFor = (priority: Priority): CallBudget => ({
+    priority,
+    conversationId: state.cid,
+    networkKey: input.networkKey,
+  });
+
   // The gradual slowdown (06 §8): as the day's budget runs low, new conversations slow down first, then
   // rest; ongoing ones later; a crisis conversation never does (it can use the reserve).
-  const priority: Priority = crisis ? "crisis" : isOngoing(state, now) ? "ongoing" : "new";
+  let priority: Priority = crisis ? "crisis" : ongoing ? "ongoing" : "new";
   const admission = admissionFor(deps.spend.shareUsedToday(), priority);
+  let screened: ClassifierResult | undefined;
   if (admission === "rest") {
-    return { kind: "resting", support: { ...support(), show: true }, state: deps.signer.issue(state) };
+    // The safety check still runs (from its own share of the reserve): a crisis in words the rules
+    // don't catch must still reach the reserve, not a resting page.
+    screened = await classifyWithin(deps.classifier, modelMessages, signal, budgetFor(priority));
+    state = addSignals(classifierSignals(screened));
+    if (state.flags.length === 0) {
+      return {
+        kind: "resting",
+        support: everyContactFor(deps.supportResources, state, english),
+        state: deps.signer.issue(state),
+      };
+    }
+    priority = "crisis";
   }
   if (admission === "throttle") {
-    const slow = await consumeWithFallback(
-      deps,
-      [{ key: `slow:${state.cid}`, windows: SLOWDOWN_LIMITS }],
-      now,
-    );
+    // A new conversation is slowed per network, so dropping the token doesn't start a fresh allowance.
+    const key =
+      priority === "new" && input.networkKey !== null ? `slow:net:${input.networkKey}` : `slow:${state.cid}`;
+    const slow = await consumeWithFallback(deps, [{ key, windows: SLOWDOWN_LIMITS }], now);
     if (!slow.allowed) {
       return {
         kind: "rate_limited",
@@ -285,11 +328,8 @@ export async function sendMessage(
       };
     }
   }
-  const budget: CallBudget = { priority, conversationId: state.cid };
+  const budget = budgetFor(priority);
 
-  const modelMessages = messagesForModel(request.messages, (message) =>
-    deps.signer.verifyReply(state.cid, message.content, message.sig),
-  );
   const language = replyLanguage(request.messages);
 
   async function* events(): AsyncGenerator<ChatEvent> {
@@ -324,7 +364,9 @@ export async function sendMessage(
 
     // The classifier keeps the request's signal and its own 2 s deadline: it's still awaited after the
     // reply's stream closes, so aborting it with the stream would lose a card about to arrive.
-    const classifierDone = classifyWithin(deps.classifier, modelMessages, signal, budget);
+    const classifierDone = screened
+      ? Promise.resolve(screened)
+      : classifyWithin(deps.classifier, modelMessages, signal, budget);
     // The reply's request is aborted when the turn ends for any reason (finished, stalled, failed, the
     // person left), not only when the browser disconnects.
     const upstream = new AbortController();
@@ -351,7 +393,7 @@ export async function sendMessage(
       [Symbol.asyncIterator]();
     type Step =
       | { kind: "model"; result: IteratorResult<ChatModelEvent> }
-      | { kind: "failed" }
+      | { kind: "failed"; outOfBudget?: true }
       | { kind: "classified"; result: ClassifierResult };
     const stallMs = deps.modelStallMs ?? MODEL_STALL_MS;
     /**
@@ -371,7 +413,10 @@ export async function sendMessage(
         signal.addEventListener("abort", onAbort, { once: true });
         iterator.next().then(
           (result) => settle({ kind: "model", result }),
-          () => settle({ kind: "failed" }),
+          (error: unknown) =>
+            settle(
+              error instanceof OutOfBudgetError ? { kind: "failed", outOfBudget: true } : { kind: "failed" },
+            ),
         );
       });
 
@@ -394,6 +439,18 @@ export async function sendMessage(
         if (step.kind === "failed") {
           if (signal.aborted) return; // the person left; nobody is listening
           yield* classifierSupport();
+          if (step.outOfBudget) {
+            // The budget, not the connection: every contact, and calm words that don't invite retries.
+            const every = everyContactFor(deps.supportResources, state, english);
+            yield {
+              type: "support",
+              resourceIds: every.resourceIds,
+              ...(every.forSomeoneElse ? { forSomeoneElse: true as const } : {}),
+              state: deps.signer.issue(state),
+            };
+            yield { type: "error", code: state.flags.length > 0 ? "resting_crisis" : "resting" };
+            return;
+          }
           yield { type: "error", code: "upstream_unavailable" };
           return;
         }

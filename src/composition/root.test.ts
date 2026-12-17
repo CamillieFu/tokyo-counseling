@@ -75,6 +75,28 @@ describe("buildRoot", () => {
     ).toThrow(/ANTHROPIC_MONTHLY_BUDGET_USD must be a positive number/);
   });
 
+  it.each([
+    ["ANTHROPIC_MAX_CONCURRENT", "2", 3],
+    ["ANTHROPIC_MAX_CONCURRENT", "4.5", 3],
+    ["ANTHROPIC_ATTEMPTS_PER_MIN", "9", 10],
+    ["ANTHROPIC_MAX_TASKS", "0", 1],
+  ])("refuses %s=%s, which would refuse every call that isn't a crisis", (name, value, min) => {
+    expect(() => buildRoot({ ...LOCAL, ANTHROPIC_API_KEY: "sk-ant-test", [name]: value })).toThrow(
+      `${name} must be a whole number of at least ${min}`,
+    );
+  });
+
+  it("accepts the smallest gate limits that still leave room for everyone", () => {
+    expect(() =>
+      buildRoot({
+        ...LOCAL,
+        ANTHROPIC_API_KEY: "sk-ant-test",
+        ANTHROPIC_MAX_CONCURRENT: "3",
+        ANTHROPIC_ATTEMPTS_PER_MIN: "10",
+      }),
+    ).not.toThrow();
+  });
+
   it.each(["https://hidamari.example/", "https://hidamari.example/app", "not a url"])(
     "refuses a PUBLIC_ORIGIN that isn't exactly an origin: %s",
     (value) => {

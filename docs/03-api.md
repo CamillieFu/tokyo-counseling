@@ -235,7 +235,8 @@ Every error body is `{ "error": { "code": "<code>" } }`, plus, where it applies,
 | 422 | `unsafe_note` | A memory note contains crisis details or methods | The support card, and a gentle explanation |
 | 429 | `rate_limited` | Too many requests; includes `Retry-After` | 「少し間をおいてから、また話しかけてね」 |
 | 502 / 503 | `upstream_unavailable` | Claude unavailable | 「いまうまくつながりません」. Support contacts stay reachable. |
-| 503 | `resting` | The day's AI budget is used up for this kind of request (06 §8) | 「今日はたくさんの人が話していて、少し休んでいます」, with every contact shown. A crisis conversation never gets this. |
+| 503 | `resting` | The day's AI budget is used up for this kind of request (06 §8). Also sent in the stream as an `error` event, after a `support` event with every contact, if the budget can't pay for the reply. | 「今日はたくさんの人が話していて、陽だまりは今日はお休みしています。「話せる場所」の窓口には、いまも連絡できます」, every contact for the person's language and age, no Retry. A crisis conversation never gets this. |
+| (stream) | `resting_crisis` | A crisis conversation has used its share of the reserve (06 §8) | 「いまは陽だまりから返事ができません。でも、あなたの話を聞いてくれる人がいます。「話せる場所」から、いま連絡してみてください」, every contact, no Retry. |
 | 500 | `internal` | Anything else | Same as above |
 
 **Someone else's note or step returns 404, not 403,** so the API never confirms that an ID exists.
@@ -280,7 +281,14 @@ Layers 3 and 4 make the worst case **calculable**. Layer 3 includes a **daily do
 - A conversation with a crisis flag is exempt from the per-conversation limits, so it keeps getting replies.
 - Any rate-limited response (`429`) still includes the support contacts already shown in the conversation, and the 「話せる場所」 link stays visible.
 - If the message that hit the limit matches a crisis rule, the conversation becomes exempt and the server replies.
-- **When the daily spend budget runs low, the app slows down gradually rather than stopping** (06 §8): from 70% of an instance's daily budget, new conversations get tighter limits, while ongoing conversations and anything with a crisis flag continue. A reply that has started always finishes. Only at 100% do new conversations see the static support page, which says honestly that Hidamari is resting for today (「今日はたくさんの人が話していて、少し休んでいます」) and shows every verified contact.
+- **When the daily spend budget runs low, the app slows down gradually rather than stopping** (06 §8). Shares are of the shared pool, the 90% of the budget everyone shares:
+  - From 70%, new conversations are limited to 4 messages a minute per network.
+  - From 90%, new conversations see the resting page, and ongoing ones are limited to 4 a minute.
+  - From 100%, ongoing conversations rest too.
+  - Crisis-flagged conversations continue into the 10% reserve.
+  - A reply that has started always finishes.
+  - The classifier checks every message before anyone is shown the resting page.
+  - The resting page says honestly that Hidamari is resting for today and shows every contact for the person's language and age.
 - **If the monthly spending limit is reached,** the chat shows a static support page (all verified contacts, the 「話せる場所」 list and a calm explanation) instead of an error.
 
 ## 12. Outside services

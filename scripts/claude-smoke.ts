@@ -25,7 +25,7 @@ const calls = createGatedAnthropic(
   { dailyBudgetUsd: 0.05, attemptsPerMinute: 10, maxConcurrent: 2 },
   createMemorySpendLedger(),
 );
-const budget = { priority: "new" as const, conversationId: "smoke-test" };
+const budget = { priority: "new" as const, conversationId: "smoke-test", networkKey: null };
 const metrics = createStdoutMetrics();
 let failed = false;
 

@@ -66,7 +66,10 @@ const ja = {
     too_long: "少し長いみたい。分けて送ってみてください。",
     unsafe_note: "うまく送れませんでした。もう一度試してみてください。",
     rate_limited: "少し間をおいてから、また話しかけてね。",
-    resting: "今日はたくさんの人が話していて、少し休んでいます。話せる場所は、いつでもここにあります。",
+    resting:
+      "今日はたくさんの人が話していて、陽だまりは今日はお休みしています。「話せる場所」の窓口には、いまも連絡できます。",
+    resting_crisis:
+      "いまは陽だまりから返事ができません。でも、あなたの話を聞いてくれる人がいます。「話せる場所」から、いま連絡してみてください。",
     upstream_unavailable: "いまうまくつながりません。少ししてから、もう一度送ってみてください。",
     internal: "いまうまくつながりません。少ししてから、もう一度送ってみてください。",
   } satisfies Record<ErrorCode, string>,
@@ -145,7 +148,9 @@ const en: Messages = {
     unsafe_note: "That didn't send. Please try again.",
     rate_limited: "Let's take a short pause, then talk again.",
     resting:
-      "A lot of people are talking today, so Hidamari is resting for now. The places you can talk to are always here.",
+      'A lot of people talked today, so Hidamari is resting for the rest of the day. The contacts under "Talk to someone" are there for you right now.',
+    resting_crisis:
+      'Hidamari can\'t reply right now, but there are people who will listen to you. Please reach out through "Talk to someone" now.',
     upstream_unavailable: "Can't connect right now. Please try sending again in a little while.",
     internal: "Can't connect right now. Please try sending again in a little while.",
   },

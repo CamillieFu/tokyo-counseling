@@ -7,6 +7,16 @@ import type { Priority } from "@/core/spend/budget";
 export interface CallBudget {
   priority: Priority;
   conversationId: string;
+  /** The hashed network key, so the reserve's cap can't be reset by starting a new conversation. */
+  networkKey: string | null;
+}
+
+/** The day's AI budget can't pay for this reply: the turn ends calmly, never as a connection error. */
+export class OutOfBudgetError extends Error {
+  constructor() {
+    super("The day's AI budget can't pay for this reply");
+    this.name = "OutOfBudgetError";
+  }
 }
 
 /** Everything the reply model needs; the adapter assembles the system prompt from it (06 §7). */

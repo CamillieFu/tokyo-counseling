@@ -106,6 +106,11 @@ function restoreUnanswered(
   return { messages, draft };
 }
 
+/** Sending again can't help while Hidamari rests: the screen offers contacts instead of Retry. */
+export function isResting(error: Conversation["error"]): boolean {
+  return error === "resting" || error === "resting_crisis";
+}
+
 export function reduce(conversation: Conversation, action: Action): Conversation {
   switch (action.type) {
     case "draft":

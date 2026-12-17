@@ -63,6 +63,23 @@ function positiveNumber(env: Env, name: string, fallback: number): number {
   return value;
 }
 
+/**
+ * A whole number of at least `min` from config, or the default. The gate keeps 10% of these limits for
+ * crisis conversations, so a value below the minimum would refuse everyone else's calls.
+ */
+function wholeNumber(env: Env, name: string, fallback: number, min: number): number {
+  const raw = env[name];
+  if (!raw) return fallback;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < min)
+    throw new ConfigurationError([`${name} must be a whole number of at least ${min}`]);
+  return value;
+}
+
+/** Each turn runs a classifier call and a reply (with one retry) at once: room for one turn, plus the reserve. */
+export const MIN_CONCURRENT = 3;
+export const MIN_ATTEMPTS_PER_MIN = 10;
+
 function requireValue(env: Env, name: string): string {
   const value = env[name];
   if (!value) throw new ConfigurationError([`${name} is missing (locally, run \`pnpm setup:local\`)`]);
@@ -84,10 +101,10 @@ export function buildRoot(env: Env): Root {
         {
           dailyBudgetUsd: dailyBudgetUsd(
             positiveNumber(env, "ANTHROPIC_MONTHLY_BUDGET_USD", 10),
-            positiveNumber(env, "ANTHROPIC_MAX_TASKS", 1),
+            wholeNumber(env, "ANTHROPIC_MAX_TASKS", 1, 1),
           ),
-          attemptsPerMinute: positiveNumber(env, "ANTHROPIC_ATTEMPTS_PER_MIN", 120),
-          maxConcurrent: positiveNumber(env, "ANTHROPIC_MAX_CONCURRENT", 50),
+          attemptsPerMinute: wholeNumber(env, "ANTHROPIC_ATTEMPTS_PER_MIN", 120, MIN_ATTEMPTS_PER_MIN),
+          maxConcurrent: wholeNumber(env, "ANTHROPIC_MAX_CONCURRENT", 50, MIN_CONCURRENT),
         },
         createMemorySpendLedger(),
       )

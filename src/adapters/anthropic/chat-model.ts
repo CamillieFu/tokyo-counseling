@@ -1,8 +1,8 @@
 import type { StopReason as AnthropicStopReason } from "@anthropic-ai/sdk/resources/messages/messages";
-import type { GatedCalls } from "@/adapters/anthropic/gated";
+import { GateClosedError, type GatedCalls } from "@/adapters/anthropic/gated";
 import { failureKind } from "@/adapters/anthropic/errors";
 import { buildSystemPrompt, buildTurnContext } from "@/principles/prompt";
-import type { ChatModel, ChatModelEvent, StopReason } from "@/ports/chat-model";
+import { OutOfBudgetError, type ChatModel, type ChatModelEvent, type StopReason } from "@/ports/chat-model";
 import type { Metrics } from "@/ports/metrics";
 
 // The reply model (06 §6): Claude, streamed. Effort low keeps the first words fast; the system prompt
@@ -76,7 +76,13 @@ export function createAnthropicChatModel({
             ],
           },
           // One retry for a dropped connection or overload, never for a refusal; a disconnect cancels it.
-          { signal: input.signal, maxRetries: 1, timeout: REPLY_TIMEOUT_MS, budget: input.budget },
+          {
+            signal: input.signal,
+            maxRetries: 1,
+            timeout: REPLY_TIMEOUT_MS,
+            budget: input.budget,
+            purpose: "reply",
+          },
         );
         for await (const event of events) {
           if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
@@ -92,6 +98,8 @@ export function createAnthropicChatModel({
         // Counted unless the person left or the turn ended: why replies fail must be visible to ops.
         const failure = failureKind(error, input.signal);
         if (failure.kind !== "aborted") metrics.count("reply_failure", failure);
+        // The budget is a reason the use case words calmly; anything else is a connection problem.
+        if (error instanceof GateClosedError && error.reason === "budget") throw new OutOfBudgetError();
         throw error;
       }
       yield { type: "stop", reason: stop ?? "max_tokens" };
