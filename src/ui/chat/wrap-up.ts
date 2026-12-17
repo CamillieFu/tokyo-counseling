@@ -17,7 +17,7 @@ export type WrapUpOutcome =
   | { kind: "memo"; kimochiMemo: string; care: MemoCare | undefined }
   | { kind: "failed"; code: ErrorCode | "offline" };
 
-/** Offered only in teen mode, after at least one exchange, and not while a reply is still coming. */
+/** Offered only in teen mode, after a signed reply, and not while a reply is still coming. */
 export function canWrapUp(
   conversation: Pick<Conversation, "mode" | "messages" | "status" | "state">,
 ): boolean {
@@ -25,7 +25,9 @@ export function canWrapUp(
     conversation.mode === "teen" &&
     conversation.status === "idle" &&
     conversation.state !== undefined &&
-    conversation.messages.some((message) => message.role === "assistant" && message.content !== "")
+    // A signed reply: the server requires one, and a conversation whose only reply was a refusal line
+    // would otherwise fail every time.
+    conversation.messages.some((message) => message.role === "assistant" && message.sig !== undefined)
   );
 }
 
@@ -35,11 +37,13 @@ export function canWrapUp(
  * advice (copy, screenshot, show an adult, paste it next time) and a plain Copy button.
  */
 export function memoScreen(care: MemoCare | undefined): {
-  pointer: "wrapUpDanger" | "wrapUpSupport" | undefined;
+  pointer: "wrapUpDanger" | "wrapUpSupport" | "wrapUpFriend" | undefined;
   advice: "wrapUpKeep" | "wrapUpKeepPrivate";
   copy: "button" | "anyway";
 } {
   if (!care) return { pointer: undefined, advice: "wrapUpKeep", copy: "button" };
+  // Worried about a friend: the memo is how they'll tell an adult, so it stays open.
+  if (care === "friend") return { pointer: "wrapUpFriend", advice: "wrapUpKeep", copy: "button" };
   return {
     pointer: care === "danger" ? "wrapUpDanger" : "wrapUpSupport",
     advice: "wrapUpKeepPrivate",

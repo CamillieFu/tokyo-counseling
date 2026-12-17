@@ -37,7 +37,9 @@ describe("memoCare", () => {
     [["abuse", "danger"], "danger"],
     [["abuse"], "support"],
     [["self_harm"], "support"],
-    [["other_at_risk"], "support"],
+    [["other_at_risk"], "friend"],
+    [["other_at_risk", "self_harm"], "support"],
+    [["other_at_risk", "danger"], "danger"],
     [["teen_risk"], "support"],
   ] as const)("for flags %j: %s", (flags, care) => {
     expect(memoCare(flags)).toBe(care);

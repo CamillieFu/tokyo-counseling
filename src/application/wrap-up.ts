@@ -4,7 +4,7 @@ import { memoCare, type MemoCare } from "@/core/chat/kimochi-memo";
 import { detectSignals, messagesForModel, replyLanguage } from "@/core/chat/turn";
 import type { WrapUpRequest } from "@/core/contracts/chat";
 import { NETWORK_LIMITS, WRAP_UP_LIMITS } from "@/core/limits/rate-limits";
-import { mergeSignals } from "@/core/conversation/state";
+import { isOngoing, mergeSignals } from "@/core/conversation/state";
 import { admissionFor } from "@/core/spend/budget";
 import type { RateLimitStore } from "@/ports/rate-limit-store";
 import type { SpendStatus } from "@/ports/spend-status";
@@ -63,9 +63,11 @@ export async function wrapUp(deps: WrapUpDeps, input: WrapUpInput): Promise<Wrap
   const decision = await consumeWithFallback(deps, checks, now);
   if (!decision.allowed) return { kind: "rate_limited", retryAfterSeconds: decision.retryAfterSeconds };
 
-  // Always an ordinary call: the memo does no safety work, so it never draws on the crisis reserve. A
-  // flagged teen still has the support card while Hidamari rests (06 §8).
-  if (admissionFor(deps.spend.shareUsedToday(), "ongoing") === "rest") return { kind: "resting" };
+  // Never crisis priority: the memo does no safety work, so it never draws on the crisis reserve, and
+  // rests exactly when this conversation would (06 §8). A flagged teen still has the support card.
+  // A throttled conversation may still have its memo: wrap-ups are already 10 an hour.
+  const priority = isOngoing(fromToken, now) ? "ongoing" : "new";
+  if (admissionFor(deps.spend.shareUsedToday(), priority) === "rest") return { kind: "resting" };
 
   const result = await deps.wrapUpModel.kimochiMemo({
     messages: messagesForModel(input.request.messages, (message) =>
@@ -74,7 +76,7 @@ export async function wrapUp(deps: WrapUpDeps, input: WrapUpInput): Promise<Wrap
     language: replyLanguage(input.request.messages),
     signal: input.signal,
     budget: {
-      priority: "ongoing",
+      priority,
       conversationId: state.cid,
       networkKey: input.networkKey ?? UNKNOWN_NETWORK,
     },

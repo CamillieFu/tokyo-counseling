@@ -19,8 +19,8 @@ function failureText(code: Extract<WrapUpOutcome, { kind: "failed" }>["code"], t
 
 /**
  * 「今日はここまで」 (FR13.6): in teen mode, a button that asks for the きもちメモ and shows it in a
- * sheet. For a flagged teen a fixed line points to help first, and the memo is treated as private
- * (FR13.11, FR5.2). The memo is never stored, not even in this tab's saved session.
+ * sheet. For a flagged teen a fixed line points to help first (FR13.11). The memo is never stored,
+ * not even in this tab's saved session.
  */
 export function WrapUp({
   conversation,
@@ -31,7 +31,7 @@ export function WrapUp({
   conversation: Conversation;
   locale: Locale;
   text: Messages;
-  /** Opens the support contacts; the memo sheet closes first. */
+  /** Opens the support contacts, once the memo sheet has closed. */
   onTalkToSomeone: () => void;
 }) {
   const [phase, setPhase] = useState<Phase>({ kind: "closed" });
@@ -53,6 +53,12 @@ export function WrapUp({
     const outcome = await requestWrapUp({ conversation, locale, signal: controller.signal });
     if (!controller.signal.aborted) setPhase(outcome);
   };
+  const talkToSomeone = () => {
+    close();
+    // After this sheet has closed and returned focus to 「今日はここまで」, so the contacts sheet
+    // returns focus there too (NFR-U2), whatever order the sheets have on the page.
+    setTimeout(onTalkToSomeone, 0);
+  };
   const copy = async (memo: string) => {
     try {
       await navigator.clipboard.writeText(memo);
@@ -64,56 +70,46 @@ export function WrapUp({
 
   if (!canWrapUp(conversation) && phase.kind === "closed") return null;
   const screen = phase.kind === "memo" ? memoScreen(phase.care) : undefined;
+  const talkButton = (
+    <button type="button" className={styles.secondary} onClick={talkToSomeone}>
+      {text.talkToSomeone}
+    </button>
+  );
   return (
     <>
       <button type="button" className={styles.link} onClick={open}>
         {text.wrapUp}
       </button>
       <Sheet open={phase.kind !== "closed"} title={text.wrapUpTitle} closeLabel={text.close} onClose={close}>
-        {/* Announced when it changes: the loading line, then the memo itself. */}
-        <div aria-live="polite">
-          {phase.kind === "loading" ? <p>{text.wrapUpLoading}</p> : null}
-          {phase.kind === "memo" && screen ? (
-            <>
-              {screen.pointer ? (
-                <div className={styles.card}>
-                  <p className={styles.cardLead}>{text[screen.pointer]}</p>
-                  <button
-                    type="button"
-                    className={styles.secondary}
-                    onClick={() => {
-                      close();
-                      onTalkToSomeone();
-                    }}
-                  >
-                    {text.talkToSomeone}
-                  </button>
-                </div>
-              ) : null}
+        {phase.kind === "loading" ? <p role="status">{text.wrapUpLoading}</p> : null}
+        {phase.kind === "memo" && screen ? (
+          <>
+            {/* Announced when it arrives: the line pointing to help, then the memo itself. */}
+            <div aria-live="polite">
+              {screen.pointer ? <p className={styles.cardLead}>{text[screen.pointer]}</p> : null}
               <p>{text.wrapUpIntro}</p>
               <p className={styles.memo}>{phase.kimochiMemo}</p>
-              <p>{text[screen.advice]}</p>
-            </>
-          ) : null}
-        </div>
-        {phase.kind === "memo" && screen ? (
-          <div className={styles.memoActions}>
-            {screen.copy === "button" ? (
-              <button type="button" className={styles.primary} onClick={() => copy(phase.kimochiMemo)}>
-                {copied ? text.wrapUpCopied : text.wrapUpCopy}
-              </button>
-            ) : (
-              <p>
-                <span>{text.wrapUpCopyWarning}</span>{" "}
-                <button type="button" className={styles.link} onClick={() => copy(phase.kimochiMemo)}>
-                  {copied ? text.wrapUpCopied : text.wrapUpCopyAnyway}
+            </div>
+            {screen.pointer ? talkButton : null}
+            <p>{text[screen.advice]}</p>
+            <div className={styles.memoActions}>
+              {screen.copy === "button" ? (
+                <button type="button" className={styles.primary} onClick={() => copy(phase.kimochiMemo)}>
+                  {copied ? text.wrapUpCopied : text.wrapUpCopy}
                 </button>
+              ) : (
+                <p>
+                  <span>{text.wrapUpCopyWarning}</span>{" "}
+                  <button type="button" className={styles.link} onClick={() => copy(phase.kimochiMemo)}>
+                    {copied ? text.wrapUpCopied : text.wrapUpCopyAnyway}
+                  </button>
+                </p>
+              )}
+              <p className={styles.visuallyHidden} role="status">
+                {copied ? text.wrapUpCopied : ""}
               </p>
-            )}
-            <p className={styles.visuallyHidden} role="status">
-              {copied ? text.wrapUpCopied : ""}
-            </p>
-          </div>
+            </div>
+          </>
         ) : null}
         {phase.kind === "failed" ? (
           <div role="alert">
@@ -121,6 +117,13 @@ export function WrapUp({
             <button type="button" className={styles.secondary} onClick={open}>
               {text.retry}
             </button>
+            {/* A teen whose card is showing keeps a way to reach someone, even when the memo can't come. */}
+            {conversation.support.show ? (
+              <>
+                <p>{text.wrapUpFailedSupport}</p>
+                {talkButton}
+              </>
+            ) : null}
           </div>
         ) : null}
       </Sheet>

@@ -81,12 +81,15 @@ const ja = {
     "コピーかスクショで残せるよ。このまま大人に見せてもいいし、次に来たときに貼りつければ、続きから話せるよ。陽だまりにはメモを残さないよ。",
   /** When an adult at home may be the problem (FR5.2): nothing left where they could find it. */
   wrapUpKeepPrivate:
-    "このメモをおうちの人に見つけられたくないときは、スクショやコピーはしないでね。いちばん大事な一行だけ覚えておくか、誰にも見られない場所に書いておこう。話せる大人は、学校の先生やチャイルドラインにもいるよ。陽だまりにはメモを残さないよ。",
+    "陽だまりにはメモを残さないよ。おうちの人に見つけられたくないときは、スクショやコピーはしないで、いちばん大事な一行だけ覚えておこう。信頼できる大人に見せたいときは、この画面をそのまま見せてね。話せる大人は、学校の先生やチャイルドラインにもいるよ。",
   /** Fixed lines, never written by the model, shown above a flagged teen's memo (FR13.11). */
-  wrapUpDanger: "いま危ないと感じたら、110か119に電話してね。話せる場所もここにあるよ。",
+  wrapUpDanger: "いま危ないと感じたら、110（警察）か119（救急）に電話してね。話せる場所もここにあるよ。",
   wrapUpSupport: "つらい気持ちを話せる場所も、ここにあるよ。",
+  wrapUpFriend: "友だちのことを、ひとりでかかえなくていいよ。学校の先生や、チャイルドラインにも話せるよ。",
+  /** Under a failed memo, for a teen whose card is showing: help is still one tap away. */
+  wrapUpFailedSupport: "いま話したい気持ちがあるなら、「話せる場所」にも連絡できるよ。",
   wrapUpCopyAnyway: "それでもコピーする",
-  wrapUpCopyWarning: "コピーも、ほかの人に見られる場所に残ることがあるよ。",
+  wrapUpCopyWarning: "コピーは、ほかの人に見られる場所に残ることがあるよ。",
   wrapUpCopy: "コピーする",
   wrapUpCopied: "コピーしたよ",
   wrapUpFailed: "いまはメモを作れなかった。少ししてから、もう一度ためしてみてね。",
@@ -187,9 +190,13 @@ const en: Messages = {
   wrapUpKeep:
     "You can copy it or take a screenshot. You can show it to an adult as it is, or paste it in next time to pick up where you left off. Hidamari doesn't save this note.",
   wrapUpKeepPrivate:
-    "If you don't want someone at home to find this, skip the screenshot and the copy. Remember just the one line that matters most, or write it somewhere only you look. There are people to talk to at school or on a children's line too. Hidamari doesn't save this note.",
-  wrapUpDanger: "If you're in danger right now, call 110 or 119. There are people you can talk to here, too.",
-  wrapUpSupport: "There are people you can talk to about how you're feeling, here too.",
+    "Hidamari doesn't save this note. If you don't want someone at home to find it, skip the screenshot and the copy, and remember just the one line that matters most. If you want to show a safe adult, just show them this screen. There are people to talk to at school or on a children's line too.",
+  wrapUpDanger:
+    "If you're in danger right now, call 110 (police) or 119 (ambulance). There are people you can talk to here, too.",
+  wrapUpSupport: "You don't have to hold this alone. There are people you can talk to here.",
+  wrapUpFriend:
+    "You don't have to carry worry about a friend alone. A teacher or a children's line can help too.",
+  wrapUpFailedSupport: 'If you want to talk to someone now, you can reach them under "Talk to someone".',
   wrapUpCopyAnyway: "Copy anyway",
   wrapUpCopyWarning: "Copying can leave it where others can see, too.",
   wrapUpCopy: "Copy",

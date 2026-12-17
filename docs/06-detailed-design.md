@@ -473,10 +473,14 @@ How it works:
   - Structured output, with `max_tokens` 512.
   - An invalid answer gets one retry. An answer cut off at the length limit isn't retried, since the same request would be cut off again.
   - A memo over 300 UTF-16 units is cut at its last line or sentence end, or else just before the limit with "…", never splitting a character.
-- **Spending:** every attempt goes through the spending gate as an **ordinary** call. It never draws on the crisis reserve, and rests with everyone when the shared pool is used up.
+- **Spending:** every attempt goes through the spending gate with the conversation's own priority, new or ongoing, never crisis. It never draws on the crisis reserve, and rests exactly when that conversation would.
 - **The screen:**
-  - For a flagged teen, a fixed line written by us, not the model, comes first: 110/119 for `danger`, otherwise the people they can talk to. It has a button that opens the contacts. The advice is private: 「…スクショやコピーはしないでね。いちばん大事な一行だけ覚えておくか、誰にも見られない場所に書いておこう…」, with "Copy anyway" and a warning.
+  - For a flagged teen, a fixed line written by us, not the model, comes first, with a button that opens the contacts once the memo sheet has closed:
+    - `danger`: 「…110（警察）か119（救急）に電話してね…」
+    - any other flag about themselves: the people they can talk to, with private advice (「…スクショやコピーはしないで、いちばん大事な一行だけ覚えておこう。信頼できる大人に見せたいときは、この画面をそのまま見せてね…」) and "Copy anyway" with a warning
+    - only worried about a friend: a teacher or a children's line, with the open advice
   - An unflagged teen gets Copy and the open advice: show an adult, or paste it next time.
+  - A failed memo for a teen whose card is showing still offers "Talk to someone". The button needs a signed reply in the conversation, as the server does.
   - The memo is announced to screen readers. It is never stored: not on the server, not in the token, not in the tab's saved session.
 
 ---

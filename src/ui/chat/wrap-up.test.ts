@@ -22,6 +22,17 @@ describe("canWrapUp", () => {
     ["while a reply is coming", { ...teen, status: "streaming" }, false],
     ["before any token", { ...teen, state: undefined }, false],
     ["before any reply", { ...teen, messages: [{ role: "user", content: "x" }] }, false],
+    [
+      "when the only reply isn't signed (a refusal line)",
+      {
+        ...teen,
+        messages: [
+          { role: "user", content: "x" },
+          { role: "assistant", content: "ごめんね" },
+        ],
+      },
+      false,
+    ],
   ] as const)("offers it for %s: %s", (_name, conversation, offered) => {
     expect(canWrapUp(conversation)).toBe(offered);
   });
@@ -99,4 +110,8 @@ describe("memoScreen", () => {
       expect(memoScreen(care)).toEqual({ pointer, advice: "wrapUpKeepPrivate", copy: "anyway" });
     },
   );
+
+  it("keeps a friend-at-risk memo open, since it's how they'll tell an adult, with a line pointing to one", () => {
+    expect(memoScreen("friend")).toEqual({ pointer: "wrapUpFriend", advice: "wrapUpKeep", copy: "button" });
+  });
 });

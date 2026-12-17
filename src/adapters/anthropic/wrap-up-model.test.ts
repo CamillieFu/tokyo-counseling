@@ -104,10 +104,14 @@ describe("Anthropic wrap-up model", () => {
     expect(metrics.count).toHaveBeenCalledWith("wrap_up_failure", { kind: "max_tokens", attempt: 0 });
   });
 
-  it.each(["rate", "concurrency"] as const)("reports a gate refusal for %s as busy", async (reason) => {
-    const { model } = modelWith(new GateClosedError(reason));
-    await expect(model.kimochiMemo(input())).resolves.toEqual({ kind: "busy" });
-  });
+  it.each(["rate", "concurrency"] as const)(
+    "reports a gate refusal for %s as busy, not a failure",
+    async (reason) => {
+      const { model, metrics } = modelWith(new GateClosedError(reason));
+      await expect(model.kimochiMemo(input())).resolves.toEqual({ kind: "busy" });
+      expect(metrics.count).not.toHaveBeenCalled();
+    },
+  );
 
   it("reports the day's budget as out of budget, not a failure", async () => {
     const { model, metrics } = modelWith(new GateClosedError("budget"));

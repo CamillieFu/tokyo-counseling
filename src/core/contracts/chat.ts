@@ -129,13 +129,15 @@ export const wrapUpRequestSchema = z
 export type WrapUpRequest = z.infer<typeof wrapUpRequestSchema>;
 
 /**
- * The teen's きもちメモ (FR13.6). `care` when the conversation was flagged: the screen adds a fixed line
- * pointing to help (`danger`: 110/119 first) and treats the memo as private (FR13.11, FR5.2).
+ * The teen's きもちメモ (FR13.6). `care` when the conversation was flagged, so the screen adds a fixed line
+ * pointing to help (FR13.11): `danger` leads with 110/119; `support` points to people to talk to and
+ * treats the memo as private (FR5.2); `friend` (only worried about someone else) points to an adult and
+ * keeps it open, since the memo is how they'll tell one.
  */
 export const wrapUpResponseSchema = z
   .object({
     kimochiMemo: z.string().min(1).max(KIMOCHI_MEMO_MAX_CHARS),
-    care: z.enum(["danger", "support"]).optional(),
+    care: z.enum(["danger", "support", "friend"]).optional(),
   })
   .strict();
 export type WrapUpResponse = z.infer<typeof wrapUpResponseSchema>;

@@ -150,6 +150,17 @@ describe("wrapUp: the teen's きもちメモ", () => {
     });
   });
 
+  it("rests exactly when this conversation would: a new one from 90%, an ongoing one only at 100%", async () => {
+    const spend = { shareUsedToday: () => 0.95 };
+    const { wrapUpModel, inputs } = model();
+    // Quiet for over 30 minutes: new again (06 §3).
+    await expect(run(deps({ spend, wrapUpModel }), request(teen({ iat: NOW - 31 * 60 })))).resolves.toEqual({
+      kind: "resting",
+    });
+    await expect(run(deps({ spend, wrapUpModel }), request(teen()))).resolves.toMatchObject({ kind: "memo" });
+    expect(inputs.map((input) => input.budget.priority)).toEqual(["ongoing"]);
+  });
+
   it("accepts an old token: nothing is issued, and its teen mode and flags never expire", async () => {
     await expect(run(deps(), request(teen({ iat: NOW - 3 * 24 * 60 * 60 })))).resolves.toMatchObject({
       kind: "memo",

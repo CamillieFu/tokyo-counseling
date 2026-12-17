@@ -1,4 +1,4 @@
-import { KIMOCHI_MEMO_MAX_CHARS } from "@/core/contracts/chat";
+import { KIMOCHI_MEMO_MAX_CHARS, type WrapUpResponse } from "@/core/contracts/chat";
 import type { CrisisCategory } from "@/core/safety/rules";
 
 // Rules for the きもちメモ that don't need a model (FR13.6, FR5.2): fitting it to its limit, and what the
@@ -9,7 +9,7 @@ const ELLIPSIS = "…";
 /**
  * Fits a memo to `max` UTF-16 units (the limit the response schema checks): trimmed; a little over is
  * cut at the last line or sentence end in its second half, otherwise just before the limit with "…".
- * Never splits a character in two. Empty → undefined.
+ * Never splits a code point (a surrogate pair); an emoji sequence may lose its tail. Empty → undefined.
  */
 export function fitMemo(text: string, max = KIMOCHI_MEMO_MAX_CHARS): string | undefined {
   const trimmed = text.trim();
@@ -24,14 +24,14 @@ export function fitMemo(text: string, max = KIMOCHI_MEMO_MAX_CHARS): string | un
   return `${trimmed.slice(0, cut).trimEnd()}${ELLIPSIS}`;
 }
 
-/**
- * What the memo screen adds when the conversation was flagged (FR13.11, FR5.2): `danger` leads with
- * 110/119; any other flag points to the people they can talk to. Either way the memo is treated as
- * private (no screenshot advice, copying demoted), since a flagged teen may not want it found.
- */
-export type MemoCare = "danger" | "support";
+export type MemoCare = NonNullable<WrapUpResponse["care"]>;
 
+/**
+ * Which fixed line the memo screen adds, from the conversation's flags: `danger` first; any flag about
+ * themselves next; `friend` only when every flag is about someone else (`other_at_risk`).
+ */
 export function memoCare(flags: readonly CrisisCategory[]): MemoCare | undefined {
   if (flags.includes("danger")) return "danger";
-  return flags.length > 0 ? "support" : undefined;
+  if (flags.some((flag) => flag !== "other_at_risk")) return "support";
+  return flags.length > 0 ? "friend" : undefined;
 }

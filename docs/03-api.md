@@ -142,14 +142,13 @@ Proposed notes never include crisis details, methods or plans. At most one vague
 - **Request:** `{ messages, state, locale }`. `messages` alternate from the person as in `/api/chat`, but may end with either side, usually Hidamari's last reply. `state` is required and must carry at least one signed reply, so a token from an aborted turn can't be used to get summaries.
 - **Response:** `200 { kimochiMemo, care? }`. `care` is present when the conversation has a crisis flag, from the token or from this request's own messages:
   - `"danger"`: the screen leads with a fixed 110/119 line.
-  - `"support"`: the screen leads with a fixed line pointing to the people they can talk to.
-
-  Either way the screen treats the memo as private: no screenshot advice, and "Copy anyway" with a warning (FR13.11, FR5.2).
+  - `"support"`: the screen leads with a fixed line pointing to the people they can talk to, and treats the memo as private: no screenshot advice, "show a safe adult this screen", and "Copy anyway" with a warning (FR5.2).
+  - `"friend"`: every flag is about someone else (`other_at_risk`). The screen points to a teacher or a children's line and keeps the open advice, since the memo is how they'll tell an adult.
 - **Errors:**
-  - `400 invalid_request` when the conversation isn't in teen mode. The signed-in and anonymous wrap-ups come with sign-in.
+  - `400 invalid_request` when the conversation isn't in teen mode, or its token has no signed reply. The signed-in and anonymous wrap-ups come with sign-in.
   - `413 too_long`, as `/api/chat`.
-  - `429 rate_limited`: 10 an hour per conversation, counted against the network too, or the instance is busy (`Retry-After: 30`).
-  - `503 resting` when the day's shared pool is used up, for every conversation. The memo does no safety work, so it never draws on the crisis reserve, and a flagged teen still has the support card.
+  - `429 rate_limited`: 10 an hour per conversation, counted against the network too, or the instance is busy (`Retry-After: 30`; that attempt still uses one of the 10).
+  - `503 resting` exactly when this conversation's own messages would rest (06 §8): a new one from 90% of the shared pool, an ongoing one at 100%. The memo does no safety work, so it never draws on the crisis reserve, and a flagged teen still has the support card.
   - `502 upstream_unavailable` when the model fails or declines.
 - **Nothing is saved:** the token isn't changed, and the memo never enters the tab's saved session.
 
