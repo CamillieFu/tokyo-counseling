@@ -501,6 +501,7 @@ How it works:
 | `SUBJECT_HASH_KEY`, `RATE_LIMIT_HASH_KEY` | yes | written once by `pnpm setup:local` |
 | `LINE_*`, `GOOGLE_*`, `APPLE_*` client IDs and secrets | yes | provider hidden |
 | `HIDAMARI_DEV_LOGIN` | **must be absent** | `1` enables the test sign-in |
+| `HIDAMARI_BUDGET_PREVIEW` | **must be absent** | `shared` (only a crisis gets a reply) or `all` (no one does): see the resting screens without spending. The e2e suite runs a second server with `all` |
 | `PUBLIC_ORIGIN` | yes (`https://…`, the site's public origin; behind CloudFront and the ALB the request URL isn't it) | the request's own origin |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | for push | push off |
 | `ANTHROPIC_MONTHLY_BUDGET_USD` (B), `ANTHROPIC_MAX_TASKS` (T), `ANTHROPIC_ATTEMPTS_PER_MIN`, `ANTHROPIC_MAX_CONCURRENT` | yes | B = $10, T = 1 (about $0.50 a day), 120, 50 |

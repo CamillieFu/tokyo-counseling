@@ -257,6 +257,16 @@
   font-weight: 700;
 }
 
+/* The app speaking, not the model: a calm note in the conversation, above the card it points to. */
+.chatNotice {
+  align-self: stretch;
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-lg);
+  background: var(--color-support-bg);
+  font-size: var(--text-sm);
+}
+
 .contacts {
   display: flex;
   flex-direction: column;

@@ -126,6 +126,14 @@ export function isResting(error: Conversation["error"]): boolean {
   return error === "resting" || error === "resting_crisis";
 }
 
+/**
+ * In a crisis, "resting" is said inside the conversation, as a calm note right above the support card
+ * it points to, rather than as an error at the bottom of the screen.
+ */
+export function noticeInChat(conversation: Pick<Conversation, "error" | "support">): boolean {
+  return conversation.error === "resting_crisis" && conversation.support.show;
+}
+
 /** One piece of the error banner's wording (`src/i18n/messages.ts`). */
 export type BannerLine =
   NonNullable<Conversation["error"]> | "unavailableWithSupport" | "restingCrisisChat" | "draftKept";

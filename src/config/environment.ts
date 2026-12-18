@@ -7,6 +7,8 @@ export interface AdapterSelection {
   classifier: "anthropic" | "mock";
   keyProvider: "kms" | "local";
   devSignIn: boolean;
+  /** HIDAMARI_BUDGET_PREVIEW: pretends the budget is spent, to see the resting screens. */
+  budgetPreview: boolean;
   rateLimitStore: "valkey" | "memory";
   /** Where today's AI spend is counted (06 §8): memory resets on restart, so production needs Postgres. */
   spendLedger: "postgres" | "memory";
@@ -51,6 +53,7 @@ export function assertSafeForEnvironment(
   if (adapters.classifier === "mock") problems.push("the mock safety classifier is configured");
   if (adapters.keyProvider === "local") problems.push("the local key provider is configured");
   if (adapters.devSignIn) problems.push("the test sign-in is enabled (HIDAMARI_DEV_LOGIN)");
+  if (adapters.budgetPreview) problems.push("the budget preview is enabled (HIDAMARI_BUDGET_PREVIEW)");
   if (adapters.rateLimitStore === "memory") problems.push("rate limits would be counted in memory");
   if (adapters.spendLedger === "memory")
     problems.push("AI spend would be counted in memory (resets on restart)");

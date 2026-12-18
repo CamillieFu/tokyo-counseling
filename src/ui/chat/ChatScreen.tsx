@@ -11,6 +11,7 @@ import {
   bannerLines,
   EMPTY_CONVERSATION,
   isResting,
+  noticeInChat,
   reduce,
   type BannerLine,
   type SupportState,
@@ -189,6 +190,10 @@ function ChatSession({ contacts, alwaysShown }: ChatScreenProps) {
   // No Retry while Hidamari rests; the contacts stay one tap away.
   const resting = isResting(conversation.error);
   const chatShown = conversation.support.resourceIds.some((id) => contacts[id]?.channel === "chat");
+  const notice = bannerLines(conversation, chatShown)
+    .map((line) => bannerText(line, text))
+    .join(text.sentenceSeparator);
+  const inChat = noticeInChat(conversation);
   const offerSupport =
     conversation.error === "offline" ||
     conversation.error === "internal" ||
@@ -270,6 +275,11 @@ function ChatSession({ contacts, alwaysShown }: ChatScreenProps) {
                 <p className={styles.notice}>{text.quickExitHint}</p>
               </section>
             ) : null}
+            {inChat ? (
+              <p className={styles.chatNotice} role="alert">
+                {notice}
+              </p>
+            ) : null}
             {conversation.support.show ? (
               <section className={styles.card} aria-label={text.supportTitle}>
                 <p className={styles.cardLead}>
@@ -316,13 +326,9 @@ function ChatSession({ contacts, alwaysShown }: ChatScreenProps) {
               </button>
             </div>
           ) : null}
-          {conversation.error ? (
+          {conversation.error && !inChat ? (
             <div className={styles.banner} role="alert">
-              <span>
-                {bannerLines(conversation, chatShown)
-                  .map((line) => bannerText(line, text))
-                  .join(text.sentenceSeparator)}
-              </span>
+              <span>{notice}</span>
               {conversation.draft && !resting ? (
                 <button
                   type="button"
