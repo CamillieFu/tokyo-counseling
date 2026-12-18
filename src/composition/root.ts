@@ -12,7 +12,7 @@ import { connectValkey } from "@/adapters/valkey/client";
 import { createValkeyRateLimitStore } from "@/adapters/valkey/valkey-rate-limit-store";
 import { createMemorySpendLedger } from "@/adapters/memory/memory-spend-ledger";
 import { createStdoutMetrics } from "@/adapters/observability/stdout-metrics";
-import { parseBudgetPreview, withBudgetPreview } from "@/adapters/mock/budget-preview";
+import { parseBudgetPreview, SPENT, withBudgetPreview } from "@/adapters/mock/budget-preview";
 import { createMockChatModel } from "@/adapters/mock/mock-chat-model";
 import { createMockWrapUpModel } from "@/adapters/mock/mock-wrap-up-model";
 import { createAnthropicWrapUpModel } from "@/adapters/anthropic/wrap-up-model";
@@ -170,7 +170,7 @@ export function buildRoot(env: Env): Root {
       : createMemoryRateLimitStore(),
     fallbackRateLimits: createMemoryRateLimitStore(),
     // The mocks cost nothing, so without a key nothing is ever slowed down.
-    spend: gate ?? { shareUsedToday: () => 0 },
+    spend: preview ? SPENT : (gate ?? { shareUsedToday: () => 0 }),
     signer,
     supportResources: SUPPORT_RESOURCES,
     libraryVersion: LIBRARY_VERSION,

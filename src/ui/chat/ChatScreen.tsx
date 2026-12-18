@@ -251,7 +251,8 @@ function ChatSession({ contacts, alwaysShown }: ChatScreenProps) {
             announcement={announcement}
             text={text}
           >
-            {conversation.messages.length === 0 ? (
+            {/* After a first message that couldn't be answered, the note replaces the welcome. */}
+            {conversation.messages.length === 0 && !inChat ? (
               <section className={styles.welcome}>
                 <HidamariMark size={64} />
                 <p className={styles.welcomeText}>{text.welcome}</p>

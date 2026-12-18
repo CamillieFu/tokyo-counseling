@@ -26,6 +26,8 @@ test("in a crisis, the note is in the conversation, above the support card, not 
   expect(noteBox && cardBox && noteBox.y < cardBox.y).toBe(true);
   // One alert in the page itself (Next's route announcer is outside it).
   await expect(screen(page).getByRole("alert")).toHaveCount(1);
+  // A first message: the note stands on its own, not under the welcome's starters.
+  await expect(page.getByRole("list", { name: "話しはじめのきっかけ" })).toHaveCount(0);
 });
 
 test("otherwise, resting stays in the banner, with the contacts a tap away", async ({ page }) => {

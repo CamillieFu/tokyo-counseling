@@ -1,8 +1,8 @@
 import { ReplyRefusedError, type ChatModel } from "@/ports/chat-model";
+import type { SpendStatus } from "@/ports/spend-status";
 
 // Local only (HIDAMARI_BUDGET_PREVIEW, refused elsewhere by the environment guard): see the resting
-// screens without spending anything. The refusal is the one the real spending gate raises, so the
-// rest of the path is the real one.
+// screens without spending anything, through the same paths a spent budget takes.
 
 export const BUDGET_PREVIEWS = ["shared", "all"] as const;
 export type BudgetPreview = (typeof BUDGET_PREVIEWS)[number];
@@ -11,18 +11,19 @@ export function parseBudgetPreview(value: string | undefined): BudgetPreview | n
   return BUDGET_PREVIEWS.find((preview) => preview === value) ?? null;
 }
 
+/** The day's budget, all used: everyone but a crisis rests at the admission check. */
+export const SPENT: SpendStatus = { shareUsedToday: () => 1 };
+
 /**
- * `shared`: the day's shared budget is spent, so only a crisis conversation gets a reply (from its
- * reserve). `all`: the crisis reserve is spent too.
+ * `shared`: the model is untouched, so a crisis is answered from the reserve. `all`: the reserve is
+ * spent too, so the reply is refused while it's read, as the real gate refuses it.
  */
 export function withBudgetPreview(model: ChatModel, preview: BudgetPreview): ChatModel {
+  if (preview === "shared") return model;
   return {
-    stream(input) {
-      if (preview !== "all" && input.budget.priority === "crisis") return model.stream(input);
-      // Refused while the reply is read, as the real gate does, not when the call is made.
-      return (async function* refused(): AsyncGenerator<never> {
+    stream: () =>
+      (async function* refused(): AsyncGenerator<never> {
         throw new ReplyRefusedError("budget");
-      })();
-    },
+      })(),
   };
 }
