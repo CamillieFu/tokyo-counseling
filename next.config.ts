@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { SECURITY_HEADERS } from "./app/_http/security-headers";
 
 const nextConfig: NextConfig = {
   // One image runs everywhere: a standalone Node server (05 §2, ADR 0002).
@@ -11,6 +12,9 @@ const nextConfig: NextConfig = {
   // The repo documents itself (README, docs/); don't generate AGENTS.md on every dev start.
   agentRules: false,
   experimental: { agentUpgrade: false },
+  async headers() {
+    return [{ source: "/:path*", headers: [...SECURITY_HEADERS] }];
+  },
 };
 
 export default nextConfig;
