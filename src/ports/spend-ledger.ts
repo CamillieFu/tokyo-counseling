@@ -20,4 +20,9 @@ export interface SpendLedger {
   record(usd: number, now: Date, reserve?: ReserveUse): void;
   /** What the reserve has given today: to this conversation, to this network, and to screening. */
   reserveToday(now: Date, who: { conversationId: string; networkKey: string | null }): ReserveTotals;
+  /**
+   * The share of the day's budget (D) this task may use (06 §8): 1 with a leased slot, a tenth while the
+   * database can't be reached, 0 when every slot is held by another task.
+   */
+  capacity(now: Date): number;
 }

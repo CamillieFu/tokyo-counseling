@@ -391,6 +391,7 @@ At the local default budget ($10 a month), one crisis reply's worst-case hold is
 - Production always has Postgres (signed-in features need it), so this doesn't add a dependency. Locally, without Postgres, the mock model costs nothing and the in-memory budget is enough.
 - If no slot is free, the task serves the static support page (200, or 429 for the API, never 502–504, which CloudFront would replace) and keeps retrying. If the database can't be reached at startup, the task runs on **10% of `D`** until it can lease a slot.
 - So however many tasks come and go, the day's total stays at `T × D` plus at most one checkpoint interval per task.
+- **As built:** `src/adapters/db/leased-spend-ledger.ts` (the lease's logic, unit-tested against an in-memory store) and `postgres-slot-store.ts` (the SQL above, integration-tested). The ledger reports its `capacity` (1 leased, 0.1 without a lease, 0 when every slot is held) and the gate scales `D` by it; capacity 0 shows the contacts-only page through the kill switch's `paused` path. A failed lease, renewal or save is counted (`spend_ledger_failure`). The SIGTERM release is best effort: if the process is gone first, the lease expires and the last checkpoint stands. `node jobs/run.mjs purge-spend-slots` deletes slots older than 7 days.
 
 **Gradual slowdown as a slot's budget runs low** (each task checks its own slot, so no extra shared state is needed). Shares are of the **shared pool** (90% of `D`); the last 10% is the reserve:
 

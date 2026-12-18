@@ -54,7 +54,7 @@ export default defineConfig({
         "proxy.ts",
         "src/adapters/anthropic/**",
         "src/adapters/valkey/**",
-        "src/adapters/db/spend-ledger*",
+        "src/adapters/db/leased-spend-ledger.ts",
       ],
       exclude: ["**/*.test.ts", "**/*.int.test.ts"],
       thresholds: { lines: 90, branches: 90, functions: 90, statements: 90 },

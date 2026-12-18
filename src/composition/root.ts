@@ -20,6 +20,9 @@ import {
 } from "@/adapters/mock/budget-preview";
 import { createPolledRuntimeFlags, ssmReader } from "@/adapters/aws/ssm-runtime-flags";
 import { createEnvRuntimeFlags } from "@/adapters/memory/env-runtime-flags";
+import { connectDatabase } from "@/adapters/db/client";
+import { createLeasedSpendLedger, RENEW_MS, type LeasedSpendLedger } from "@/adapters/db/leased-spend-ledger";
+import { createPostgresSlotStore } from "@/adapters/db/postgres-slot-store";
 import { createMockChatModel } from "@/adapters/mock/mock-chat-model";
 import { createMockWrapUpModel } from "@/adapters/mock/mock-wrap-up-model";
 import { createAnthropicWrapUpModel } from "@/adapters/anthropic/wrap-up-model";
@@ -40,6 +43,7 @@ import {
 } from "@/config/environment";
 import { DEFAULT_CHAT_MODEL, DEFAULT_CLASSIFIER_MODEL } from "@/composition/models";
 import { LIBRARY_VERSION } from "@/content/library-version";
+import type { Metrics } from "@/ports/metrics";
 import { dailyBudgetUsd } from "@/core/spend/budget";
 import { SUPPORT_RESOURCES } from "@/content/support-resources";
 
@@ -54,8 +58,23 @@ export interface Root {
   supportForRejected(body: unknown, locale: "ja" | "en"): Support;
   /** Changes must come from Hidamari's own pages (03 §1). */
   isAllowedOrigin(origin: string | null, requestUrl: string): boolean;
-  /** The kill switch (03 §11): the pages show only the contacts. */
+  /** The kill switch (03 §11), or no spend slot free (06 §8): the pages show only the contacts. */
   killSwitchOn(): boolean;
+  /** On SIGTERM: saves the day's spend and gives the slot back. */
+  shutdown(): Promise<void>;
+}
+
+/** The daily spend slot (06 §8), leased now and renewed every minute for this process's life. */
+function startLeasedLedger(url: string, slots: number, metrics: Metrics): LeasedSpendLedger {
+  const ledger = createLeasedSpendLedger({
+    store: createPostgresSlotStore(connectDatabase(url).db),
+    slots,
+    holder: randomUUID(),
+    onError: () => metrics.count("spend_ledger_failure", {}),
+  });
+  void ledger.tick();
+  setInterval(() => void ledger.tick(), RENEW_MS).unref();
+  return ledger;
 }
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -116,18 +135,20 @@ export function buildRoot(env: Env): Root {
   const metrics = createStdoutMetrics();
   // The spending ceiling (06 §8) on every Claude call: D = 1.5 × B / 30 / T. The local default
   // (B = $10, T = 1) caps a real key at about $0.50 a day.
+  const maxTasks = wholeNumber(env, "ANTHROPIC_MAX_TASKS", 1, 1);
+  // Leased from Postgres whenever there is one (always in production), so restarts can't reset the
+  // day; this process's memory otherwise, which the guard refuses in production.
+  const leased = claude && env.DATABASE_URL ? startLeasedLedger(env.DATABASE_URL, maxTasks, metrics) : null;
+  const ledger = leased ?? createMemorySpendLedger();
   const gate = claude
     ? createGatedAnthropic(
         claude,
         {
-          dailyBudgetUsd: dailyBudgetUsd(
-            positiveNumber(env, "ANTHROPIC_MONTHLY_BUDGET_USD", 10),
-            wholeNumber(env, "ANTHROPIC_MAX_TASKS", 1, 1),
-          ),
+          dailyBudgetUsd: dailyBudgetUsd(positiveNumber(env, "ANTHROPIC_MONTHLY_BUDGET_USD", 10), maxTasks),
           attemptsPerMinute: wholeNumber(env, "ANTHROPIC_ATTEMPTS_PER_MIN", 120, MIN_ATTEMPTS_PER_MIN),
           maxConcurrent: wholeNumber(env, "ANTHROPIC_MAX_CONCURRENT", 50, MIN_CONCURRENT),
         },
-        createMemorySpendLedger(),
+        ledger,
       )
     : null;
   assertSafeForEnvironment(
@@ -139,7 +160,7 @@ export function buildRoot(env: Env): Root {
       devSignIn: env.HIDAMARI_DEV_LOGIN === "1",
       budgetPreview: preview !== null,
       rateLimitStore: env.REDIS_URL ? "valkey" : "memory",
-      spendLedger: "memory", // the Postgres ledger comes with the database (phase 2)
+      spendLedger: leased ? "postgres" : "memory",
     },
     {
       kmsKeyId: Boolean(env.KMS_KEY_ID),
@@ -160,6 +181,11 @@ export function buildRoot(env: Env): Root {
 
   const signer = createHmacTokenSigner(parseSigningKeys(requireValue(env, "TOKEN_SIGNING_KEYS")));
   const networkKey = createNetworkKeyer(Buffer.from(requireValue(env, "RATE_LIMIT_HASH_KEY"), "base64"));
+  const killSwitch = env.KILL_SWITCH_PARAMETER
+    ? createPolledRuntimeFlags(ssmReader(env.KILL_SWITCH_PARAMETER), () =>
+        metrics.count("runtime_flags_read_failed", {}),
+      )
+    : createEnvRuntimeFlags(env.KILL_SWITCH);
   const chatModel = gate
     ? createAnthropicChatModel({ calls: gate, model: env.CHAT_MODEL || DEFAULT_CHAT_MODEL, metrics })
     : createMockChatModel();
@@ -184,11 +210,10 @@ export function buildRoot(env: Env): Root {
     // The mocks cost nothing, so without a key nothing is ever slowed down.
     spend: preview ? SPENT : (gate ?? { shareUsedToday: () => 0 }),
     metrics,
-    flags: env.KILL_SWITCH_PARAMETER
-      ? createPolledRuntimeFlags(ssmReader(env.KILL_SWITCH_PARAMETER), () =>
-          metrics.count("runtime_flags_read_failed", {}),
-        )
-      : createEnvRuntimeFlags(env.KILL_SWITCH),
+    flags: {
+      // Every slot held by other tasks means this one may spend nothing: the same contacts-only page.
+      killSwitchOn: () => killSwitch.killSwitchOn() || ledger.capacity(new Date()) === 0,
+    },
     signer,
     supportResources: SUPPORT_RESOURCES,
     libraryVersion: LIBRARY_VERSION,
@@ -215,6 +240,9 @@ export function buildRoot(env: Env): Root {
     isAllowedOrigin: (origin, requestUrl) =>
       origin !== null && origin === (env.PUBLIC_ORIGIN || new URL(requestUrl).origin),
     killSwitchOn: () => deps.flags.killSwitchOn(),
+    shutdown: async () => {
+      await leased?.stop();
+    },
   };
 }
 

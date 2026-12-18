@@ -115,6 +115,8 @@ export function createGatedAnthropic(
   const attempts: Record<Purpose, number[]> = { screening: [], reply: [] };
   const holds = new Set<Hold>(); // calls still running, each holding its worst-case cost
 
+  /** Today's budget for this task: D, scaled by what its ledger may use (a leased slot, or less). */
+  const budgetAt = (time: Date) => limits.dailyBudgetUsd * ledger.capacity(time);
   const committed = (time: Date) =>
     ledger.spentToday(time) + [...holds].reduce((sum, hold) => sum + hold.usd, 0);
 
@@ -160,7 +162,7 @@ export function createGatedAnthropic(
     const usd = worstCaseCostUsd({ ...size, maxTokens: params.max_tokens }, price);
     const inputUsd = worstCaseCostUsd({ ...size, maxTokens: 0 }, price);
     const verdict = maySpend({
-      budget: limits.dailyBudgetUsd,
+      budget: budgetAt(time),
       committed: committed(time),
       costUsd: usd,
       priority: budget.priority,
@@ -312,7 +314,10 @@ export function createGatedAnthropic(
     },
 
     shareUsedToday() {
-      return committed(now()) / sharedPoolUsd(limits.dailyBudgetUsd);
+      const time = now();
+      const pool = sharedPoolUsd(budgetAt(time));
+      // No budget at all (no slot): fully used, so everyone but a crisis rests.
+      return pool > 0 ? committed(time) / pool : 1;
     },
   };
 }

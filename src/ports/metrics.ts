@@ -16,7 +16,9 @@ export type MetricName =
   /** A reply opened a code block and was ended there (not a free assistant, A14). */
   | "reply_code_cut"
   /** The kill switch's SSM parameter couldn't be read; the last value stands. */
-  | "runtime_flags_read_failed";
+  | "runtime_flags_read_failed"
+  /** The spend slot couldn't be leased, renewed or saved (06 §8); the task runs on a tenth of D. */
+  | "spend_ledger_failure";
 
 export type MetricTags = Readonly<Record<string, string | number>>;
 
