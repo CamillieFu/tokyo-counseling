@@ -204,7 +204,7 @@ The domain and use cases never import a vendor SDK. They depend on **ports** (in
 ```
 tokyo-counseling/
 ├─ app/                        Next.js routes and pages (thin: parse → use case → respond)
-├─ middleware.ts               CSP nonce, Origin check; imports no composition root (edge-safe)
+├─ proxy.ts                    CSP nonce per page (Next 16 proxy); imports no composition root
 ├─ instrumentation.ts          starts the root once (nodejs runtime): log filter, spend-slot lease,
 │                              runtime-flag poll, SIGTERM checkpoint
 ├─ jobs/run.ts                 job entry: check-ins, purges, migrate; bundled with esbuild into the image
@@ -250,7 +250,7 @@ tokyo-counseling/
 | `src/composition/**`, `instrumentation.ts`, `jobs/run.ts` | anything (the only place adapters are wired) |
 | `app/**` | `application`, `contracts`, `ui`, `composition` (server files only) |
 | `src/ui/**`, client components | `contracts`, `i18n`, `ui`; **never** `node:crypto`, adapters or `composition` |
-| `middleware.ts` | `config` guard values only; never `composition` (edge runtime) |
+| `proxy.ts` | `app/_http` header builders only; never `composition`, adapters or use cases |
 
 **Tests sit next to the code:** `*.test.ts` (unit) and `*.int.test.ts` (integration, against Postgres and Valkey). The NFR-S4 safety script runs **in-process** through the local composition root (mock model, real rules), and can be pointed at the real model for manual runs. Only `tests/e2e` needs the full stack.
 
@@ -268,7 +268,7 @@ tokyo-counseling/
 | **OAuth** | Authorization code flow with PKCE, `state` and `nonce`; ID-token signature, issuer, audience and expiry verified. Only the stable subject is kept. |
 | **Test sign-in** | A `DevIdentityProvider` that signs in as a fixed test user, for demos. Enabled only when `HIDAMARI_ENV=local` **and** `HIDAMARI_DEV_LOGIN=1`. Anywhere else the composition root throws at startup (§5), and the database rejects the `dev` provider in production (a check tied to a setting written by the migration in production, 06 §1). Unit tests assert each. |
 | **CSRF** | `SameSite` cookies + Origin check on mutating requests; Apple's callback is protected by `state` and `nonce` instead (03 §1). |
-| **Headers** | Strict CSP with per-request nonces (`script-src 'nonce-…' 'strict-dynamic'`, `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'none'`), HSTS, `Referrer-Policy: no-referrer`, `Permissions-Policy` denying camera, microphone and location, `X-Content-Type-Options: nosniff`. No third-party scripts. Nonces mean every HTML page is rendered per request (no static caching of pages), which is fine for one screen; the S3 fallback page has no scripts at all, so it needs no nonce. |
+| **Headers** | Strict CSP with per-request nonces (`script-src 'nonce-…' 'strict-dynamic'`, `object-src 'none'`, `base-uri 'none'`, `frame-ancestors 'none'`), HSTS, `Referrer-Policy: no-referrer`, `Permissions-Policy` denying camera, microphone and location, `X-Content-Type-Options: nosniff`. No third-party scripts. Nonces mean every HTML page is rendered per request (no static caching of pages), which is fine for one screen; the S3 fallback page has no scripts at all, so it needs no nonce. **As built:** `proxy.ts` sets the CSP on pages, `next.config` the fixed headers on every response (`app/_http/security-headers.ts`). `style-src-attr 'unsafe-inline'` lets React render style attributes (which can't run script; the accepted risk is that injected HTML could restyle or hide things, such as the support card, which React's escaping makes unlikely); `<style>` elements still need the nonce. The static support page gets its own CloudFront policy that allows no scripts at all. Development alone adds `'unsafe-eval'`, un-nonced styles and the reload socket. |
 | **Edge** | ALB reachable only from CloudFront; client IP only from `CloudFront-Viewer-Address`; `/api/internal/*` doesn't exist (jobs run as containers) and is blocked at CloudFront anyway (§2). |
 | **Input** | zod schemas at every route; plain-string messages only (no images or files); grapheme-based length limits (03 §4). |
 | **Dependencies** | Lockfile committed; Dependabot; `pnpm audit` and a container image scan in CI. |

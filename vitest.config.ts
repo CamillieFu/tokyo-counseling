@@ -47,6 +47,7 @@ export default defineConfig({
         "src/ui/**/*.ts",
         "src/content/**",
         "app/api/**",
+        "app/_http/**",
         "src/adapters/anthropic/**",
         "src/adapters/valkey/**",
         "src/adapters/db/spend-ledger*",

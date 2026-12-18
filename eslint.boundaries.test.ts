@@ -40,7 +40,7 @@ describe("architecture boundaries (05 §6, ADR 0001)", () => {
     ["src/ui/chat/composer.tsx", 'import { createHmac } from "node:crypto";', "UI runs in the browser"],
     ["src/ui/chat/composer.tsx", 'import { getRoot } from "@/composition/root";', "UI runs in the browser"],
     ["app/api/chat/route.ts", 'import { db } from "@/adapters/db/client";', "Routes call use cases"],
-    ["middleware.ts", 'import { getRoot } from "@/composition/root";', "edge runtime"],
+    ["proxy.ts", 'import { getRoot } from "@/composition/root";', "before every page"],
     ["src/content/support-resources.ts", 'import { db } from "@/adapters/db/client";', "reviewed data"],
     ["src/core/memory/note.ts", 'import { x } from "../safety/x";', "@/ alias"],
     ["src/core/safety/rules.ts", 'import { describe } from "vitest";', "is a leaf"],

@@ -181,6 +181,42 @@ resource "aws_cloudfront_response_headers_policy" "security" {
   }
 }
 
+# The static support page has no scripts at all, so its policy allows none (the app's pages carry
+# their own nonce CSP, which the policy above must not override).
+resource "aws_cloudfront_response_headers_policy" "support_page" {
+  name = "${var.name}-support-page"
+  security_headers_config {
+    content_security_policy {
+      content_security_policy = "default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+      override                = true
+    }
+    strict_transport_security {
+      access_control_max_age_sec = 63072000
+      include_subdomains         = true
+      preload                    = true
+      override                   = true
+    }
+    content_type_options {
+      override = true
+    }
+    frame_options {
+      frame_option = "DENY"
+      override     = true
+    }
+    referrer_policy {
+      referrer_policy = "no-referrer"
+      override        = true
+    }
+  }
+  custom_headers_config {
+    items {
+      header   = "Permissions-Policy"
+      value    = "camera=(), microphone=(), geolocation=()"
+      override = true
+    }
+  }
+}
+
 #trivy:ignore:AVD-AWS-0010 Access logs are off by default (05 §3): they'd record who visited a mental-health service. On only for an investigation, kept 7 days.
 resource "aws_cloudfront_distribution" "main" {
   enabled         = true
@@ -249,7 +285,7 @@ resource "aws_cloudfront_distribution" "main" {
     allowed_methods            = ["GET", "HEAD"]
     cached_methods             = ["GET", "HEAD"]
     cache_policy_id            = data.aws_cloudfront_cache_policy.optimized.id
-    response_headers_policy_id = aws_cloudfront_response_headers_policy.security.id
+    response_headers_policy_id = aws_cloudfront_response_headers_policy.support_page.id
     compress                   = true
   }
 

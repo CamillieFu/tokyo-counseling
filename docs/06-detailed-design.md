@@ -551,7 +551,7 @@ Added from verification and review: **#いのちSOS** (0120-061-338, 24 hours) i
 
 ## 12. Test plan
 
-**E2E as built** (`tests/e2e/`, `pnpm test:e2e`): FR3, FR5 persistence (the idle wipe leaves the support screen, using Playwright's clock), FR5.2 (the quick exit replaces the page; Back doesn't return; coming back finds nothing), FR8, FR9 (a message that couldn't be sent goes back in the box with Retry; a reply broken part-way stays), NFR-U1 (Enter during IME composition doesn't send), FR13.6 and FR13.11 on the memo screen, NFR-SEC2 for a crisis, and accessibility (axe on the screen and every sheet with motion reduced, which the app honours; the keyboard path, with focus returning after a sheet). ⚠ The "CSP and headers" row waits for the CSP itself, which isn't built yet.
+**E2E as built** (`tests/e2e/`, `pnpm test:e2e`): FR3, FR5 persistence (the idle wipe leaves the support screen, using Playwright's clock), FR5.2 (the quick exit replaces the page; Back doesn't return; coming back finds nothing), FR8, FR9 (a message that couldn't be sent goes back in the box with Retry; a reply broken part-way stays), NFR-U1 (Enter during IME composition doesn't send), FR13.6 and FR13.11 on the memo screen, NFR-SEC2 for a crisis, and accessibility (axe on the screen and every sheet with motion reduced, which the app honours; the keyboard path, with focus returning after a sheet). CSP and headers: every page's scripts carry the response's nonce, a fresh one each time, the fixed headers are on the API too, and nothing the app does trips the policy (`security.spec.ts`).
 
 **Where tests live:** unit tests next to the code (`*.test.ts`), integration tests next to the code (`*.int.test.ts`, against Postgres and Valkey), the NFR-S4 safety script in-process through the local composition root, and only end-to-end tests in `tests/e2e` (05 §6). One Vitest config with two projects (unit, integration).
 
@@ -589,7 +589,7 @@ Coverage gate: 90% lines and branches on `src/core/**`, `src/application/**`, `s
 | A13 unsafe notes | method in a note → 422; `avoid` forces `careful` on POST and PATCH (and DB check) | integration |
 | Startup guards | `HIDAMARI_ENV` missing, unknown or `production` with the mock model, local key, test sign-in or memory limits → throws; `local` → allowed; a `dev` identity is rejected by the trigger unless the database is marked `local`; missing local keys → "run `pnpm setup:local`" | unit + integration |
 | Logging | a sentinel message never appears in any log line from any route **or job**, including ones that throw and uncaught errors | integration |
-| Architecture | the dependency rules in 05 §6 (core imports only zod; client code never imports `node:crypto`, adapters or the composition root; middleware never imports the composition root) | lint (`architecture` CI job) |
+| Architecture | the dependency rules in 05 §6 (core imports only zod; client code never imports `node:crypto`, adapters or the composition root; the proxy never imports the composition root) | lint (`architecture` CI job) |
 | Composition root | importing the root twice returns the same instance; only one spend slot is leased per process; `SIGTERM` checkpoints and releases the slot | unit + integration |
 | Image | the built image starts the web server and runs `node jobs/run.mjs --help`; jobs config rejects Anthropic and OAuth secrets being required | CI `image` job + unit |
 | CSP and headers | headers present with a nonce; no third-party origins | e2e |

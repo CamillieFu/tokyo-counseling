@@ -116,9 +116,9 @@ export const boundaries = [
     message: "Routes call use cases; adapters are wired only in src/composition.",
   }),
   denyList({
-    name: "middleware",
-    files: ["middleware.ts"],
+    name: "proxy",
+    files: ["proxy.ts"],
     forbidden: "^@/(?:composition|adapters|application)/",
-    message: "Middleware runs on the edge runtime: it must not load the composition root or adapters.",
+    message: "The proxy runs before every page: it must not load the composition root or adapters.",
   }),
 ];
