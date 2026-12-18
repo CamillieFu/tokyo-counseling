@@ -378,16 +378,14 @@ At the local default budget ($10 a month), one crisis reply's worst-case hold is
 
 **Fleet-wide bound: daily spend slots in Postgres.** A budget held only in each task's memory would reset whenever a task starts (scale-out, deploys, crashes, Fargate replacing a task), so a day could see many more than `T` budgets. Instead:
 - Each UTC day has exactly `T` rows in `spend_slots` (§1), each worth `D`. The first task to need a slot that day creates them (`INSERT … SELECT $today, generate_series(0, $T - 1) ON CONFLICT DO NOTHING`).
-- A starting task **leases** a free slot and **inherits that slot's `spent_usd`**, in one transaction (an earlier version chose the slot in a subquery of the `UPDATE`; the integration test of parallel leases showed two tasks could then take the same slot):
+- A starting task **leases** a free slot and **inherits that slot's `spent_usd`**:
   ```sql
-  BEGIN;
-  SELECT slot FROM spend_slots
-  WHERE day = $today AND (holder IS NULL OR lease_until < now())
-  ORDER BY spent_usd LIMIT 1 FOR UPDATE SKIP LOCKED;          -- locked until COMMIT
   UPDATE spend_slots SET holder = $task, lease_until = now() + interval '2 minutes'
-  WHERE day = $today AND slot = $chosen
-  RETURNING spent_usd;
-  COMMIT;
+  WHERE (day, slot) = (
+    SELECT day, slot FROM spend_slots
+    WHERE day = $today AND (holder IS NULL OR lease_until < now())
+    ORDER BY spent_usd LIMIT 1 FOR UPDATE SKIP LOCKED)
+  RETURNING slot, spent_usd;
   ```
   It renews the lease every minute and checkpoints its spend every 10 attempts and on shutdown: a `SIGTERM` handler (registered by `instrumentation.ts`) checkpoints and releases the slot, and the ECS task's `stopTimeout` allows time for it. The lease and its timers start **once per process**, from `instrumentation.ts` `register()` (Node.js runtime only), through the composition root memoised on `globalThis`, so dev hot reloads and repeated module loads can't lease extra slots or double the caps. The lease lives behind the `SpendLedger` port (`createLeasedSpendLedger` with the Postgres `SlotStore`); the tier and reserve arithmetic is pure code in `src/core/spend`. At UTC midnight it releases its slot and leases one for the new day.
 - Production always has Postgres (signed-in features need it), so this doesn't add a dependency. Locally, without Postgres, the mock model costs nothing and the in-memory budget is enough.
