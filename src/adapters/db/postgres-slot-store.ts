@@ -6,19 +6,26 @@ import type { Lease, SlotStore } from "@/adapters/db/leased-spend-ledger";
 export function createPostgresSlotStore(db: Database): SlotStore {
   return {
     async lease(day, slots, holder) {
-      await db.execute(sql`
-        INSERT INTO spend_slots (day, slot)
-        SELECT ${day}::date, generate_series(0, ${slots - 1})
-        ON CONFLICT DO NOTHING`);
-      const { rows } = await db.execute<{ slot: number; spent_usd: string }>(sql`
-        UPDATE spend_slots SET holder = ${holder}, lease_until = now() + interval '2 minutes'
-        WHERE (day, slot) = (
-          SELECT day, slot FROM spend_slots
+      // One transaction: the chosen slot stays locked until it's ours, so a task leasing at the same
+      // moment skips it. (Choosing it in a subquery of the UPDATE let two tasks take the same slot.)
+      return db.transaction(async (tx) => {
+        await tx.execute(sql`
+          INSERT INTO spend_slots (day, slot)
+          SELECT ${day}::date, generate_series(0, ${slots - 1})
+          ON CONFLICT DO NOTHING`);
+        const free = await tx.execute<{ slot: number }>(sql`
+          SELECT slot FROM spend_slots
           WHERE day = ${day}::date AND (holder IS NULL OR lease_until < now())
-          ORDER BY spent_usd LIMIT 1 FOR UPDATE SKIP LOCKED)
-        RETURNING slot, spent_usd`);
-      const row = rows[0];
-      return row ? { day, slot: row.slot, spentUsd: Number(row.spent_usd) } : null;
+          ORDER BY spent_usd LIMIT 1
+          FOR UPDATE SKIP LOCKED`);
+        const chosen = free.rows[0];
+        if (!chosen) return null;
+        const { rows } = await tx.execute<{ spent_usd: string }>(sql`
+          UPDATE spend_slots SET holder = ${holder}, lease_until = now() + interval '2 minutes'
+          WHERE day = ${day}::date AND slot = ${chosen.slot}
+          RETURNING spent_usd`);
+        return { day, slot: chosen.slot, spentUsd: Number(rows[0]?.spent_usd ?? 0) };
+      });
     },
     async renew(lease, holder) {
       const { rowCount } = await db.execute(sql`
