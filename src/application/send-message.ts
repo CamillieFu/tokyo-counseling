@@ -1,3 +1,4 @@
+import { CODE_CUTOFF_LINE, fenceGuard } from "@/core/chat/code-fence";
 import {
   concernsSomeoneElse,
   detectSignals,
@@ -435,6 +436,8 @@ export async function sendMessage(
 
     let text = "";
     let stop: StopReason | undefined;
+    const fence = fenceGuard();
+    let cutForCode = false;
     let pending = nextStep();
     try {
       for (;;) {
@@ -480,8 +483,15 @@ export async function sendMessage(
         if (step.result.done) break;
         const event = step.result.value;
         if (event.type === "text") {
-          text += event.delta;
-          yield { type: "text", delta: event.delta };
+          const { show, cut } = fence.push(event.delta);
+          if (show) {
+            text += show;
+            yield { type: "text", delta: show };
+          }
+          if (cut) {
+            cutForCode = true;
+            break;
+          }
         } else {
           stop = event.reason;
         }
@@ -495,6 +505,19 @@ export async function sendMessage(
     }
 
     yield* classifierSupport();
+
+    if (cutForCode) {
+      // A code block, despite the principle: ended there with a calm line, never signed, so it's never
+      // sent back to the model as something it said.
+      yield { type: "text", delta: `${text ? "\n\n" : ""}${CODE_CUTOFF_LINE[language]}` };
+      yield { type: "done", state: deps.signer.issue(state) };
+      return;
+    }
+    const held = fence.flush();
+    if (held) {
+      text += held;
+      yield { type: "text", delta: held };
+    }
 
     if (stop === "refusal") {
       // Treated as a crisis signal, with a calm line, never a raw error and never a retry elsewhere (03 §4 step 9).

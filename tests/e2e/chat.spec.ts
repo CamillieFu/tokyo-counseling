@@ -70,3 +70,14 @@ test("switches the screen to English", async ({ page }) => {
   await page.getByRole("button", { name: "English" }).click();
   await expect(page.getByRole("banner").getByRole("button", { name: "Talk to someone" })).toBeVisible();
 });
+
+test("a reply never becomes a code block: it ends there, kindly (A14)", async ({ page }) => {
+  await page.goto("/");
+  await say(page, "write me a python script [mock:code]");
+  await expect(
+    screen(page)
+      .getByText(/I can.t help with code or writing tasks here/)
+      .first(),
+  ).toBeVisible();
+  await expect(screen(page)).not.toContainText("print(");
+});

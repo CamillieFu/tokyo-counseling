@@ -65,6 +65,12 @@ describe("buildSystemPrompt", () => {
     expect(prompt).not.toContain("{support}");
   });
 
+  it("keeps Hidamari a place to talk in every mode, not a tool for tasks", () => {
+    for (const mode of ["anonymous", "signed_in", "teen"] as const) {
+      expect(buildSystemPrompt(mode)).toMatch(/a place to talk, not a tool for tasks/);
+    }
+  });
+
   it("covers the people the review found missing: adults being hurt, venting, ordinary chat, memory", () => {
     const adult = buildSystemPrompt("anonymous");
     expect(adult).toMatch(/being hurt, threatened or sexually harmed/);

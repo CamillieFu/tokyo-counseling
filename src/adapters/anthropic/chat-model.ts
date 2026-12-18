@@ -8,7 +8,8 @@ import type { Metrics } from "@/ports/metrics";
 // The reply model (06 §6): Claude, streamed. Effort low keeps the first words fast; the system prompt
 // and the conversation are cached, and the per-turn context goes last so it never breaks the cache.
 
-export const REPLY_MAX_TOKENS = 1_024;
+// Room for a few warm sentences, or more when safety needs it; too little for long content made to order.
+export const REPLY_MAX_TOKENS = 512;
 /**
  * How long to wait for the response to start (the SDK times the request until headers arrive). A
  * stream that starts and then hangs is bounded by the use case's 30 s stall and its abort instead.

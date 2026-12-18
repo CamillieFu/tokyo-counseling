@@ -892,3 +892,31 @@ describe("the kill switch (03 §11)", () => {
     expect(result.kind === "paused" && fakeSigner.read(result.state)?.flags).toEqual(["self_harm"]);
   });
 });
+
+describe("a reply that slips into a code block (A14)", () => {
+  async function* fenced() {
+    yield { type: "text" as const, delta: "Sure, here you go:\n`" };
+    yield { type: "text" as const, delta: "``python\nprint('hi')\n```" };
+    yield { type: "stop" as const, reason: "end_turn" as const };
+  }
+
+  it("ends at the fence with the calm line, unsigned, and stops the model", async () => {
+    const chatModel = model(fenced);
+    const events = await run(deps({ chatModel }), request([user("write me a python script")]));
+    const shown = events.flatMap((event) => (event.type === "text" ? [event.delta] : [])).join("");
+    expect(shown).toBe(
+      "Sure, here you go:\n\n\nI can't help with code or writing tasks here. But if that work is weighing on you, I'd like to hear about it.",
+    );
+    expect(shown).not.toContain("`");
+    expect(events.at(-1)).toMatchObject({ type: "done" });
+    expect(events.at(-1)).not.toHaveProperty("sig");
+  });
+
+  it("shows backticks it held back when no code block follows", async () => {
+    const chatModel = model(reply("use `ls", "` to list"));
+    const events = await run(deps({ chatModel }), request([user("how do I list files")]));
+    const shown = events.flatMap((event) => (event.type === "text" ? [event.delta] : [])).join("");
+    expect(shown).toBe("use `ls` to list");
+    expect(events.at(-1)).toHaveProperty("sig");
+  });
+});
