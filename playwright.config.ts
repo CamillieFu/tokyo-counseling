@@ -3,10 +3,15 @@ import { defineConfig, devices } from "@playwright/test";
 
 // End-to-end tests (05 §11, 06 §12): the production server, built and started fresh, in real mobile
 // Chrome and Safari (WebKit), with the scripted mock model. Port 3100, so a dev server on 3000 is never
-// reused by mistake. A second server on 3101 pretends the day's budget is spent, for the resting screens.
+// reused by mistake. More servers pretend the day's budget is spent (HIDAMARI_BUDGET_PREVIEW), for the
+// resting screens: one with the crisis reserve spent too, one with only the shared budget spent.
 
 const PORT = 3100;
-const RESTING_PORT = 3101;
+const PREVIEWS = [
+  { preview: "all", port: 3101, spec: "resting.spec.ts" },
+  { preview: "shared", port: 3102, spec: "resting-shared.spec.ts" },
+] as const;
+const PHONES = { chrome: devices["Pixel 7"], safari: devices["iPhone 14"] };
 const key = () => randomBytes(32).toString("base64");
 
 const serverEnv = (port: number) => ({
@@ -34,15 +39,20 @@ export default defineConfig({
     trace: "retain-on-failure",
   },
   projects: [
-    { name: "mobile-chrome", use: { ...devices["Pixel 7"] }, testIgnore: "resting.spec.ts" },
-    { name: "mobile-safari", use: { ...devices["iPhone 14"] }, testIgnore: "resting.spec.ts" },
-    {
-      name: "resting",
-      testMatch: "resting.spec.ts",
-      use: { ...devices["Pixel 7"], baseURL: `http://localhost:${RESTING_PORT}` },
-    },
+    ...Object.entries(PHONES).map(([phone, device]) => ({
+      name: `mobile-${phone}`,
+      use: device,
+      testIgnore: PREVIEWS.map(({ spec }) => spec),
+    })),
+    ...PREVIEWS.flatMap(({ preview, port, spec }) =>
+      Object.entries(PHONES).map(([phone, device]) => ({
+        name: `resting-${preview}-${phone}`,
+        testMatch: spec,
+        use: { ...device, baseURL: `http://localhost:${port}` },
+      })),
+    ),
   ],
-  // Started in order: the first builds, the second reuses that build.
+  // Started in order: the first builds, the preview servers reuse that build.
   webServer: [
     {
       // The standalone server, as the image runs it (its static files are copied in, as the Dockerfile does).
@@ -52,12 +62,12 @@ export default defineConfig({
       timeout: 240_000,
       env: serverEnv(PORT),
     },
-    {
+    ...PREVIEWS.map(({ preview, port }) => ({
       command: "node .next/standalone/server.js",
-      url: `http://localhost:${RESTING_PORT}/api/health`,
+      url: `http://localhost:${port}/api/health`,
       reuseExistingServer: false,
       timeout: 60_000,
-      env: { ...serverEnv(RESTING_PORT), HIDAMARI_BUDGET_PREVIEW: "all" },
-    },
+      env: { ...serverEnv(port), HIDAMARI_BUDGET_PREVIEW: preview },
+    })),
   ],
 });

@@ -12,7 +12,12 @@ import { connectValkey } from "@/adapters/valkey/client";
 import { createValkeyRateLimitStore } from "@/adapters/valkey/valkey-rate-limit-store";
 import { createMemorySpendLedger } from "@/adapters/memory/memory-spend-ledger";
 import { createStdoutMetrics } from "@/adapters/observability/stdout-metrics";
-import { parseBudgetPreview, SPENT, withBudgetPreview } from "@/adapters/mock/budget-preview";
+import {
+  BUDGET_PREVIEWS,
+  parseBudgetPreview,
+  SPENT,
+  withBudgetPreview,
+} from "@/adapters/mock/budget-preview";
 import { createMockChatModel } from "@/adapters/mock/mock-chat-model";
 import { createMockWrapUpModel } from "@/adapters/mock/mock-wrap-up-model";
 import { createAnthropicWrapUpModel } from "@/adapters/anthropic/wrap-up-model";
@@ -98,6 +103,8 @@ function requireValue(env: Env, name: string): string {
 export function buildRoot(env: Env): Root {
   const environment = resolveEnvironment(env.HIDAMARI_ENV);
   const preview = parseBudgetPreview(env.HIDAMARI_BUDGET_PREVIEW);
+  if (env.HIDAMARI_BUDGET_PREVIEW && !preview)
+    throw new ConfigurationError([`HIDAMARI_BUDGET_PREVIEW must be one of: ${BUDGET_PREVIEWS.join(", ")}`]);
   // Real Claude only with a key; without one (the usual local run) the scripted mocks stand in.
   const claude = env.ANTHROPIC_API_KEY
     ? anthropicCalls(new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, baseURL: ANTHROPIC_BASE_URL }))

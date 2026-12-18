@@ -14,12 +14,15 @@ export function MessageList({
   thinking,
   announcement,
   text,
+  holdScroll = false,
   children,
 }: {
   messages: readonly UiMessage[];
   thinking: boolean;
   announcement: string;
   text: Messages;
+  /** Stop following new content to the bottom (something above it is to be read first). */
+  holdScroll?: boolean;
   /** Shown after the messages: the support card, when there is one. */
   children?: ReactNode;
 }) {
@@ -29,8 +32,8 @@ export function MessageList({
   const lastContent = messages.at(-1)?.content;
 
   useEffect(() => {
-    if (following.current) end.current?.scrollIntoView({ block: "end" });
-  }, [messages.length, lastContent, thinking, children]);
+    if (following.current && !holdScroll) end.current?.scrollIntoView({ block: "end" });
+  }, [messages.length, lastContent, thinking, children, holdScroll]);
 
   const onScroll = () => {
     const el = list.current;
