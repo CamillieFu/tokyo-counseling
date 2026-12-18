@@ -52,7 +52,7 @@ export default defineConfig({
       })),
     ),
   ],
-  // Started in order: the first builds, the second reuses that build.
+  // Started in order: the first builds, the preview servers reuse that build.
   webServer: [
     {
       // The standalone server, as the image runs it (its static files are copied in, as the Dockerfile does).
