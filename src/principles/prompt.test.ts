@@ -67,7 +67,13 @@ describe("buildSystemPrompt", () => {
 
   it("keeps Hidamari a place to talk in every mode, not a tool for tasks", () => {
     for (const mode of ["anonymous", "signed_in", "teen"] as const) {
-      expect(buildSystemPrompt(mode)).toMatch(/a place to talk, not a tool for tasks/);
+      const prompt = buildSystemPrompt(mode);
+      expect(prompt).toMatch(/a place to talk, not a tool for tasks/);
+      // What helps them reach people or name feelings is never declined as a "task".
+      expect(prompt).toMatch(
+        /the きもちメモ, wording or rehearsing a message to someone who can support them/,
+      );
+      expect(prompt).toMatch(/Safety principles always come first/);
     }
   });
 

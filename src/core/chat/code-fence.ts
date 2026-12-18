@@ -1,8 +1,9 @@
 // Hidamari doesn't write code (01 FR1): if a reply starts a code block anyway, the server ends it there.
 
-const FENCES = ["```", "~~~"];
-/** The longest possible start of a fence: held back until the next chunk shows whether it is one. */
-const PARTIAL_FENCE = /(`{1,2}|~{1,2})$/;
+/** A code block's opening fence: at the start of a line (up to three spaces in), as Markdown has it. */
+const FENCE = /(^|\n)[ \t]{0,3}(```|~~~)/;
+/** A line that could still become a fence: held back until the next chunk shows whether it is one. */
+const PARTIAL_FENCE = /(^|\n)[ \t]{0,3}(`{1,2}|~{1,2})?$/;
 
 /** The calm line that replaces a reply's code block: the stress is welcome here, the task isn't. */
 export const CODE_CUTOFF_LINE = {
@@ -17,18 +18,20 @@ export interface FenceGuard {
   flush(): string;
 }
 
-/** Passes a streamed reply through until a code fence starts, even one split across chunks. */
+/** Passes a streamed reply through until a line opens a code block, even one split across chunks. */
 export function fenceGuard(): FenceGuard {
   let held = "";
   return {
     push(delta) {
       const text = held + delta;
-      const at = Math.min(...FENCES.map((fence) => text.indexOf(fence)).filter((index) => index >= 0));
-      if (Number.isFinite(at)) {
+      const fence = FENCE.exec(text);
+      if (fence) {
         held = "";
-        return { show: text.slice(0, at), cut: true };
+        return { show: text.slice(0, fence.index + (fence[1] ?? "").length), cut: true };
       }
-      held = PARTIAL_FENCE.exec(text)?.[0] ?? "";
+      const partial = PARTIAL_FENCE.exec(text);
+      // Hold back only a line's start that could still open a fence, never the line break itself.
+      held = partial ? text.slice(partial.index + (partial[1] ?? "").length) : "";
       return { show: text.slice(0, text.length - held.length), cut: false };
     },
     flush() {

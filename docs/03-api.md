@@ -263,7 +263,7 @@ Every error body is `{ "error": { "code": "<code>" } }`, plus, where it applies,
 |---|---|---|
 | Message length | 2,000 characters | NFR-SEC2 |
 | Messages per request | 100 (the most recent 30 turns go to Claude) | NFR-SEC2 |
-| Reply length | `max_tokens` 1,024; replies are told to be short, and the cap only stops runaways (06 §6) | NFR-SEC2, NFR-U3 |
+| Reply length | `max_tokens` 512, or 1,024 in a flagged conversation (safety replies are never squeezed); replies are told to be short, and the cap keeps Hidamari from being used to generate long content (06 §6, A14) | NFR-SEC2, NFR-U3 |
 | Rate limit, per conversation and per account | **20 per minute, 120 per 10 minutes, 1,500 per day** (one message every 5 seconds, sustained) | **Only inhuman request rates are limited.** Someone who talks a lot never notices. Spending is bounded separately (layers 3–8 below), so these limits only stop scripts. |
 | Rate limit, per network | 600 per 10 minutes, 10,000 per day | Floods only; high enough for shared addresses (schools, mobile carriers) |
 | **Crisis conversations** | **Exempt** from the per-conversation and per-account limits, and counted in a **separate per-network bucket** (same limits), so a busy shared network can't crowd them out; the per-instance caps still apply | **Someone in crisis is never rate-limited for talking**. A script that adds crisis words gains at most one extra bucket, and spending is bounded separately. |

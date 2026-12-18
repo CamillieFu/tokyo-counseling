@@ -183,6 +183,7 @@ export function buildRoot(env: Env): Root {
     fallbackRateLimits: createMemoryRateLimitStore(),
     // The mocks cost nothing, so without a key nothing is ever slowed down.
     spend: preview ? SPENT : (gate ?? { shareUsedToday: () => 0 }),
+    metrics,
     flags: env.KILL_SWITCH_PARAMETER
       ? createPolledRuntimeFlags(ssmReader(env.KILL_SWITCH_PARAMETER), () =>
           metrics.count("runtime_flags_read_failed", {}),

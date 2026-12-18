@@ -107,6 +107,7 @@ function simulatedDay() {
   let ids = 0;
   const deps: SendMessageDeps = {
     flags: { killSwitchOn: () => false },
+    metrics: { count: () => undefined },
     chatModel: createAnthropicChatModel({ calls: gate, model: DEFAULT_CHAT_MODEL, metrics: NO_METRICS }),
     classifier: createAnthropicSafetyClassifier({
       calls: gate,

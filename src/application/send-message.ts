@@ -39,6 +39,7 @@ import {
   type ClassifierResult,
   type SafetyClassifier,
 } from "@/ports/safety-classifier";
+import type { Metrics } from "@/ports/metrics";
 import type { RuntimeFlags } from "@/ports/runtime-flags";
 import type { SpendStatus } from "@/ports/spend-status";
 import type { TokenSigner } from "@/ports/token-signer";
@@ -56,6 +57,7 @@ export interface SendMessageDeps {
   /** How much of today's AI budget is used, for the gradual slowdown (06 §8). */
   spend: SpendStatus;
   flags: RuntimeFlags;
+  metrics: Metrics;
   supportResources: readonly SupportResource[];
   libraryVersion: string;
   /** Current time in whole seconds. */
@@ -437,6 +439,7 @@ export async function sendMessage(
     let text = "";
     let stop: StopReason | undefined;
     const fence = fenceGuard();
+    const crisisTurn = state.flags.length > 0;
     let cutForCode = false;
     let pending = nextStep();
     try {
@@ -483,13 +486,15 @@ export async function sendMessage(
         if (step.result.done) break;
         const event = step.result.value;
         if (event.type === "text") {
-          const { show, cut } = fence.push(event.delta);
+          // Never on a flagged conversation: a crisis reply is never cut, whatever it contains.
+          const { show, cut } = crisisTurn ? { show: event.delta, cut: false } : fence.push(event.delta);
           if (show) {
             text += show;
             yield { type: "text", delta: show };
           }
           if (cut) {
             cutForCode = true;
+            deps.metrics.count("reply_code_cut", {});
             break;
           }
         } else {

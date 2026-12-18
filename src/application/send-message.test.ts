@@ -96,6 +96,7 @@ const NOW = 1_800_000_000;
 function deps(overrides: Partial<SendMessageDeps> = {}): SendMessageDeps {
   return {
     flags: { killSwitchOn: () => false },
+    metrics: { count: () => undefined },
     chatModel: model(reply("そうなんだ、", "しんどいね。")),
     classifier: quietClassifier,
     rateLimits: limits(),
@@ -900,9 +901,14 @@ describe("a reply that slips into a code block (A14)", () => {
     yield { type: "stop" as const, reason: "end_turn" as const };
   }
 
-  it("ends at the fence with the calm line, unsigned, and stops the model", async () => {
+  it("ends at the fence with the calm line, unsigned, stops the model, and counts it", async () => {
     const chatModel = model(fenced);
-    const events = await run(deps({ chatModel }), request([user("write me a python script")]));
+    const count = vi.fn();
+    const events = await run(
+      deps({ chatModel, metrics: { count } }),
+      request([user("write me a python script")]),
+    );
+    expect(count).toHaveBeenCalledWith("reply_code_cut", {});
     const shown = events.flatMap((event) => (event.type === "text" ? [event.delta] : [])).join("");
     expect(shown).toBe(
       "Sure, here you go:\n\n\nI can't help with code or writing tasks here. But if that work is weighing on you, I'd like to hear about it.",
@@ -910,6 +916,20 @@ describe("a reply that slips into a code block (A14)", () => {
     expect(shown).not.toContain("`");
     expect(events.at(-1)).toMatchObject({ type: "done" });
     expect(events.at(-1)).not.toHaveProperty("sig");
+  });
+
+  it("never cuts a flagged conversation's reply, whatever it contains", async () => {
+    const chatModel = model(fenced);
+    const events = await run(deps({ chatModel }), request([user("もう死にたい")]));
+    const shown = events.flatMap((event) => (event.type === "text" ? [event.delta] : [])).join("");
+    expect(shown).toContain("print('hi')");
+    expect(shown).not.toContain("I can't help with code");
+  });
+
+  it("says it in Japanese to someone writing Japanese", async () => {
+    const events = await run(deps({ chatModel: model(fenced) }), request([user("pythonのコードを書いて")]));
+    const shown = events.flatMap((event) => (event.type === "text" ? [event.delta] : [])).join("");
+    expect(shown).toContain("コードや文章を作るお手伝いはできないんだ");
   });
 
   it("shows backticks it held back when no code block follows", async () => {

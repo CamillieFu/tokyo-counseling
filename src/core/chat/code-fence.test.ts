@@ -20,6 +20,21 @@ describe("the code fence guard", () => {
     });
   });
 
+  it("never cuts at backticks or tildes inside a line: prose, inline code, a playful '~~~'", () => {
+    expect(stream(["そうだね~~~ ", "いま、安全な場所にいる？"])).toEqual({
+      shown: "そうだね~~~ いま、安全な場所にいる？",
+      cut: false,
+    });
+    expect(stream(["type ```", " three backticks"])).toEqual({
+      shown: "type ``` three backticks",
+      cut: false,
+    });
+  });
+
+  it("cuts a fence at the very start of a reply", () => {
+    expect(stream(["```", "sh\nrm -rf /"])).toEqual({ shown: "", cut: true });
+  });
+
   it("ends the reply where a code block starts", () => {
     expect(stream(["Sure, here you go:\n", "```python\nprint('hi')\n```"])).toEqual({
       shown: "Sure, here you go:\n",
@@ -31,8 +46,9 @@ describe("the code fence guard", () => {
     expect(stream(["Here:\n`", "`", "`js\nalert(1)"])).toEqual({ shown: "Here:\n", cut: true });
   });
 
-  it("catches tilde fences too", () => {
+  it("catches tilde fences and indented fences too", () => {
     expect(stream(["ok\n~~", "~\ncode"])).toEqual({ shown: "ok\n", cut: true });
+    expect(stream(["ok\n   ```\ncode"])).toEqual({ shown: "ok\n", cut: true });
   });
 
   it("shows backticks it held back when no fence follows", () => {

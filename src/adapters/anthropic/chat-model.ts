@@ -8,8 +8,10 @@ import type { Metrics } from "@/ports/metrics";
 // The reply model (06 §6): Claude, streamed. Effort low keeps the first words fast; the system prompt
 // and the conversation are cached, and the per-turn context goes last so it never breaks the cache.
 
-// Room for a few warm sentences, or more when safety needs it; too little for long content made to order.
+/** Room for a few warm sentences; too little for long content made to order. */
 export const REPLY_MAX_TOKENS = 512;
+/** A flagged conversation keeps the full room: safety replies are never squeezed. */
+export const CRISIS_REPLY_MAX_TOKENS = 1_024;
 /**
  * How long to wait for the response to start (the SDK times the request until headers arrive). A
  * stream that starts and then hangs is bounded by the use case's 30 s stall and its abort instead.
@@ -59,7 +61,7 @@ export function createAnthropicChatModel({
         const events = await calls.stream(
           {
             model,
-            max_tokens: REPLY_MAX_TOKENS,
+            max_tokens: input.flags.length > 0 ? CRISIS_REPLY_MAX_TOKENS : REPLY_MAX_TOKENS,
             output_config: { effort: "low" },
             system: [
               { type: "text", text: buildSystemPrompt(input.mode), cache_control: { type: "ephemeral" } },
