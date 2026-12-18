@@ -208,7 +208,7 @@ describe("the kill switch (03 §11)", () => {
   it("rests without calling the model", async () => {
     const { wrapUpModel, inputs } = model();
     const d = deps({ wrapUpModel, flags: { killSwitchOn: () => true } });
-    expect(await run(d, request(teen()))).toEqual({ kind: "resting" });
+    expect(await run(d, request(teen()))).toEqual({ kind: "paused" });
     expect(inputs).toHaveLength(0);
   });
 });

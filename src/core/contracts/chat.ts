@@ -160,6 +160,8 @@ export const ERROR_CODES = [
   "resting",
   /** A crisis conversation has used its share of the reserve: no reply, every contact, calm words (06 §8). */
   "resting_crisis",
+  /** The kill switch is on (03 §11): no replies for anyone, every contact shown. */
+  "paused",
   "upstream_unavailable",
   "internal",
 ] as const;

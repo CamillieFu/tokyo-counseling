@@ -882,13 +882,13 @@ describe("the kill switch (03 §11)", () => {
       minorLikely: false,
     }));
     const result = await send(deps({ ...killed, chatModel, classifier: { classify } }), "こんにちは");
-    expect(result).toMatchObject({ kind: "resting", support: { show: true } });
+    expect(result).toMatchObject({ kind: "paused", support: { show: true } });
     expect(chatModel.inputs).toHaveLength(0);
     expect(classify).not.toHaveBeenCalled();
   });
 
   it("keeps the rules' crisis flags in the conversation's state", async () => {
     const result = await send(deps(killed), "もう死にたい");
-    expect(result.kind === "resting" && fakeSigner.read(result.state)?.flags).toEqual(["self_harm"]);
+    expect(result.kind === "paused" && fakeSigner.read(result.state)?.flags).toEqual(["self_harm"]);
   });
 });

@@ -139,6 +139,7 @@ function simulatedDay() {
         signal: new AbortController().signal,
       });
       if (result.kind === "rate_limited") return "rate_limited";
+      if (result.kind === "paused") throw new Error("the kill switch is off in this test");
       if (result.kind === "resting") {
         expect(result.support.show).toBe(true);
         expect(result.support.resourceIds.length).toBeGreaterThan(1);

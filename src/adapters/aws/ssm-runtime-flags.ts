@@ -9,14 +9,20 @@ export const POLL_MS = 30_000;
  */
 export function createPolledRuntimeFlags(
   read: () => Promise<string>,
+  onReadFailed: () => void,
   schedule: (poll: () => void) => void = (poll) => setInterval(poll, POLL_MS).unref(),
 ): RuntimeFlags & { refresh(): Promise<void> } {
   let on = false;
+  let latest = 0;
   const refresh = async () => {
+    const attempt = ++latest;
     try {
-      on = (await read()).trim() === "static";
+      const value = (await read()).trim() === "static";
+      // A slow read that finishes after a newer one must not overwrite it.
+      if (attempt === latest) on = value;
     } catch {
-      // Keep the last value.
+      // Keep the last value, but say so: a switch that can't be read can't be flipped either.
+      onReadFailed();
     }
   };
   void refresh();

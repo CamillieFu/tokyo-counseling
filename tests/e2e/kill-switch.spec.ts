@@ -15,6 +15,8 @@ test("the page shows every contact in both languages, and no chat", async ({ pag
   await expect(page.getByRole("heading", { name: "Hidamari is resting right now" })).toBeVisible();
   await expect(page.getByRole("link", { name: /119/ }).first()).toBeVisible();
   await expect(page.getByRole("textbox")).toHaveCount(0);
+  // Each language lists the lines its readers can talk to: English-speaking ones in English.
+  await expect(page.locator('section[lang="en"]')).toContainText("TELL Lifeline");
 });
 
 test("the quick exit still works", async ({ page }) => {
@@ -23,7 +25,7 @@ test("the quick exit still works", async ({ page }) => {
   await expect(page).toHaveURL(/tenki\.jp/);
 });
 
-test("the chat API rests with every contact, and calls no model", async ({ request, baseURL }) => {
+test("the chat API pauses with every contact, and calls no model", async ({ request, baseURL }) => {
   const response = await request.post("/api/chat", {
     headers: { origin: baseURL ?? "" },
     data: { messages: [{ role: "user", content: "もう死にたい" }], locale: "ja" },
@@ -33,7 +35,7 @@ test("the chat API rests with every contact, and calls no model", async ({ reque
     error: { code: string };
     support: { show: boolean; resourceIds: string[] };
   };
-  expect(body.error.code).toBe("resting");
+  expect(body.error.code).toBe("paused");
   expect(body.support.show).toBe(true);
   expect(body.support.resourceIds).toContain("emergency-119");
 });

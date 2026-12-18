@@ -123,15 +123,17 @@ function restoreUnanswered(
 
 /** Sending again can't help while Hidamari rests: the screen offers contacts instead of Retry. */
 export function isResting(error: Conversation["error"]): boolean {
-  return error === "resting" || error === "resting_crisis";
+  return error === "resting" || error === "resting_crisis" || error === "paused";
 }
 
 /**
- * In a crisis, "resting" is said inside the conversation, as a calm note right above the support card
- * it points to, rather than as an error at the bottom of the screen.
+ * In a crisis, or while the kill switch is on, the pause is said inside the conversation, as a calm note
+ * right above the support card it points to, rather than as an error at the bottom of the screen.
  */
 export function noticeInChat(conversation: Pick<Conversation, "error" | "support">): boolean {
-  return conversation.error === "resting_crisis" && conversation.support.show;
+  return (
+    (conversation.error === "resting_crisis" || conversation.error === "paused") && conversation.support.show
+  );
 }
 
 /** One piece of the error banner's wording (`src/i18n/messages.ts`). */

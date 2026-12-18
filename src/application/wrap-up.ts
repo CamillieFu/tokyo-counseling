@@ -42,6 +42,7 @@ export type WrapUpResult =
   | { kind: "not_available" }
   | { kind: "rate_limited"; retryAfterSeconds: number }
   | { kind: "resting" }
+  | { kind: "paused" }
   | { kind: "unavailable" };
 
 /** How long to wait when the instance is busy: its limits work per minute and ease within seconds. */
@@ -60,7 +61,7 @@ export async function wrapUp(deps: WrapUpDeps, input: WrapUpInput): Promise<Wrap
     now,
   });
 
-  if (deps.flags.killSwitchOn()) return { kind: "resting" };
+  if (deps.flags.killSwitchOn()) return { kind: "paused" };
 
   const checks = [{ key: `wrap:${state.cid}`, windows: WRAP_UP_LIMITS }];
   if (input.networkKey !== null) checks.push({ key: `net:${input.networkKey}`, windows: NETWORK_LIMITS });

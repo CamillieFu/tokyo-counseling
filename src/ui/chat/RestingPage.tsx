@@ -1,3 +1,4 @@
+import type { Locale } from "@/core/contracts/chat";
 import type { SupportContact } from "@/core/contracts/support";
 import { MESSAGES } from "@/i18n/messages";
 import { QuickExit } from "@/ui/chat/QuickExit";
@@ -9,21 +10,24 @@ export function RestingPage({
   ids,
   contacts,
 }: {
-  ids: readonly string[];
+  ids: Readonly<Record<Locale, readonly string[]>>;
   contacts: Readonly<Record<string, SupportContact>>;
 }) {
   return (
     <div className={styles.screen}>
       <header className={styles.header}>
         <h1 className={styles.appName}>{MESSAGES.ja.appName}</h1>
-        <QuickExit label={MESSAGES.ja.quickExit} help={MESSAGES.ja.quickExitHelp} />
+        <QuickExit
+          label={`${MESSAGES.ja.quickExit} / ${MESSAGES.en.quickExit}`}
+          help={`${MESSAGES.ja.quickExitHelp} ${MESSAGES.en.quickExitHelp}`}
+        />
       </header>
       <main className={styles.stillHere}>
         {(["ja", "en"] as const).map((locale) => (
           <section key={locale} lang={locale}>
             <h2 className={styles.stillHereTitle}>{MESSAGES[locale].restingPageTitle}</h2>
             <p>{MESSAGES[locale].restingPageBody}</p>
-            <SupportContacts ids={ids} contacts={contacts} locale={locale} text={MESSAGES[locale]} />
+            <SupportContacts ids={ids[locale]} contacts={contacts} locale={locale} text={MESSAGES[locale]} />
           </section>
         ))}
       </main>

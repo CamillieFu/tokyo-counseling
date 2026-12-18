@@ -22,7 +22,7 @@ import {
 import { CONVERSATION_LIMITS, NETWORK_LIMITS, SLOWDOWN_LIMITS } from "@/core/limits/rate-limits";
 import { CRISIS_CATEGORIES } from "@/core/safety/rules";
 import { admissionFor, type Priority } from "@/core/spend/budget";
-import { isGentle, selectResources, type SupportResource } from "@/core/support/resource";
+import { everyContact, isGentle, selectResources, type SupportResource } from "@/core/support/resource";
 import {
   ReplyRefusedError,
   type CallBudget,
@@ -111,7 +111,9 @@ export type SendMessageResult =
   /** 429 (03 §11): still carries the card and the new state, so a limit never hides support or loses a flag. */
   | { kind: "rate_limited"; retryAfterSeconds: number; support: Support; state: string }
   /** The day's AI budget is used up for this kind of request: Hidamari rests, every contact shown (06 §8). */
-  | { kind: "resting"; support: Support; state: string };
+  | { kind: "resting"; support: Support; state: string }
+  /** The kill switch is on (03 §11): no reply for anyone, every contact shown. */
+  | { kind: "paused"; support: Support; state: string };
 
 /** Every contact for the person's language and age, the ones already chosen for them first (06 §8). */
 function everyContactFor(
@@ -120,7 +122,7 @@ function everyContactFor(
   english: boolean,
 ): Support {
   const chosen = supportFor(resources, state, english);
-  const all = selectResources(resources, { flags: [...CRISIS_CATEGORIES], teen: state.teen, english });
+  const all = everyContact(resources, { teen: state.teen, english });
   return {
     ...chosen,
     show: true,
@@ -252,7 +254,7 @@ export async function sendMessage(
   // The kill switch (03 §11): no model at all, not even the safety check; every contact instead.
   if (deps.flags.killSwitchOn()) {
     return {
-      kind: "resting",
+      kind: "paused",
       support: everyContactFor(deps.supportResources, state, english),
       state: deps.signer.issue(state),
     };

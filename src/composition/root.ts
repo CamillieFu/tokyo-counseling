@@ -184,7 +184,9 @@ export function buildRoot(env: Env): Root {
     // The mocks cost nothing, so without a key nothing is ever slowed down.
     spend: preview ? SPENT : (gate ?? { shareUsedToday: () => 0 }),
     flags: env.KILL_SWITCH_PARAMETER
-      ? createPolledRuntimeFlags(ssmReader(env.KILL_SWITCH_PARAMETER))
+      ? createPolledRuntimeFlags(ssmReader(env.KILL_SWITCH_PARAMETER), () =>
+          metrics.count("runtime_flags_read_failed", {}),
+        )
       : createEnvRuntimeFlags(env.KILL_SWITCH),
     signer,
     supportResources: SUPPORT_RESOURCES,
