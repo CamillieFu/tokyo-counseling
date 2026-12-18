@@ -14,6 +14,7 @@ const config = [
       "infra/**",
       "next-env.d.ts",
       ".claude/**",
+      "dist/**",
     ],
   },
   {

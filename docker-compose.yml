@@ -31,6 +31,17 @@ services:
       timeout: 3s
       retries: 10
 
+  # Applies pending migrations, from the app's own image, before the app starts (06 §1).
+  migrate:
+    profiles: ["app"]
+    build: .
+    command: ["node", "jobs/run.mjs", "migrate"]
+    environment:
+      DATABASE_URL: postgres://hidamari:${LOCAL_POSTGRES_PASSWORD:-local-only}@postgres:5432/hidamari
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   # The production image, run locally (05 §2): `docker compose --profile app up --build`. Behind a
   # profile so `docker compose up -d` still starts only the databases for `pnpm dev`.
   app:
@@ -52,6 +63,8 @@ services:
         condition: service_healthy
       postgres:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
 
 volumes:
   postgres-data:

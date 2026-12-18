@@ -8,6 +8,8 @@ The exact shapes the code implements: database schema, encryption format, tokens
 
 ## 1. Database schema (Postgres 16, Drizzle migrations)
 
+**As built:** the schema is `src/adapters/db/schema.ts`; `pnpm db:generate` writes migrations to `src/adapters/db/migrations` (the test-sign-in trigger is a hand-written one), and `node jobs/run.mjs migrate` applies them, from the image, before the app starts. Integration tests run them against Postgres and check what the database itself enforces.
+
 Conventions: `uuid` primary keys (v7, time-ordered); `timestamptz` everywhere; `bytea` for ciphertext; every child table uses `ON DELETE CASCADE` from `users`, so "delete everything" is one `DELETE` (inside the transaction that first writes ConsentProofs).
 
 ```sql
