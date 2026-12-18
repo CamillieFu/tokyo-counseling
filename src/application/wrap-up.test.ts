@@ -50,6 +50,7 @@ function limits(reject?: string): RateLimitStore & { checks: RateCheck[] } {
 
 function deps(overrides: Partial<WrapUpDeps> = {}): WrapUpDeps {
   return {
+    flags: { killSwitchOn: () => false },
     wrapUpModel: model().wrapUpModel,
     rateLimits: limits(),
     fallbackRateLimits: limits(),
@@ -200,5 +201,14 @@ describe("wrapUp: the teen's きもちメモ", () => {
     const rateLimits: RateLimitStore = { consume: vi.fn(async () => Promise.reject(new Error("down"))) };
     await run(deps({ rateLimits, fallbackRateLimits }), request(teen()));
     expect(fallbackRateLimits.checks[0]).toEqual({ key: "wrap:c1", windows: [{ seconds: 3600, max: 5 }] });
+  });
+});
+
+describe("the kill switch (03 §11)", () => {
+  it("rests without calling the model", async () => {
+    const { wrapUpModel, inputs } = model();
+    const d = deps({ wrapUpModel, flags: { killSwitchOn: () => true } });
+    expect(await run(d, request(teen()))).toEqual({ kind: "paused" });
+    expect(inputs).toHaveLength(0);
   });
 });

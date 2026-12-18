@@ -506,7 +506,7 @@ How it works:
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | for push | push off |
 | `ANTHROPIC_MONTHLY_BUDGET_USD` (B), `ANTHROPIC_MAX_TASKS` (T), `ANTHROPIC_ATTEMPTS_PER_MIN`, `ANTHROPIC_MAX_CONCURRENT` | yes | B = $10, T = 1 (about $0.50 a day), 120, 50 |
 | `ANTHROPIC_PRICES` | yes (per-model input / output / cache prices, used by the spend budget) | defaults | ⚠ Not read yet: the prices are the defaults in `src/core/spend/budget.ts`.
-| `KILL_SWITCH_PARAMETER` | the SSM parameter holding the kill switch, read every 30 s (⚠ the app side is not built yet; Terraform creates the parameter and lets the task read it) | `KILL_SWITCH=static` serving the static support page |
+| `KILL_SWITCH_PARAMETER` | **yes**: the SSM parameter holding the kill switch, read every 30 s (`static` turns it on; a failed read keeps the last value). On, the home page shows every contact in both languages (200), and the chat and wrap-up APIs answer `paused` (429, every contact, the rules' flags kept) without calling any model; a failed read is counted (`runtime_flags_read_failed`). /about and /privacy call no model and stay as they are | `KILL_SWITCH=static` |
 
 **Per-process schemas.** `src/config` exports `webConfig` and `jobsConfig`, which share the `HIDAMARI_ENV` guard. Jobs need only `HIDAMARI_ENV`, `DATABASE_URL`, `SUBJECT_HASH_KEY` (auto-deletion writes ConsentProofs), the VAPID keys and `RUNTIME_FLAGS_SOURCE`. They decrypt nothing (pushes are content-free and deletion only deletes rows), so they get **no KMS access**, and they never receive `ANTHROPIC_API_KEY`, OAuth secrets or token-signing keys, so each ECS task definition gets only its own secrets (least privilege, 05 §10).
 

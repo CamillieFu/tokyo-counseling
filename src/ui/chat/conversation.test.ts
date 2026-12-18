@@ -437,6 +437,10 @@ describe("where the crisis 'resting' note goes", () => {
     expect(noticeInChat({ error: "resting_crisis", support: card })).toBe(true);
   });
 
+  it("inside the conversation too while the kill switch is on, for everyone", () => {
+    expect(noticeInChat({ error: "paused", support: card })).toBe(true);
+  });
+
   it("in the banner otherwise", () => {
     expect(noticeInChat({ error: "resting", support: card })).toBe(false);
     expect(noticeInChat({ error: "resting_crisis", support: { show: false, resourceIds: [] } })).toBe(false);

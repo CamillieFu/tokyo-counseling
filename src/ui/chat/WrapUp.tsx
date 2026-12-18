@@ -13,7 +13,7 @@ type Phase = { kind: "closed" } | { kind: "loading" } | WrapUpOutcome;
 /** What the failure says: the code's own words where they help, otherwise a calm "try again later". */
 function failureText(code: Extract<WrapUpOutcome, { kind: "failed" }>["code"], text: Messages): string {
   if (code === "offline") return text.offline;
-  if (code === "rate_limited" || code === "resting") return text.errors[code];
+  if (code === "rate_limited" || code === "resting" || code === "paused") return text.errors[code];
   return text.wrapUpFailed;
 }
 

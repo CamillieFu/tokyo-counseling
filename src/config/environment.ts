@@ -23,6 +23,8 @@ export interface RequiredValues {
   redisTls: boolean;
   /** The site's public origin, for the Origin check; behind CloudFront the request URL isn't it. */
   publicOrigin: boolean;
+  /** The SSM parameter holding the kill switch: production must be able to switch itself off. */
+  killSwitchParameter: boolean;
 }
 
 export class ConfigurationError extends Error {
@@ -62,6 +64,7 @@ export function assertSafeForEnvironment(
   if (!required.redisUrl) problems.push("REDIS_URL is missing");
   else if (!required.redisTls) problems.push("REDIS_URL must use TLS (rediss://)");
   if (!required.publicOrigin) problems.push("PUBLIC_ORIGIN is missing");
+  if (!required.killSwitchParameter) problems.push("KILL_SWITCH_PARAMETER is missing");
 
   if (problems.length > 0) throw new ConfigurationError(problems);
 }

@@ -58,8 +58,9 @@ export async function POST(request: Request): Promise<Response> {
       case "rate_limited":
         return errorResponse(429, "rate_limited", { retryAfterSeconds: result.retryAfterSeconds });
       case "resting":
+      case "paused":
         // Never 502–504, which CloudFront replaces with its static support page (05 §2).
-        return errorResponse(429, "resting");
+        return errorResponse(429, result.kind);
       case "unavailable":
         return errorResponse(500, "upstream_unavailable");
     }

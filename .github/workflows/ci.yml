@@ -103,8 +103,21 @@ jobs:
       - run: $PNPM run build
 
   image:
-    # The production image (05 §11): build it, scan it, and prove it serves, with the mock model.
-    runs-on: ubuntu-latest
+    # The production image (05 §11): build it, scan it, and prove it serves, with the mock model. On
+    # both architectures, natively: production runs on Graviton (arm64), CI's other jobs on amd64.
+    name: image (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+            trivyignores: ""
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            # Two busybox CVEs whose fix Alpine hasn't built for aarch64 yet; expires 2027-01-08.
+            trivyignores: .trivyignore.arm64
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v4
       - name: Build
@@ -116,6 +129,7 @@ jobs:
           severity: CRITICAL,HIGH
           ignore-unfixed: true
           exit-code: "1"
+          trivyignores: ${{ matrix.trivyignores }}
       - name: Smoke test
         run: |
           # Throwaway keys for this run only; real keys never exist in CI.

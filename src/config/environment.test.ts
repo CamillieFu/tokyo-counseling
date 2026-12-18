@@ -23,6 +23,7 @@ const allPresent: RequiredValues = {
   redisUrl: true,
   redisTls: true,
   publicOrigin: true,
+  killSwitchParameter: true,
 };
 
 describe("resolveEnvironment", () => {
@@ -60,6 +61,7 @@ describe("assertSafeForEnvironment in production", () => {
     ["KMS_KEY_ID", { kmsKeyId: false }],
     ["DATABASE_URL", { databaseUrl: false }],
     ["PUBLIC_ORIGIN", { publicOrigin: false }],
+    ["KILL_SWITCH_PARAMETER", { killSwitchParameter: false }],
     ["REDIS_URL", { redisUrl: false }],
     ["REDIS_URL must use TLS", { redisTls: false }],
   ])("refuses to start without %s", (name, override) => {
@@ -81,11 +83,18 @@ describe("assertSafeForEnvironment in production", () => {
           rateLimitStore: "memory",
           spendLedger: "memory",
         },
-        { kmsKeyId: false, databaseUrl: false, redisUrl: false, redisTls: false, publicOrigin: false },
+        {
+          kmsKeyId: false,
+          databaseUrl: false,
+          redisUrl: false,
+          redisTls: false,
+          publicOrigin: false,
+          killSwitchParameter: false,
+        },
       ),
     );
     expect(error).toBeInstanceOf(ConfigurationError);
-    expect((error as ConfigurationError).problems).toHaveLength(11);
+    expect((error as ConfigurationError).problems).toHaveLength(12);
   });
 });
 
@@ -103,7 +112,14 @@ describe("assertSafeForEnvironment locally", () => {
           rateLimitStore: "memory",
           spendLedger: "memory",
         },
-        { kmsKeyId: false, databaseUrl: false, redisUrl: false, redisTls: false, publicOrigin: false },
+        {
+          kmsKeyId: false,
+          databaseUrl: false,
+          redisUrl: false,
+          redisTls: false,
+          publicOrigin: false,
+          killSwitchParameter: false,
+        },
       ),
     ).not.toThrow();
   });

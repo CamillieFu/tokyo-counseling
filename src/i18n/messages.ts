@@ -55,6 +55,9 @@ const ja = {
   idleWarning: "しばらく操作がないので、もうすぐこの会話を消します。",
   idleContinue: "続ける",
   supportStillHere: "サポートはここにあります",
+  restingPageTitle: "陽だまりは、いまお休みしています",
+  restingPageBody:
+    "いまは陽だまりとお話しできません。話を聞いてくれる人たちには、いつでも連絡できます。いま危ないと感じたら、119か110に電話してください。",
   supportStillHereBody: "会話は消えましたが、話せる場所はここにあります。",
   newConversation: "新しく話しはじめる",
   offline: "いまうまくつながりません。少ししてから、もう一度送ってみてください。",
@@ -72,6 +75,8 @@ const ja = {
       "今日はたくさんの人が話していて、陽だまりはいまお返事ができません。日本時間の朝9時に、また話せるようになります。「話せる場所」の窓口には、いまも連絡できます。",
     resting_crisis:
       "いまは陽だまりから返事ができなくなっています。あなたのせいではありません。あなたの話を聞いてくれる人が、ほかにもいます。よければ、「話せる場所」の窓口に連絡してみてください。いま、つらくて危ないと感じているなら、ためらわずに連絡してください。",
+    paused:
+      "陽だまりは、いまお休みしています。話を聞いてくれる人たちには、いつでも連絡できます。いま危ないと感じたら、119か110に電話してください。",
     upstream_unavailable: "いまうまくつながりません。少ししてから、もう一度送ってみてください。",
     internal: "いまうまくつながりません。少ししてから、もう一度送ってみてください。",
   } satisfies Record<ErrorCode, string>,
@@ -167,6 +172,9 @@ const en: Messages = {
   idleWarning: "It's been quiet for a while, so this conversation will be cleared soon.",
   idleContinue: "Keep going",
   supportStillHere: "Support is still here",
+  restingPageTitle: "Hidamari is resting right now",
+  restingPageBody:
+    "You can't talk with Hidamari at the moment. The people below are there to listen, any time. If you're not safe right now, call 119 or 110.",
   supportStillHereBody: "The conversation was cleared, but the places you can talk to are still here.",
   newConversation: "Start a new conversation",
   offline: "Can't connect right now. Please try sending again in a little while.",
@@ -184,6 +192,8 @@ const en: Messages = {
       "So many people have talked with Hidamari today that it can't reply right now. You'll be able to chat again at 9:00 a.m. Japan time. The contacts under \"Talk to someone\" are there for you right now.",
     resting_crisis:
       "Hidamari can't reply right now. This isn't your fault, and you're not alone. There are people who will listen, and you can reach them under \"Talk to someone\". If you feel you're in danger right now, please don't hesitate to reach out.",
+    paused:
+      "Hidamari is resting right now. The people below are there to listen, any time. If you're not safe right now, call 119 or 110.",
     upstream_unavailable: "Can't connect right now. Please try sending again in a little while.",
     internal: "Can't connect right now. Please try sending again in a little while.",
   },

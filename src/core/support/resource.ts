@@ -200,6 +200,14 @@ export function selectResources(resources: readonly SupportResource[], context: 
     .map((match) => match.id);
 }
 
+/** Every contact for someone's age and language, whatever was flagged: for a resting or paused screen. */
+export function everyContact(
+  resources: readonly SupportResource[],
+  who: { teen: boolean; english: boolean },
+): string[] {
+  return selectResources(resources, { flags: [...CRISIS_CATEGORIES], ...who });
+}
+
 function hostMatches(host: string, domain: string): boolean {
   return host === domain || host.endsWith(`.${domain}`);
 }

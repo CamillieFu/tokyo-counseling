@@ -18,6 +18,8 @@ import {
   SPENT,
   withBudgetPreview,
 } from "@/adapters/mock/budget-preview";
+import { createPolledRuntimeFlags, ssmReader } from "@/adapters/aws/ssm-runtime-flags";
+import { createEnvRuntimeFlags } from "@/adapters/memory/env-runtime-flags";
 import { createMockChatModel } from "@/adapters/mock/mock-chat-model";
 import { createMockWrapUpModel } from "@/adapters/mock/mock-wrap-up-model";
 import { createAnthropicWrapUpModel } from "@/adapters/anthropic/wrap-up-model";
@@ -52,6 +54,8 @@ export interface Root {
   supportForRejected(body: unknown, locale: "ja" | "en"): Support;
   /** Changes must come from Hidamari's own pages (03 §1). */
   isAllowedOrigin(origin: string | null, requestUrl: string): boolean;
+  /** The kill switch (03 §11): the pages show only the contacts. */
+  killSwitchOn(): boolean;
 }
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -143,6 +147,7 @@ export function buildRoot(env: Env): Root {
       redisUrl: Boolean(env.REDIS_URL),
       redisTls: /^(rediss|valkeys):\/\//.test(env.REDIS_URL ?? ""),
       publicOrigin: Boolean(env.PUBLIC_ORIGIN),
+      killSwitchParameter: Boolean(env.KILL_SWITCH_PARAMETER),
     },
   );
 
@@ -178,6 +183,11 @@ export function buildRoot(env: Env): Root {
     fallbackRateLimits: createMemoryRateLimitStore(),
     // The mocks cost nothing, so without a key nothing is ever slowed down.
     spend: preview ? SPENT : (gate ?? { shareUsedToday: () => 0 }),
+    flags: env.KILL_SWITCH_PARAMETER
+      ? createPolledRuntimeFlags(ssmReader(env.KILL_SWITCH_PARAMETER), () =>
+          metrics.count("runtime_flags_read_failed", {}),
+        )
+      : createEnvRuntimeFlags(env.KILL_SWITCH),
     signer,
     supportResources: SUPPORT_RESOURCES,
     libraryVersion: LIBRARY_VERSION,
@@ -203,6 +213,7 @@ export function buildRoot(env: Env): Root {
     supportForRejected: (body, locale) => supportForRejectedRequest(deps, body, locale),
     isAllowedOrigin: (origin, requestUrl) =>
       origin !== null && origin === (env.PUBLIC_ORIGIN || new URL(requestUrl).origin),
+    killSwitchOn: () => deps.flags.killSwitchOn(),
   };
 }
 
