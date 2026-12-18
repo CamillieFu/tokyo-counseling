@@ -37,7 +37,15 @@ async function main(job: string | undefined): Promise<number> {
 main(process.argv[2]).then(
   (code) => process.exit(code),
   (error: unknown) => {
-    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+    // Drizzle wraps the database's own error; the reason is in `cause`.
+    const reasons: string[] = [];
+    for (
+      let current: unknown = error;
+      current;
+      current = current instanceof Error ? current.cause : undefined
+    )
+      reasons.push(current instanceof Error ? current.message : String(current));
+    process.stderr.write(`${reasons.join("\n  caused by: ")}\n`);
     process.exit(1);
   },
 );

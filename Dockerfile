@@ -37,8 +37,9 @@ ENV NODE_ENV=production \
     HOSTNAME=0.0.0.0
 COPY --from=build --chown=node:node /app/.next/standalone ./
 COPY --from=build --chown=node:node /app/.next/static ./.next/static
-COPY --from=build --chown=node:node /app/dist/jobs/run.mjs ./jobs/run.mjs
-COPY --from=build --chown=node:node /app/src/adapters/db/migrations ./jobs/migrations
+# Root-owned: the app can run its jobs and read its migrations, never change them.
+COPY --from=build /app/dist/jobs/run.mjs ./jobs/run.mjs
+COPY --from=build /app/src/adapters/db/migrations ./jobs/migrations
 USER node
 EXPOSE 3000
 # Docker's own check; ECS uses the load balancer's check on the same route.

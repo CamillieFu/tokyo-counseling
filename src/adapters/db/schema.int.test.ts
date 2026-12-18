@@ -1,28 +1,17 @@
 import { randomUUID } from "node:crypto";
-import { resolve } from "node:path";
 import { Client } from "pg";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { migrateDatabase } from "@/adapters/db/client";
+import { MIGRATIONS, TEST_DATABASE_URL } from "@/adapters/db/test-database";
 
 // The schema against a real Postgres (the compose container locally, a service container in CI): the
-// rules the database itself enforces (06 §1), so a bug in the app can't break them.
-
-const url = new URL(process.env.DATABASE_URL ?? "postgres://hidamari:local-only@127.0.0.1:5432/hidamari");
-if (!["127.0.0.1", "localhost", "::1", "[::1]"].includes(url.hostname)) {
-  throw new Error(`Integration tests empty their database; refusing to run against ${url.hostname}`);
-}
-const MIGRATIONS = resolve(import.meta.dirname, "migrations");
+// rules the database itself enforces (06 §1), so a bug in the app can't break them. The database is
+// checked and migrated once, before every test file (test-database.ts).
 
 let db: Client;
 
 beforeAll(async () => {
-  const admin = new Client({ connectionString: url.toString() });
-  await admin.connect();
-  // What the local init script does; CI's service container starts before checkout and can't mount it.
-  await admin.query(`ALTER DATABASE ${admin.database ?? "hidamari"} SET hidamari.env = 'local'`);
-  await admin.end();
-  await migrateDatabase(url.toString(), MIGRATIONS);
-  db = new Client({ connectionString: url.toString() });
+  db = new Client({ connectionString: TEST_DATABASE_URL });
   await db.connect();
 });
 
@@ -31,7 +20,10 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  await db.query("TRUNCATE users, consent_proofs, spend_slots, feedback_daily, usage_counters CASCADE");
+  // Every child of users goes with them (ON DELETE CASCADE).
+  await db.query(
+    "TRUNCATE users, consent_proofs, spend_slots, feedback_daily, feedback_reasons_daily, usage_counters CASCADE",
+  );
 });
 
 async function user(): Promise<string> {
@@ -56,7 +48,7 @@ const step = (userId: string, status = "planned") =>
 
 describe("the migrations", () => {
   it("apply again without changing anything", async () => {
-    await expect(migrateDatabase(url.toString(), MIGRATIONS)).resolves.toBeUndefined();
+    await expect(migrateDatabase(TEST_DATABASE_URL, MIGRATIONS)).resolves.toBeUndefined();
   });
 });
 

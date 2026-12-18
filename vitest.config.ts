@@ -25,6 +25,8 @@ export default defineConfig({
         test: {
           name: "integration",
           include: ["src/**/*.int.test.ts"],
+          // Checks and migrates the test database once, before any file runs.
+          globalSetup: ["src/adapters/db/test-database.ts"],
           environment: "node",
         },
       },
