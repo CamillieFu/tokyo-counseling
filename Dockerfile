@@ -13,14 +13,15 @@ WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN npx -y pnpm@${PNPM_VERSION} install --frozen-lockfile
 
-# ── 2. Build: the Next.js standalone server (a self-contained server.js plus only what it needs) ──
+# ── 2. Build: the Next.js standalone server (a self-contained server.js plus only what it needs), and
+#    the jobs bundle (jobs/run.mjs: migrations and scheduled jobs, run from this same image) ──
 FROM ${NODE_IMAGE} AS build
 ARG PNPM_VERSION
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-RUN npx -y pnpm@${PNPM_VERSION} build
+RUN npx -y pnpm@${PNPM_VERSION} build && npx -y pnpm@${PNPM_VERSION} build:jobs
 
 # ── 3. Runtime: just the standalone output, run as an unprivileged user ──
 FROM ${NODE_IMAGE} AS runtime
@@ -36,6 +37,9 @@ ENV NODE_ENV=production \
     HOSTNAME=0.0.0.0
 COPY --from=build --chown=node:node /app/.next/standalone ./
 COPY --from=build --chown=node:node /app/.next/static ./.next/static
+# Root-owned: the app can run its jobs and read its migrations, never change them.
+COPY --from=build /app/dist/jobs/run.mjs ./jobs/run.mjs
+COPY --from=build /app/src/adapters/db/migrations ./jobs/migrations
 USER node
 EXPOSE 3000
 # Docker's own check; ECS uses the load balancer's check on the same route.

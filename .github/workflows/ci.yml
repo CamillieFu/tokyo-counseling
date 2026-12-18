@@ -58,9 +58,23 @@ jobs:
         run: node --test "scripts/**/*.test.mjs"
 
   integration:
-    # Adapters against real services (05 §6): the Valkey rate-limit script, the same image as compose.
+    # Adapters against real services (05 §6): the Valkey rate-limit script and the Postgres schema,
+    # the same images as compose.
     runs-on: ubuntu-latest
     services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: hidamari
+          POSTGRES_USER: hidamari
+          POSTGRES_PASSWORD: local-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U hidamari -d hidamari"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
       valkey:
         image: valkey/valkey:8-alpine
         ports:
@@ -72,6 +86,9 @@ jobs:
           --health-retries 10
     env:
       REDIS_URL: redis://127.0.0.1:6379
+      DATABASE_URL: postgres://hidamari:local-only@127.0.0.1:5432/hidamari
+      # The service container is throwaway: the tests may mark it local themselves.
+      HIDAMARI_INTEGRATION_DB: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -150,6 +167,8 @@ jobs:
             --data '{"messages":[{"role":"user","content":"最近ちょっと疲れてて"}],"locale":"ja"}' \
             | tee turn.ndjson
           grep -q '"type":"done"' turn.ndjson
+          # The jobs bundle is in the image too (06 §1).
+          docker exec app node jobs/run.mjs --help
           # Runs as the unprivileged user, not root.
           test "$(docker exec app id -u)" != "0"
           # No package managers in the runtime image.

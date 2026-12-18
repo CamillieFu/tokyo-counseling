@@ -7,7 +7,7 @@ The same image runs locally and in production. Locally, missing credentials fall
 
 ## Decision
 - The composition root reads `HIDAMARI_ENV` at startup. **Only `local`, set by `docker-compose.yml`, allows fallbacks.** Missing or unknown values are treated as production, and the app refuses to start if any fallback is configured or a production value is missing.
-- **A second, independent guard in the database:** a trigger rejects test-sign-in identities unless the database itself is marked `local` (set only by the docker-compose database init). It's an unconditional migration, so it can't be skipped by a production-only migration step.
+- **A second, independent guard in the database:** a trigger rejects test-sign-in identities unless the database itself is marked `local` (set by the docker-compose database init, or by the integration tests on a throwaway CI database that opts in with `HIDAMARI_INTEGRATION_DB=1`). It's an unconditional migration, so it can't be skipped by a production-only migration step.
 
 ## Consequences
 - A wrong environment variable fails loudly at startup instead of quietly weakening production.
