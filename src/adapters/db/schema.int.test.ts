@@ -20,10 +20,8 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  // Every child of users goes with them (ON DELETE CASCADE).
-  await db.query(
-    "TRUNCATE users, consent_proofs, spend_slots, feedback_daily, feedback_reasons_daily, usage_counters CASCADE",
-  );
+  // Its own tables only; every child of users goes with them (ON DELETE CASCADE).
+  await db.query("TRUNCATE users, consent_proofs CASCADE");
 });
 
 async function user(): Promise<string> {

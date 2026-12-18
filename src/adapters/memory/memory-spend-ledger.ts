@@ -44,6 +44,7 @@ export function createMemorySpendLedger(): SpendLedger {
       add(byConversation, reserve.conversationId, reserve.usd);
       if (reserve.networkKey !== null) add(byNetwork, reserve.networkKey, reserve.usd);
     },
+    capacity: () => 1,
     reserveToday(now, who) {
       roll(now);
       return {

@@ -27,6 +27,9 @@ export default defineConfig({
           include: ["src/**/*.int.test.ts"],
           // Checks and migrates the test database once, before any file runs.
           globalSetup: ["src/adapters/db/test-database.ts"],
+          // The files share one database (and one Valkey): run them one at a time, so one file's
+          // cleanup never empties another's tables mid-test.
+          fileParallelism: false,
           environment: "node",
         },
       },
@@ -54,7 +57,7 @@ export default defineConfig({
         "proxy.ts",
         "src/adapters/anthropic/**",
         "src/adapters/valkey/**",
-        "src/adapters/db/spend-ledger*",
+        "src/adapters/db/leased-spend-ledger.ts",
       ],
       exclude: ["**/*.test.ts", "**/*.int.test.ts"],
       thresholds: { lines: 90, branches: 90, functions: 90, statements: 90 },

@@ -4,7 +4,14 @@ import { Pool } from "pg";
 import * as schema from "@/adapters/db/schema";
 
 export function connectDatabase(url: string) {
-  const pool = new Pool({ connectionString: url, max: 10 });
+  // Bounded waits: a hung database must fail a call (and count), never stall the spend lease.
+  const pool = new Pool({
+    connectionString: url,
+    max: 10,
+    connectionTimeoutMillis: 3_000,
+    statement_timeout: 5_000,
+    query_timeout: 6_000,
+  });
   return { db: drizzle(pool, { schema }), pool };
 }
 
