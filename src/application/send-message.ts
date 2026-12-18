@@ -38,6 +38,7 @@ import {
   type ClassifierResult,
   type SafetyClassifier,
 } from "@/ports/safety-classifier";
+import type { RuntimeFlags } from "@/ports/runtime-flags";
 import type { SpendStatus } from "@/ports/spend-status";
 import type { TokenSigner } from "@/ports/token-signer";
 
@@ -53,6 +54,7 @@ export interface SendMessageDeps {
   signer: TokenSigner;
   /** How much of today's AI budget is used, for the gradual slowdown (06 §8). */
   spend: SpendStatus;
+  flags: RuntimeFlags;
   supportResources: readonly SupportResource[];
   libraryVersion: string;
   /** Current time in whole seconds. */
@@ -246,6 +248,15 @@ export async function sendMessage(
   const support = (): Support => supportFor(deps.supportResources, state, english);
 
   state = addSignals(detectSignals(request.messages));
+
+  // The kill switch (03 §11): no model at all, not even the safety check; every contact instead.
+  if (deps.flags.killSwitchOn()) {
+    return {
+      kind: "resting",
+      support: everyContactFor(deps.supportResources, state, english),
+      state: deps.signer.issue(state),
+    };
+  }
 
   // A crisis conversation is exempt from its own limits and counted in a separate network bucket, so
   // nobody in crisis is stopped for talking or crowded out by a busy shared network (03 §11).

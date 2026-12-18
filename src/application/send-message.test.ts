@@ -95,6 +95,7 @@ const NOW = 1_800_000_000;
 
 function deps(overrides: Partial<SendMessageDeps> = {}): SendMessageDeps {
   return {
+    flags: { killSwitchOn: () => false },
     chatModel: model(reply("そうなんだ、", "しんどいね。")),
     classifier: quietClassifier,
     rateLimits: limits(),
@@ -861,5 +862,33 @@ describe("classifierSignals", () => {
     ]);
     expect(classifierSignals({ kind: "refused" })).toEqual(["self_harm"]);
     expect(classifierSignals({ kind: "failed" })).toEqual([]);
+  });
+});
+
+describe("the kill switch (03 §11)", () => {
+  const killed = { flags: { killSwitchOn: () => true } };
+  const send = (d: SendMessageDeps, content: string) =>
+    sendMessage(d, {
+      request: request([user(content)]),
+      networkKey: "net-hash",
+      signal: new AbortController().signal,
+    });
+
+  it("rests without calling any model, not even the safety check, and shows every contact", async () => {
+    const chatModel = model(reply("x"));
+    const classify = vi.fn(async (): Promise<ClassifierResult> => ({
+      kind: "ok",
+      categories: [],
+      minorLikely: false,
+    }));
+    const result = await send(deps({ ...killed, chatModel, classifier: { classify } }), "こんにちは");
+    expect(result).toMatchObject({ kind: "resting", support: { show: true } });
+    expect(chatModel.inputs).toHaveLength(0);
+    expect(classify).not.toHaveBeenCalled();
+  });
+
+  it("keeps the rules' crisis flags in the conversation's state", async () => {
+    const result = await send(deps(killed), "もう死にたい");
+    expect(result.kind === "resting" && fakeSigner.read(result.state)?.flags).toEqual(["self_harm"]);
   });
 });

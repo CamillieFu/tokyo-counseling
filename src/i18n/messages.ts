@@ -55,6 +55,9 @@ const ja = {
   idleWarning: "しばらく操作がないので、もうすぐこの会話を消します。",
   idleContinue: "続ける",
   supportStillHere: "サポートはここにあります",
+  restingPageTitle: "陽だまりは、いまお休みしています",
+  restingPageBody:
+    "いまは陽だまりとお話しできません。話を聞いてくれる人たちには、いつでも連絡できます。いま危ないと感じたら、119か110に電話してください。",
   supportStillHereBody: "会話は消えましたが、話せる場所はここにあります。",
   newConversation: "新しく話しはじめる",
   offline: "いまうまくつながりません。少ししてから、もう一度送ってみてください。",
@@ -167,6 +170,9 @@ const en: Messages = {
   idleWarning: "It's been quiet for a while, so this conversation will be cleared soon.",
   idleContinue: "Keep going",
   supportStillHere: "Support is still here",
+  restingPageTitle: "Hidamari is resting right now",
+  restingPageBody:
+    "You can't talk with Hidamari at the moment. The people below are there to listen, any time. If you're not safe right now, call 119 or 110.",
   supportStillHereBody: "The conversation was cleared, but the places you can talk to are still here.",
   newConversation: "Start a new conversation",
   offline: "Can't connect right now. Please try sending again in a little while.",

@@ -7,6 +7,7 @@ import { NETWORK_LIMITS, WRAP_UP_LIMITS } from "@/core/limits/rate-limits";
 import { isOngoing, mergeSignals } from "@/core/conversation/state";
 import { admissionFor } from "@/core/spend/budget";
 import type { RateLimitStore } from "@/ports/rate-limit-store";
+import type { RuntimeFlags } from "@/ports/runtime-flags";
 import type { SpendStatus } from "@/ports/spend-status";
 import type { TokenSigner } from "@/ports/token-signer";
 import type { WrapUpModel } from "@/ports/wrap-up-model";
@@ -20,6 +21,7 @@ export interface WrapUpDeps {
   fallbackRateLimits: RateLimitStore;
   signer: TokenSigner;
   spend: SpendStatus;
+  flags: RuntimeFlags;
   /** Current time in whole seconds. */
   now: () => number;
 }
@@ -57,6 +59,8 @@ export async function wrapUp(deps: WrapUpDeps, input: WrapUpInput): Promise<Wrap
     resourceIds: [],
     now,
   });
+
+  if (deps.flags.killSwitchOn()) return { kind: "resting" };
 
   const checks = [{ key: `wrap:${state.cid}`, windows: WRAP_UP_LIMITS }];
   if (input.networkKey !== null) checks.push({ key: `net:${input.networkKey}`, windows: NETWORK_LIMITS });

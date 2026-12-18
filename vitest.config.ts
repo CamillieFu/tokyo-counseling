@@ -41,6 +41,7 @@ export default defineConfig({
         "src/adapters/local-key/**",
         "src/adapters/crypto/**",
         "src/adapters/memory/**",
+        "src/adapters/aws/**",
         "src/adapters/mock/**",
         "src/composition/**",
         "src/i18n/**",

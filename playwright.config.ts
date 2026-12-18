@@ -3,13 +3,19 @@ import { defineConfig, devices } from "@playwright/test";
 
 // End-to-end tests (05 §11, 06 §12): the production server, built and started fresh, in real mobile
 // Chrome and Safari (WebKit), with the scripted mock model. Port 3100, so a dev server on 3000 is never
-// reused by mistake. More servers pretend the day's budget is spent (HIDAMARI_BUDGET_PREVIEW), for the
-// resting screens: one with the crisis reserve spent too, one with only the shared budget spent.
+// reused by mistake. More servers run the same build in other states: the day's budget spent
+// (HIDAMARI_BUDGET_PREVIEW, with and without the crisis reserve), and the kill switch on.
 
 const PORT = 3100;
-const PREVIEWS = [
-  { preview: "all", port: 3101, spec: "resting.spec.ts" },
-  { preview: "shared", port: 3102, spec: "resting-shared.spec.ts" },
+const VARIANTS = [
+  { name: "resting-all", port: 3101, spec: "resting.spec.ts", env: { HIDAMARI_BUDGET_PREVIEW: "all" } },
+  {
+    name: "resting-shared",
+    port: 3102,
+    spec: "resting-shared.spec.ts",
+    env: { HIDAMARI_BUDGET_PREVIEW: "shared" },
+  },
+  { name: "kill-switch", port: 3103, spec: "kill-switch.spec.ts", env: { KILL_SWITCH: "static" } },
 ] as const;
 const PHONES = { chrome: devices["Pixel 7"], safari: devices["iPhone 14"] };
 const key = () => randomBytes(32).toString("base64");
@@ -42,17 +48,17 @@ export default defineConfig({
     ...Object.entries(PHONES).map(([phone, device]) => ({
       name: `mobile-${phone}`,
       use: device,
-      testIgnore: PREVIEWS.map(({ spec }) => spec),
+      testIgnore: VARIANTS.map(({ spec }) => spec),
     })),
-    ...PREVIEWS.flatMap(({ preview, port, spec }) =>
+    ...VARIANTS.flatMap(({ name, port, spec }) =>
       Object.entries(PHONES).map(([phone, device]) => ({
-        name: `resting-${preview}-${phone}`,
+        name: `${name}-${phone}`,
         testMatch: spec,
         use: { ...device, baseURL: `http://localhost:${port}` },
       })),
     ),
   ],
-  // Started in order: the first builds, the preview servers reuse that build.
+  // Started in order: the first builds, the variant servers reuse that build.
   webServer: [
     {
       // The standalone server, as the image runs it (its static files are copied in, as the Dockerfile does).
@@ -62,12 +68,12 @@ export default defineConfig({
       timeout: 240_000,
       env: serverEnv(PORT),
     },
-    ...PREVIEWS.map(({ preview, port }) => ({
+    ...VARIANTS.map(({ port, env }) => ({
       command: "node .next/standalone/server.js",
       url: `http://localhost:${port}/api/health`,
       reuseExistingServer: false,
       timeout: 60_000,
-      env: { ...serverEnv(port), HIDAMARI_BUDGET_PREVIEW: preview },
+      env: { ...serverEnv(port), ...env },
     })),
   ],
 });
