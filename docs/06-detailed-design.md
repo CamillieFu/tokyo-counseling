@@ -589,7 +589,7 @@ Coverage gate: 90% lines and branches on `src/core/**`, `src/application/**`, `s
 | A13 unsafe notes | method in a note → 422; `avoid` forces `careful` on POST and PATCH (and DB check) | integration |
 | Startup guards | `HIDAMARI_ENV` missing, unknown or `production` with the mock model, local key, test sign-in or memory limits → throws; `local` → allowed; a `dev` identity is rejected by the trigger unless the database is marked `local`; missing local keys → "run `pnpm setup:local`" | unit + integration |
 | Logging | a sentinel message never appears in any log line from any route **or job**, including ones that throw and uncaught errors | integration |
-| Architecture | the dependency rules in 05 §6 (core imports only zod; client code never imports `node:crypto`, adapters or the composition root; middleware never imports the composition root) | lint (`architecture` CI job) |
+| Architecture | the dependency rules in 05 §6 (core imports only zod; client code never imports `node:crypto`, adapters or the composition root; the proxy never imports the composition root) | lint (`architecture` CI job) |
 | Composition root | importing the root twice returns the same instance; only one spend slot is leased per process; `SIGTERM` checkpoints and releases the slot | unit + integration |
 | Image | the built image starts the web server and runs `node jobs/run.mjs --help`; jobs config rejects Anthropic and OAuth secrets being required | CI `image` job + unit |
 | CSP and headers | headers present with a nonce; no third-party origins | e2e |

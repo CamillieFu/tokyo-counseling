@@ -14,8 +14,8 @@ export function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     {
-      // Pages only: not the API, static files or prefetches.
-      source: "/((?!api|_next/static|_next/image|icon.svg|apple-icon.png).*)",
+      // Everything but static files and prefetches; a 404 under any path still gets the policy.
+      source: "/((?!_next/static/|_next/image/|icon\\.svg$|apple-icon\\.png$).*)",
       missing: [
         { type: "header", key: "next-router-prefetch" },
         { type: "header", key: "purpose", value: "prefetch" },

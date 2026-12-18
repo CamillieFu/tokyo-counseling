@@ -1,3 +1,4 @@
+import "@/core/contracts/browser-parsing";
 import {
   errorBodySchema,
   wrapUpResponseSchema,

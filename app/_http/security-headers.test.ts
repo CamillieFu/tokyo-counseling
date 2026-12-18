@@ -10,6 +10,10 @@ describe("the content security policy", () => {
     expect(policy.get("script-src")).toBe("script-src 'self' 'nonce-abc' 'strict-dynamic'");
   });
 
+  it("lets a same-origin service worker register despite 'strict-dynamic'", () => {
+    expect(policy.get("worker-src")).toBe("worker-src 'self'");
+  });
+
   it("allows nothing from another origin, and can't be framed", () => {
     expect(policy.get("default-src")).toBe("default-src 'self'");
     expect(policy.get("object-src")).toBe("object-src 'none'");
@@ -31,8 +35,9 @@ describe("the content security policy", () => {
 });
 
 describe("the nonce", () => {
-  it("is new every time", () => {
+  it("is new every time, and carries 128 random bits", () => {
     expect(newNonce()).not.toBe(newNonce());
+    expect(atob(newNonce())).toHaveLength(16);
   });
 });
 
