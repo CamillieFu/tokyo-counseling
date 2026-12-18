@@ -23,7 +23,11 @@ export interface SlotStore {
   release(lease: Lease, holder: string, spentUsd: number): Promise<void>;
 }
 
+/** How often the ledger looks after its lease: quick to retry, renewing every RENEW_MS. */
+export const TICK_MS = 10_000;
 export const RENEW_MS = 60_000;
+/** A lease the database last confirmed longer ago than this may have expired there (it holds 120 s). */
+export const LEASE_TRUST_MS = 90_000;
 export const CHECKPOINT_EVERY = 10;
 /** Without a lease the database may be down: a tenth of D, so a long outage can't spend a full day. */
 export const UNLEASED_CAPACITY = 0.1;
@@ -31,9 +35,9 @@ export const UNLEASED_CAPACITY = 0.1;
 const utcDay = (now: Date) => now.toISOString().slice(0, 10);
 
 export interface LeasedSpendLedger extends SpendLedger {
-  /** Leases a slot (or renews the one it has); run now and every minute. */
+  /** Leases a slot, renews the one it has, or saves what's pending: run every TICK_MS. */
   tick(): Promise<void>;
-  /** Saves and releases the slot, on shutdown. */
+  /** Saves and releases the slot, on shutdown; afterwards it never leases again. */
   stop(): Promise<void>;
 }
 
@@ -50,45 +54,62 @@ export function createLeasedSpendLedger(input: {
   // The reserve's caps stay per task, in memory, as before; the lease counts the day's total.
   const reserves = createMemorySpendLedger();
   let lease: Lease | null = null;
-  /** Spent while holding the lease, on its day. */
-  let leaseSpent = 0;
-  /** Spent today before a lease was found (at a tenth of D); it joins the slot once leased. */
-  let unleased = { day: "", usd: 0 };
+  /** When the database last confirmed the lease (leased or renewed). */
+  let confirmedAt = 0;
+  /** Spend not yet written to any slot, for its day: never dropped, written to whichever slot comes next. */
+  let pending = { day: "", usd: 0 };
   let allHeld = false;
+  let stopped = false;
   let records = 0;
-
-  const leaseFor = (time: Date) => (lease?.day === utcDay(time) ? lease : null);
-  const slotTotal = (held: Lease) => held.spentUsd + leaseSpent;
-  const total = (time: Date) => {
-    const held = leaseFor(time);
-    return (held ? slotTotal(held) : 0) + (unleased.day === utcDay(time) ? unleased.usd : 0);
+  let running: Promise<void> | null = null;
+  /** Every write to the store, in order: a checkpoint and a tick never count the same spend twice. */
+  let writes: Promise<void> = Promise.resolve();
+  const serially = (job: () => Promise<void>) => {
+    writes = writes.then(job).catch(onError);
+    return writes;
   };
 
-  const tick = async () => {
+  /** The lease, only while the database is known to still hold it for today. */
+  const trusted = (time: Date) =>
+    lease && lease.day === utcDay(time) && time.getTime() - confirmedAt < LEASE_TRUST_MS ? lease : null;
+  const pendingFor = (day: string) => (pending.day === day ? pending.usd : 0);
+  const total = (time: Date) => (trusted(time)?.spentUsd ?? 0) + pendingFor(utcDay(time));
+
+  /** Writes what's pending into the slot; only what was written leaves `pending`. */
+  const flush = async (held: Lease, write: (usd: number) => Promise<void>) => {
+    const usd = pendingFor(held.day);
+    await write(held.spentUsd + usd);
+    held.spentUsd += usd;
+    if (pending.day === held.day) pending = { day: held.day, usd: pending.usd - usd };
+  };
+
+  const once = async () => {
+    if (stopped) return;
     const time = now();
+    const day = utcDay(time);
     try {
-      const current = leaseFor(time);
-      if (current && (await store.renew(current, holder))) {
-        await store.save(current, holder, slotTotal(current));
-        return;
-      }
-      if (lease && !current) {
+      if (lease && lease.day !== day) {
         // A new UTC day: yesterday's slot goes back with its final spend.
         const ended = lease;
         lease = null;
-        await store.release(ended, holder, slotTotal(ended));
+        await flush(ended, (usd) => store.release(ended, holder, usd));
       }
-      lease = null;
-      leaseSpent = 0;
-      const day = utcDay(time);
+      if (lease) {
+        if (time.getTime() - confirmedAt < RENEW_MS)
+          return flush(lease, (usd) => store.save(lease as Lease, holder, usd));
+        if (await store.renew(lease, holder)) {
+          confirmedAt = time.getTime();
+          return flush(lease, (usd) => store.save(lease as Lease, holder, usd));
+        }
+        // Lost (expired and taken): what wasn't written stays pending, for the next slot.
+        lease = null;
+      }
       const leased = await store.lease(day, slots, holder);
       allHeld = leased === null;
-      if (leased) {
-        lease = leased;
-        if (unleased.day === day) leaseSpent = unleased.usd;
-        unleased = { day: "", usd: 0 };
-        await store.save(leased, holder, slotTotal(leased));
-      }
+      if (!leased) return;
+      lease = leased;
+      confirmedAt = time.getTime();
+      await flush(leased, (usd) => store.save(leased, holder, usd));
     } catch (error) {
       allHeld = false;
       onError(error);
@@ -100,26 +121,33 @@ export function createLeasedSpendLedger(input: {
     reserveToday: (time, who) => reserves.reserveToday(time, who),
     record(usd, time, reserve) {
       reserves.record(usd, time, reserve);
-      const held = leaseFor(time);
-      if (held) {
-        leaseSpent += usd;
-        records += 1;
-        if (records % CHECKPOINT_EVERY === 0) store.save(held, holder, slotTotal(held)).catch(onError);
-        return;
-      }
       const day = utcDay(time);
-      unleased = { day, usd: (unleased.day === day ? unleased.usd : 0) + usd };
+      pending = { day, usd: pendingFor(day) + usd };
+      records += 1;
+      const held = trusted(time);
+      if (held && records % CHECKPOINT_EVERY === 0) {
+        void serially(() => flush(held, (sum) => store.save(held, holder, sum)));
+      }
     },
     capacity(time) {
-      if (leaseFor(time)) return 1;
+      if (stopped) return 0;
+      if (trusted(time)) return 1;
       return allHeld ? 0 : UNLEASED_CAPACITY;
     },
-    tick,
+    tick() {
+      // One at a time: a slow database can't make two ticks lease two slots.
+      running ??= serially(once).finally(() => {
+        running = null;
+      });
+      return running;
+    },
     async stop() {
-      const held = lease;
-      if (!held) return;
-      lease = null;
-      await store.release(held, holder, slotTotal(held));
+      stopped = true;
+      await serially(async () => {
+        const held = lease;
+        lease = null;
+        if (held) await flush(held, (usd) => store.release(held, holder, usd));
+      });
     },
   };
 }

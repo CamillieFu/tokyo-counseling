@@ -27,6 +27,13 @@ describe("the spend slots in Postgres", () => {
     expect(rows[0].n).toBe(2);
   });
 
+  it("gives tasks leasing at the same moment different slots, never the same one", async () => {
+    const leases = await Promise.all(["a", "b", "c", "d"].map((task) => store.lease(DAY, 3, `task-${task}`)));
+    const slots = leases.flatMap((lease) => (lease ? [lease.slot] : []));
+    expect(slots.sort()).toEqual([0, 1, 2]);
+    expect(leases.filter((lease) => lease === null)).toHaveLength(1);
+  });
+
   it("hands a released slot on with its spend, so a restart inherits it", async () => {
     const lease = await store.lease(DAY, 1, "task-a");
     if (!lease) throw new Error("no lease");

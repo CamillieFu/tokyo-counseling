@@ -21,7 +21,8 @@ import {
 import { createPolledRuntimeFlags, ssmReader } from "@/adapters/aws/ssm-runtime-flags";
 import { createEnvRuntimeFlags } from "@/adapters/memory/env-runtime-flags";
 import { connectDatabase } from "@/adapters/db/client";
-import { createLeasedSpendLedger, RENEW_MS, type LeasedSpendLedger } from "@/adapters/db/leased-spend-ledger";
+import { createLeasedSpendLedger, TICK_MS, type LeasedSpendLedger } from "@/adapters/db/leased-spend-ledger";
+import { pausedWhenNoSlot } from "@/composition/no-slot";
 import { createPostgresSlotStore } from "@/adapters/db/postgres-slot-store";
 import { createMockChatModel } from "@/adapters/mock/mock-chat-model";
 import { createMockWrapUpModel } from "@/adapters/mock/mock-wrap-up-model";
@@ -64,7 +65,7 @@ export interface Root {
   shutdown(): Promise<void>;
 }
 
-/** The daily spend slot (06 §8), leased now and renewed every minute for this process's life. */
+/** The daily spend slot (06 §8), leased now and looked after every TICK_MS for this process's life. */
 function startLeasedLedger(url: string, slots: number, metrics: Metrics): LeasedSpendLedger {
   const ledger = createLeasedSpendLedger({
     store: createPostgresSlotStore(connectDatabase(url).db),
@@ -73,7 +74,7 @@ function startLeasedLedger(url: string, slots: number, metrics: Metrics): Leased
     onError: () => metrics.count("spend_ledger_failure", {}),
   });
   void ledger.tick();
-  setInterval(() => void ledger.tick(), RENEW_MS).unref();
+  setInterval(() => void ledger.tick(), TICK_MS).unref();
   return ledger;
 }
 
@@ -210,10 +211,7 @@ export function buildRoot(env: Env): Root {
     // The mocks cost nothing, so without a key nothing is ever slowed down.
     spend: preview ? SPENT : (gate ?? { shareUsedToday: () => 0 }),
     metrics,
-    flags: {
-      // Every slot held by other tasks means this one may spend nothing: the same contacts-only page.
-      killSwitchOn: () => killSwitch.killSwitchOn() || ledger.capacity(new Date()) === 0,
-    },
+    flags: pausedWhenNoSlot(killSwitch, ledger),
     signer,
     supportResources: SUPPORT_RESOURCES,
     libraryVersion: LIBRARY_VERSION,

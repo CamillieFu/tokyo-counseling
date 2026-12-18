@@ -398,3 +398,19 @@ describe("GatedAnthropic: rate and concurrency", () => {
     await expect(gate.stream(params, { ...opts("crisis", "c19"), maxRetries: 1 })).resolves.toBeDefined();
   });
 });
+
+describe("GatedAnthropic: the ledger's capacity (06 §8)", () => {
+  const withCapacity = (capacity: number, spent: number) => {
+    const ledger = { ...createMemorySpendLedger(), capacity: () => capacity };
+    if (spent > 0) ledger.record(spent, NOW);
+    return createGatedAnthropic(fakeCalls(), limits, ledger, () => NOW);
+  };
+
+  it("scales the day's budget by it: the same spend is ten times the share at a tenth of D", () => {
+    expect(withCapacity(0.1, 0.05).shareUsedToday()).toBeCloseTo((10 * 0.05) / SHARED);
+  });
+
+  it("with no capacity at all (every slot held), counts the budget as fully used", () => {
+    expect(withCapacity(0, 0).shareUsedToday()).toBe(1);
+  });
+});
