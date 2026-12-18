@@ -12,6 +12,7 @@ import { connectValkey } from "@/adapters/valkey/client";
 import { createValkeyRateLimitStore } from "@/adapters/valkey/valkey-rate-limit-store";
 import { createMemorySpendLedger } from "@/adapters/memory/memory-spend-ledger";
 import { createStdoutMetrics } from "@/adapters/observability/stdout-metrics";
+import { parseBudgetPreview, SPENT, withBudgetPreview } from "@/adapters/mock/budget-preview";
 import { createMockChatModel } from "@/adapters/mock/mock-chat-model";
 import { createMockWrapUpModel } from "@/adapters/mock/mock-wrap-up-model";
 import { createAnthropicWrapUpModel } from "@/adapters/anthropic/wrap-up-model";
@@ -96,6 +97,7 @@ function requireValue(env: Env, name: string): string {
 
 export function buildRoot(env: Env): Root {
   const environment = resolveEnvironment(env.HIDAMARI_ENV);
+  const preview = parseBudgetPreview(env.HIDAMARI_BUDGET_PREVIEW);
   // Real Claude only with a key; without one (the usual local run) the scripted mocks stand in.
   const claude = env.ANTHROPIC_API_KEY
     ? anthropicCalls(new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, baseURL: ANTHROPIC_BASE_URL }))
@@ -124,6 +126,7 @@ export function buildRoot(env: Env): Root {
       classifier: claude ? "anthropic" : "mock",
       keyProvider: "local",
       devSignIn: env.HIDAMARI_DEV_LOGIN === "1",
+      budgetPreview: preview !== null,
       rateLimitStore: env.REDIS_URL ? "valkey" : "memory",
       spendLedger: "memory", // the Postgres ledger comes with the database (phase 2)
     },
@@ -145,10 +148,11 @@ export function buildRoot(env: Env): Root {
 
   const signer = createHmacTokenSigner(parseSigningKeys(requireValue(env, "TOKEN_SIGNING_KEYS")));
   const networkKey = createNetworkKeyer(Buffer.from(requireValue(env, "RATE_LIMIT_HASH_KEY"), "base64"));
+  const chatModel = gate
+    ? createAnthropicChatModel({ calls: gate, model: env.CHAT_MODEL || DEFAULT_CHAT_MODEL, metrics })
+    : createMockChatModel();
   const deps = {
-    chatModel: gate
-      ? createAnthropicChatModel({ calls: gate, model: env.CHAT_MODEL || DEFAULT_CHAT_MODEL, metrics })
-      : createMockChatModel(),
+    chatModel: preview ? withBudgetPreview(chatModel, preview) : chatModel,
     wrapUpModel: gate
       ? createAnthropicWrapUpModel({ calls: gate, model: env.CHAT_MODEL || DEFAULT_CHAT_MODEL, metrics })
       : createMockWrapUpModel(),
@@ -166,7 +170,7 @@ export function buildRoot(env: Env): Root {
       : createMemoryRateLimitStore(),
     fallbackRateLimits: createMemoryRateLimitStore(),
     // The mocks cost nothing, so without a key nothing is ever slowed down.
-    spend: gate ?? { shareUsedToday: () => 0 },
+    spend: preview ? SPENT : (gate ?? { shareUsedToday: () => 0 }),
     signer,
     supportResources: SUPPORT_RESOURCES,
     libraryVersion: LIBRARY_VERSION,

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ChatEvent } from "@/core/contracts/chat";
 import {
+  noticeInChat,
   EMPTY_CONVERSATION,
   bannerLines,
   historyFor,
@@ -426,5 +427,19 @@ describe("historyFor", () => {
     expect(history.length).toBeLessThanOrEqual(100);
     expect(history[0]?.role).toBe("user");
     expect(history.at(-1)).toEqual({ role: "user", content: "new" });
+  });
+});
+
+describe("where the crisis 'resting' note goes", () => {
+  const card = { show: true, resourceIds: ["emergency-119"] };
+
+  it("inside the conversation, above the card, when someone in crisis can't get a reply", () => {
+    expect(noticeInChat({ error: "resting_crisis", support: card })).toBe(true);
+  });
+
+  it("in the banner otherwise", () => {
+    expect(noticeInChat({ error: "resting", support: card })).toBe(false);
+    expect(noticeInChat({ error: "resting_crisis", support: { show: false, resourceIds: [] } })).toBe(false);
+    expect(noticeInChat({ error: "offline", support: card })).toBe(false);
   });
 });

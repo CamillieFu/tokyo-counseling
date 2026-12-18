@@ -12,6 +12,7 @@ const productionAdapters: AdapterSelection = {
   classifier: "anthropic",
   keyProvider: "kms",
   devSignIn: false,
+  budgetPreview: false,
   rateLimitStore: "valkey",
   spendLedger: "postgres",
 };
@@ -47,6 +48,7 @@ describe("assertSafeForEnvironment in production", () => {
     ["the mock safety classifier", { classifier: "mock" }],
     ["the local key provider", { keyProvider: "local" }],
     ["the test sign-in", { devSignIn: true }],
+    ["the budget preview", { budgetPreview: true }],
     ["in-memory rate limits", { rateLimitStore: "memory", spendLedger: "memory" }],
   ])("refuses to start with %s", (_name, override) => {
     expect(() =>
@@ -75,6 +77,7 @@ describe("assertSafeForEnvironment in production", () => {
           classifier: "mock",
           keyProvider: "local",
           devSignIn: true,
+          budgetPreview: true,
           rateLimitStore: "memory",
           spendLedger: "memory",
         },
@@ -82,7 +85,7 @@ describe("assertSafeForEnvironment in production", () => {
       ),
     );
     expect(error).toBeInstanceOf(ConfigurationError);
-    expect((error as ConfigurationError).problems).toHaveLength(10);
+    expect((error as ConfigurationError).problems).toHaveLength(11);
   });
 });
 
@@ -96,6 +99,7 @@ describe("assertSafeForEnvironment locally", () => {
           classifier: "mock",
           keyProvider: "local",
           devSignIn: true,
+          budgetPreview: true,
           rateLimitStore: "memory",
           spendLedger: "memory",
         },
