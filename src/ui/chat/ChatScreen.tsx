@@ -194,6 +194,11 @@ function ChatSession({ contacts, alwaysShown }: ChatScreenProps) {
     .map((line) => bannerText(line, text))
     .join(text.sentenceSeparator);
   const inChat = noticeInChat(conversation);
+  const noticeRef = useRef<HTMLParagraphElement>(null);
+  // The note, not the bottom of a tall card below it, is what to read first (the list scrolls to the end).
+  useEffect(() => {
+    if (inChat) noticeRef.current?.scrollIntoView({ block: "start" });
+  }, [inChat]);
   const offerSupport =
     conversation.error === "offline" ||
     conversation.error === "internal" ||
@@ -277,7 +282,7 @@ function ChatSession({ contacts, alwaysShown }: ChatScreenProps) {
               </section>
             ) : null}
             {inChat ? (
-              <p className={styles.chatNotice} role="alert">
+              <p ref={noticeRef} className={styles.chatNotice} role="alert">
                 {notice}
               </p>
             ) : null}

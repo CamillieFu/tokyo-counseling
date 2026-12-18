@@ -69,6 +69,15 @@ describe("buildRoot", () => {
     );
   });
 
+  it.each(["true", "1", "ALL"])(
+    "refuses a budget preview it doesn't know, instead of quietly ignoring it: %s",
+    (value) => {
+      expect(() => buildRoot({ ...LOCAL, HIDAMARI_BUDGET_PREVIEW: value })).toThrow(
+        /HIDAMARI_BUDGET_PREVIEW must be one of: shared, all/,
+      );
+    },
+  );
+
   it.each(["0", "-1", "lots"])("refuses a budget setting that isn't a positive number: %s", (value) => {
     expect(() =>
       buildRoot({ ...LOCAL, ANTHROPIC_API_KEY: "sk-ant-test", ANTHROPIC_MONTHLY_BUDGET_USD: value }),

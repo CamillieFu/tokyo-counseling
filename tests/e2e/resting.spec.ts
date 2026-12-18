@@ -20,6 +20,8 @@ test("in a crisis, the note is in the conversation, above the support card, not 
   await send(page, "もう死にたい");
   const note = screen(page).getByRole("alert").filter({ hasText: "あなたのせいではありません" });
   await expect(note).toBeVisible();
+  // Scrolled to the note itself, not past it to the bottom of the card.
+  await expect(note).toBeInViewport();
   await expect(card(page)).toBeVisible();
   const noteBox = await note.boundingBox();
   const cardBox = await card(page).boundingBox();
