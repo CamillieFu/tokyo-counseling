@@ -1,0 +1,9 @@
+# Used by the arm64 image scan only (ci.yml). Alpine has published busybox 1.37.0-r35 for x86_64 but not
+# yet for aarch64 (still r32 on 2026-12-18), so `apk upgrade` can't reach the fix there. The app never
+# runs wget and starts node directly, not through busybox's shell. After the expiry the scan fails again
+# unless the fix has shipped and this file is removed.
+
+# busybox wget FTP resume heap overflow (fixed in r35)
+CVE-2026-124747 exp:2027-01-08
+# busybox ifsbreakup heap overflow (fixed in r33)
+CVE-2026-38754 exp:2027-01-08
