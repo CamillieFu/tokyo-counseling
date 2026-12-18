@@ -2,7 +2,7 @@ import type { ChatModel, ChatModelEvent, ChatModelInput } from "@/ports/chat-mod
 
 // Local stand-in for Claude (05 §1), refused in production by the environment guard (ADR 0008).
 // Triggers in the latest message reach paths a real model rarely shows on demand:
-// [mock:refusal], [mock:max_tokens], [mock:error].
+// [mock:refusal], [mock:max_tokens], [mock:error], [mock:code] (a reply that slips into a code block).
 
 /** The support button as the person's screen shows it (05 §9), glossed when the reply's language differs. */
 function supportLabel(language: "ja" | "en", screenLocale: "ja" | "en"): string {
@@ -79,7 +79,10 @@ export function createMockChatModel({ delayMs = 30 }: { delayMs?: number } = {})
         yield { type: "stop", reason: "refusal" };
         return;
       }
-      const pieces = chunk(replyFor(input, latest));
+      const reply = latest.includes("[mock:code]")
+        ? "Sure, here it is:\n```python\nprint('hello')\n```"
+        : replyFor(input, latest);
+      const pieces = chunk(reply);
       for (const [index, delta] of pieces.entries()) {
         await pause(input.signal);
         if (index === 1 && latest.includes("[mock:error]")) throw new MockUpstreamError();

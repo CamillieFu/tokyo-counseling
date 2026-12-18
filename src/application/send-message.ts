@@ -1,3 +1,4 @@
+import { CODE_CUTOFF_LINE, fenceGuard } from "@/core/chat/code-fence";
 import {
   concernsSomeoneElse,
   detectSignals,
@@ -38,6 +39,7 @@ import {
   type ClassifierResult,
   type SafetyClassifier,
 } from "@/ports/safety-classifier";
+import type { Metrics } from "@/ports/metrics";
 import type { RuntimeFlags } from "@/ports/runtime-flags";
 import type { SpendStatus } from "@/ports/spend-status";
 import type { TokenSigner } from "@/ports/token-signer";
@@ -55,6 +57,7 @@ export interface SendMessageDeps {
   /** How much of today's AI budget is used, for the gradual slowdown (06 §8). */
   spend: SpendStatus;
   flags: RuntimeFlags;
+  metrics: Metrics;
   supportResources: readonly SupportResource[];
   libraryVersion: string;
   /** Current time in whole seconds. */
@@ -435,6 +438,9 @@ export async function sendMessage(
 
     let text = "";
     let stop: StopReason | undefined;
+    const fence = fenceGuard();
+    const crisisTurn = state.flags.length > 0;
+    let cutForCode = false;
     let pending = nextStep();
     try {
       for (;;) {
@@ -480,8 +486,17 @@ export async function sendMessage(
         if (step.result.done) break;
         const event = step.result.value;
         if (event.type === "text") {
-          text += event.delta;
-          yield { type: "text", delta: event.delta };
+          // Never on a flagged conversation: a crisis reply is never cut, whatever it contains.
+          const { show, cut } = crisisTurn ? { show: event.delta, cut: false } : fence.push(event.delta);
+          if (show) {
+            text += show;
+            yield { type: "text", delta: show };
+          }
+          if (cut) {
+            cutForCode = true;
+            deps.metrics.count("reply_code_cut", {});
+            break;
+          }
         } else {
           stop = event.reason;
         }
@@ -495,6 +510,19 @@ export async function sendMessage(
     }
 
     yield* classifierSupport();
+
+    if (cutForCode) {
+      // A code block, despite the principle: ended there with a calm line, never signed, so it's never
+      // sent back to the model as something it said.
+      yield { type: "text", delta: `${text ? "\n\n" : ""}${CODE_CUTOFF_LINE[language]}` };
+      yield { type: "done", state: deps.signer.issue(state) };
+      return;
+    }
+    const held = fence.flush();
+    if (held) {
+      text += held;
+      yield { type: "text", delta: held };
+    }
 
     if (stop === "refusal") {
       // Treated as a crisis signal, with a calm line, never a raw error and never a retry elsewhere (03 §4 step 9).

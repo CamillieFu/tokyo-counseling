@@ -3,6 +3,7 @@ import type { Message, RawMessageStreamEvent } from "@anthropic-ai/sdk/resources
 import { describe, expect, it, vi } from "vitest";
 import {
   createAnthropicChatModel,
+  CRISIS_REPLY_MAX_TOKENS,
   REPLY_MAX_TOKENS,
   REPLY_TIMEOUT_MS,
   toStopReason,
@@ -92,6 +93,14 @@ describe("Anthropic chat model", () => {
       { type: "text", delta: "なんだ" },
       { type: "stop", reason: "end_turn" },
     ]);
+  });
+
+  it("gives a flagged conversation's reply the full room, and everyone else less", async () => {
+    const calls = streamOf([stopWith("end_turn")]);
+    await collect(chatModel(calls).stream(input({ flags: ["self_harm"] })));
+    await collect(chatModel(calls).stream(input()));
+    const sent = vi.mocked(calls.stream).mock.calls.map(([params]) => params.max_tokens);
+    expect(sent).toEqual([CRISIS_REPLY_MAX_TOKENS, REPLY_MAX_TOKENS]);
   });
 
   it("sends exactly the request options 06 §6 fixes: the abort signal, one retry, a timeout", async () => {

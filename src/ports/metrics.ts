@@ -13,6 +13,8 @@ export type MetricName =
   | "network_unknown"
   /** A rate-limit check that couldn't reach Valkey and fell back to the in-memory limits. */
   | "rate_limit_store_failure"
+  /** A reply opened a code block and was ended there (not a free assistant, A14). */
+  | "reply_code_cut"
   /** The kill switch's SSM parameter couldn't be read; the last value stands. */
   | "runtime_flags_read_failed";
 
