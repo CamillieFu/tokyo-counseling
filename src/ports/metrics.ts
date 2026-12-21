@@ -18,7 +18,9 @@ export type MetricName =
   /** The kill switch's SSM parameter couldn't be read; the last value stands. */
   | "runtime_flags_read_failed"
   /** The spend slot couldn't be leased, renewed or saved (06 §8); the task runs on a tenth of D. */
-  | "spend_ledger_failure";
+  | "spend_ledger_failure"
+  /** A sign-in or account action failed (by action); the person saw a calm retry. */
+  | "account_failure";
 
 export type MetricTags = Readonly<Record<string, string | number>>;
 

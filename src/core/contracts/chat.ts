@@ -149,6 +149,8 @@ export type ConversationMode = (typeof CONVERSATION_MODES)[number];
 export const ERROR_CODES = [
   "invalid_request",
   "signed_out",
+  /** A sensitive change (delete everything) needs a sign-in within the last 24 hours (03 §1). */
+  "recent_sign_in_required",
   "forbidden_origin",
   "teen_mode",
   "not_found",

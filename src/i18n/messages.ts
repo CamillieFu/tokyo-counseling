@@ -64,6 +64,7 @@ const ja = {
   errors: {
     invalid_request: "うまく送れませんでした。もう一度試してみてください。",
     signed_out: "うまく送れませんでした。もう一度試してみてください。",
+    recent_sign_in_required: "大切な操作なので、もう一度サインインしてください。",
     forbidden_origin: "うまく送れませんでした。ページを開き直して、もう一度試してみてください。",
     teen_mode: "うまく送れませんでした。もう一度試してみてください。",
     not_found: "うまく送れませんでした。もう一度試してみてください。",
@@ -181,6 +182,7 @@ const en: Messages = {
   errors: {
     invalid_request: "That didn't send. Please try again.",
     signed_out: "That didn't send. Please try again.",
+    recent_sign_in_required: "This is an important change, so please sign in again first.",
     forbidden_origin: "That didn't send. Please reload the page and try again.",
     teen_mode: "That didn't send. Please try again.",
     not_found: "That didn't send. Please try again.",

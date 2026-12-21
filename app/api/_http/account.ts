@@ -9,10 +9,14 @@ import { errorResponse, readLimited } from "./request";
 export const SESSION_COOKIE = "hidamari_session";
 export const SIGN_UP_COOKIE = "hidamari_sign_up";
 
-export function readCookie(request: Request, name: string): string | undefined {
+/** `__Host-` whenever Secure: the browser then accepts the cookie only from this exact host, on `/`. */
+const named = (name: string, secure: boolean) => (secure ? `__Host-${name}` : name);
+
+export function readCookie(request: Request, name: string, secure: boolean): string | undefined {
+  const wanted = named(name, secure);
   for (const part of (request.headers.get("cookie") ?? "").split(";")) {
     const [key, ...value] = part.trim().split("=");
-    if (key === name) return value.join("=");
+    if (key === wanted) return value.join("=");
   }
   return undefined;
 }
@@ -20,7 +24,7 @@ export function readCookie(request: Request, name: string): string | undefined {
 /** HttpOnly, SameSite=Lax; Secure outside a local run (locally the site is plain http). */
 function cookie(name: string, value: string, maxAgeMs: number, secure: boolean): string {
   const parts = [
-    `${name}=${value}`,
+    `${named(name, secure)}=${value}`,
     "Path=/",
     "HttpOnly",
     "SameSite=Lax",
@@ -49,12 +53,16 @@ export function accountsFor(request: Request, { change }: { change: boolean }): 
   }
 }
 
-/** The JSON body, checked against `schema`, or a 400 / 413 response. */
-export async function bodyOf<T>(request: Request, schema: z.ZodType<T>): Promise<T | Response> {
+/** The JSON body, checked against `schema`, or a 400 / 413 response; an empty body reads as `{}` if allowed. */
+export async function bodyOf<T>(
+  request: Request,
+  schema: z.ZodType<T>,
+  { emptyAllowed = false }: { emptyAllowed?: boolean } = {},
+): Promise<T | Response> {
   try {
     const text = await readLimited(request);
     if (text === "too_long") return errorResponse(413, "too_long");
-    const parsed = schema.safeParse(JSON.parse(text));
+    const parsed = schema.safeParse(text === "" && emptyAllowed ? {} : JSON.parse(text));
     return parsed.success ? parsed.data : errorResponse(400, "invalid_request");
   } catch {
     return errorResponse(400, "invalid_request");

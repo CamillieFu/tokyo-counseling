@@ -42,7 +42,7 @@ UsageCounter ── LibraryVersion
 | nickname | text | Chosen by the user; may be empty |
 | adult_confirmed_at | timestamp | The 「18歳以上です」 checkbox (FR11) |
 | created_at | timestamp | |
-| last_active_at | timestamp | Drives auto-deletion after 1 year without use (D3). Auto-deletion creates a ConsentProof, the same as "delete everything". |
+| last_active_at | timestamp | Drives auto-deletion after 1 year without use (D3): signing in and using a session both count. Auto-deletion creates a ConsentProof, the same as "delete everything", and re-checks inside its transaction, so someone who came back is kept. |
 | teen_detected_at | timestamp, optional | Set the first time teen mode switches on in this user's chat. Conversations can't clear it; **only the user re-confirming 「18歳以上です」 does** (05 §12). While set, the server refuses new memory notes and next steps (FR13.10). |
 
 **Rules:**
@@ -64,7 +64,8 @@ UsageCounter ── LibraryVersion
 |---|---|---|
 | user_id | → User | |
 | kind | `terms` \| `privacy` \| `sensitive_data` \| `overseas_transfer` | Each consent is separate (legal L1, L5) |
-| document_version | text | Which version of the text the user saw |
+| document_version | text | Which version of the text the user saw; each document has its own |
+| locale | `ja` \| `en` | The language the consent screen was shown in |
 | accepted_at | timestamp | |
 
 ### ConsentProof (decision E1: keep)
@@ -73,7 +74,9 @@ When a user deletes everything, each Consent is turned into a ConsentProof, and 
 | Field | Type | Notes |
 |---|---|---|
 | subject_hash | text | A one-way hash of `provider` + `provider_subject`, with a secret key. It can confirm "this person consented" if they come back, and can't be reversed into an ID. But anyone holding the key **can check whether a given sign-in ID once had an account**, so it's **pseudonymous personal data, not anonymous**, and is protected as personal data (legal question 8). |
-| kind, document_version, accepted_at | | Copied from Consent |
+| subject_key | text | Which key made `subject_hash` (a short fingerprint of it), so the key can be rotated |
+| kind, document_version, locale, accepted_at | | Copied from Consent |
+| adult_confirmed_at | timestamp | Copied from User: the 18+ confirmation is part of the proof |
 | deleted_at | timestamp | |
 
 How long to keep it is an open question for the lawyer (legal review §6).

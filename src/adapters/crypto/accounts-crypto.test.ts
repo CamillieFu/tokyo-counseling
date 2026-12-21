@@ -55,14 +55,15 @@ describe("a sealed value", () => {
 });
 
 describe("the consent proof's subject", () => {
-  it("is keyed and stable, and differs by provider", () => {
+  it("is keyed and stable, differs by provider, and names its key", () => {
     const hash = createSubjectHasher(Buffer.alloc(32, 9));
-    expect(hash({ provider: "line", subject: "u1" }).equals(hash({ provider: "line", subject: "u1" }))).toBe(
-      true,
+    const line = hash({ provider: "line", subject: "u1" });
+    expect(line.hash.equals(hash({ provider: "line", subject: "u1" }).hash)).toBe(true);
+    expect(line.hash.equals(hash({ provider: "google", subject: "u1" }).hash)).toBe(false);
+    expect(line.key).toMatch(/^[0-9a-f]{12}$/);
+    expect(createSubjectHasher(Buffer.alloc(32, 8))({ provider: "line", subject: "u1" }).key).not.toBe(
+      line.key,
     );
-    expect(
-      hash({ provider: "line", subject: "u1" }).equals(hash({ provider: "google", subject: "u1" })),
-    ).toBe(false);
     expect(() => createSubjectHasher(Buffer.alloc(8))).toThrow(/32 bytes/);
   });
 });

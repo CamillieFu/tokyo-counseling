@@ -10,7 +10,7 @@ when CI is green.
 | 1a | Database foundation | Drizzle schema and migrations, `jobs/run.ts migrate` in the image, the local-database marking, integration tests against Postgres | 06 §1 |
 | 1b | Postgres spend ledger | Leased daily slots (inherit, renew, checkpoint, release on shutdown; 10% of D while the database is unreachable; the support page when no slot is free); `purge-spend-slots` | 06 §8, ADR 0004 |
 | 2a | Accounts: server | Sessions (hash stored; 30 days, 7 idle), the test sign-in, the account API (create with consents, view, rename, delete everything with ConsentProofs), sign-out, uuid v7 IDs; `purge-sessions` and `auto-delete-inactive`, run by a scheduler container locally | 03 §5, 04 §6 and §9, 06 §1, ADR 0007 |
-| 2b | Accounts: screens | The sign-in entry (never in teen mode), the consent screen, the account sheet with delete everything | FR11, 04 §6 |
+| 2b | Accounts: screens | The sign-in entry (never in teen mode); the consent screen (18+, four consents, sends its `locale`, says unused accounts are deleted after a year); the account sheet (`keptUntil`, rename, sign out here or everywhere, delete everything with a fresh sign-in) | FR11, 04 §6 |
 | 2c | Scheduler in Terraform | EventBridge Scheduler starting the jobs as one-off ECS tasks | 05 §3 |
 | 3 | Real sign-in | LINE, Google and Apple flows with `arctic`: PKCE, `state`, `nonce`, `openid` only, tested against a fake provider | 03 §5, ADR 0007 |
 | 4 | Encryption | Local and KMS key providers, per-user data keys, AES-256-GCM with the record ID as associated data | 05 §7, ADR 0005 |

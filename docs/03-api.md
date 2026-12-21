@@ -156,7 +156,7 @@ Proposed notes never include crisis details, methods or plans. At most one vague
 
 ## 5. Sign-in and account (phase 2)
 
-**As built (slice 2a):** `POST/GET/PATCH/DELETE /api/account` and `POST /api/auth/sign-out` (`app/api/account`, `app/api/auth`), over `src/application/accounts.ts`. The session cookie is `hidamari_session` (HttpOnly, SameSite=Lax, Secure outside a local run; 30-day Max-Age, the 7-day idle limit enforced by the server) and the pending sign-up is `hidamari_sign_up` (sealed with the token keys under its own domain, 10 minutes). Without a database the routes answer 404. The test sign-in is `GET /api/auth/dev/start`, which exists only in a local run with `HIDAMARI_DEV_LOGIN=1`; the provider flows arrive in slice 3.
+**As built (slice 2a):** `POST/GET/PATCH/DELETE /api/account` and `POST /api/auth/sign-out` (`app/api/account`, `app/api/auth`), over `src/application/accounts.ts`. The session cookie is `__Host-hidamari_session` (HttpOnly, SameSite=Lax, Secure; 30-day Max-Age, the 7-day idle limit enforced by the server) and the pending sign-up is `__Host-hidamari_sign_up` (sealed with the token keys under its own domain, 10 minutes). A local run is plain http, so there the names drop the `__Host-` prefix and the `Secure` flag. Signing in or creating the account ends any session the browser already had. A pending sign-up only ever creates an account: once one exists for the identity it's refused, so a copied cookie can't be used to sign in. Within its 10 minutes, whoever holds a copy could create the account first; that's accepted, since it only consents on the person's behalf to an empty account that they then own. Without a database the routes answer 404. The test sign-in is `GET /api/auth/dev/start`, which exists only in a local run with `HIDAMARI_DEV_LOGIN=1`; the provider flows arrive in slice 3.
 
 ### Sign-in flow
 1. `GET /api/auth/{provider}/start` (`line`, `apple` or `google`) redirects to the provider using the OAuth authorization code flow with PKCE, plus `state` and `nonce` in a short-lived signed cookie. That cookie is `SameSite=None; Secure; HttpOnly` with a 10-minute life, because Apple returns with a cross-site `POST`, which doesn't carry `SameSite=Lax` cookies. Scopes are the minimum: `openid` only, no email or profile (FR11.3). ⚠ Confirm in LINE Login's documentation that `openid` alone is allowed. If `profile` is required, request it but discard everything except the stable ID.
@@ -167,6 +167,7 @@ Proposed notes never include crisis details, methods or plans. At most one vague
 ```json
 {
   "adultConfirmed": true,
+  "locale": "ja",
   "consents": [
     { "kind": "terms", "documentVersion": "2026-12" },
     { "kind": "privacy", "documentVersion": "2026-12" },
@@ -176,16 +177,16 @@ Proposed notes never include crisis details, methods or plans. At most one vague
   "nickname": "みどり"
 }
 ```
-   All four consents and `adultConfirmed` are required (FR11.4, legal L1, L5). In one transaction it creates User, AuthIdentity and Consent rows, then sets the session cookie. `201`.
+   All four consents and `adultConfirmed` are required, each `documentVersion` must be the current one, and `locale` records the language the consent screen was shown in (FR11.4, legal L1, L5). In one transaction it creates User, AuthIdentity and Consent rows, then sets the session cookie. `201`. If the identity already has an account (a double tap), `401 signed_out`: the person signs in again.
 
 ### `GET /api/account` / `PATCH /api/account`
-GET returns `{ nickname, providers: ["line"], consents: [{ kind, documentVersion, acceptedAt }] }`. PATCH accepts `{ nickname }` only.
+GET returns `{ nickname, providers: ["line"], consents: [{ kind, documentVersion, locale, acceptedAt }], keptUntil }`. `keptUntil` is when the account is deleted if unused (D3: a year after the last sign-in or use), so the account screen can say so. PATCH accepts `{ nickname }` only: up to 30 characters, with no control or invisible formatting characters.
 
 ### `DELETE /api/account`: delete everything
-In one transaction: turn each Consent into a ConsentProof (keyed hash, E1), then delete the User and everything under it (notes, steps, push subscriptions, identities). Clear the session cookie. `204`. Body `{ "confirm": true }` is required, so a stray request can't delete an account (FR11.6).
+In one transaction: turn each Consent into a ConsentProof (keyed hash, E1), then delete the User and everything under it (notes, steps, push subscriptions, identities). Clear the session cookie. `204`. Body `{ "confirm": true }` is required, so a stray request can't delete an account (FR11.6). The session must also have signed in within the last 24 hours, so whoever picks up a phone with an old session can't wipe the account; otherwise `401 recent_sign_in_required`, and the screen asks the person to sign in again.
 
 ### `POST /api/auth/sign-out`
-Ends the session. `204`.
+Ends the session. `204`. With `{ "everywhere": true }`, ends every session of the account (a phone someone else has). The body may be empty.
 
 ---
 

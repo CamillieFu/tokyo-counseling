@@ -37,6 +37,7 @@ import {
   signOut,
   type AccountDeps,
   type CreateAccountResult,
+  type DeleteResult,
   type SignInResult,
 } from "@/application/accounts";
 import { PROVIDERS, type AccountView, type CreateAccountRequest } from "@/core/contracts/account";
@@ -94,19 +95,27 @@ export interface AccountsRoot {
   devSignIn: boolean;
   /** Cookies are Secure everywhere but a local run (which is plain http). */
   secureCookies: boolean;
-  signIn(identity: Identity): Promise<SignInResult>;
+  /** `currentSession` is this browser's session, if any: replaced, never kept alongside (05 §7). */
+  signIn(identity: Identity, currentSession: string | undefined): Promise<SignInResult>;
   createAccount(
     pendingSignUp: string | undefined,
     request: CreateAccountRequest,
+    currentSession: string | undefined,
   ): Promise<CreateAccountResult>;
   getAccount(sessionToken: string | undefined): Promise<AccountView | null>;
   rename(sessionToken: string | undefined, nickname: string | null): Promise<boolean>;
-  deleteEverything(sessionToken: string | undefined): Promise<boolean>;
-  signOut(sessionToken: string | undefined): Promise<void>;
+  deleteEverything(sessionToken: string | undefined): Promise<DeleteResult>;
+  signOut(sessionToken: string | undefined, options: { everywhere: boolean }): Promise<void>;
 }
 
-/** The accounts feature over Postgres; SUBJECT_HASH_KEY keys the consent proofs. */
-function accountsOver(db: Database, env: Env, signingKeys: SigningKeys, local: boolean): AccountsRoot {
+/** The accounts feature over Postgres; SUBJECT_HASH_KEY keys the consent proofs. Failures are counted. */
+function accountsOver(
+  db: Database,
+  env: Env,
+  signingKeys: SigningKeys,
+  local: boolean,
+  metrics: Metrics,
+): AccountsRoot {
   const deps: AccountDeps = {
     store: createPostgresAccountStore(db),
     pendingSignUp: createSealer(signingKeys, "pending-sign-up", identitySchema),
@@ -116,15 +125,27 @@ function accountsOver(db: Database, env: Env, signingKeys: SigningKeys, local: b
     newUserId: () => uuidv7(),
     now: () => new Date(),
   };
+  const counted =
+    <A extends unknown[], R>(action: string, run: (...args: A) => Promise<R>) =>
+    async (...args: A): Promise<R> => {
+      try {
+        return await run(...args);
+      } catch (error) {
+        metrics.count("account_failure", { action });
+        throw error;
+      }
+    };
   return {
     devSignIn: local && env.HIDAMARI_DEV_LOGIN === "1",
     secureCookies: !local,
-    signIn: (identity) => signIn(deps, identity),
-    createAccount: (pendingSignUp, request) => createAccount(deps, pendingSignUp, request),
-    getAccount: (token) => getAccount(deps, token),
-    rename: (token, nickname) => renameAccount(deps, token, nickname),
-    deleteEverything: (token) => deleteEverything(deps, token),
-    signOut: (token) => signOut(deps, token),
+    signIn: counted("sign_in", (identity, current) => signIn(deps, identity, current)),
+    createAccount: counted("create", (pending, request, current) =>
+      createAccount(deps, pending, request, current),
+    ),
+    getAccount: counted("get", (token) => getAccount(deps, token)),
+    rename: counted("rename", (token, nickname) => renameAccount(deps, token, nickname)),
+    deleteEverything: counted("delete", (token) => deleteEverything(deps, token)),
+    signOut: counted("sign_out", (token, options) => signOut(deps, token, options)),
   };
 }
 
@@ -311,7 +332,7 @@ export function buildRoot(env: Env): Root {
     shutdown: async () => {
       await leased?.stop();
     },
-    accounts: database ? accountsOver(database, env, signingKeys, environment === "local") : null,
+    accounts: database ? accountsOver(database, env, signingKeys, environment === "local", metrics) : null,
   };
 }
 

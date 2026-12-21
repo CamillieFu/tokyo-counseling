@@ -9,7 +9,8 @@ import type { SigningKeys } from "@/adapters/crypto/hmac-token-signer";
 export function createSealer<T>({ keys, current }: SigningKeys, domain: string, schema: z.ZodType<T>) {
   const currentKey = keys.get(current);
   if (!currentKey) throw new Error(`current signing key ${current} is missing`);
-  const input = (payload: string) => `${domain}:v1:${payload}`;
+  // "seal:" first, so no domain can ever produce a conversation token's or a reply signature's input.
+  const input = (payload: string) => `seal:${domain}:v1:${payload}`;
   return {
     seal(value: T, expiresAt: Date): string {
       const payload = Buffer.from(JSON.stringify({ value, exp: expiresAt.getTime() })).toString("base64url");

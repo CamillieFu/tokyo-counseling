@@ -81,11 +81,14 @@ export const consents = pgTable(
     userId: userId(),
     kind: text("kind", { enum: CONSENT_KINDS }).notNull(),
     documentVersion: text("document_version").notNull(),
+    // The language the documents were shown in, as evidence of what was agreed to.
+    locale: text("locale", { enum: ["ja", "en"] }).notNull(),
     acceptedAt: now("accepted_at"),
   },
   (t) => [
     primaryKey({ columns: [t.userId, t.kind, t.documentVersion] }),
     check("consents_kind", oneOf("kind", CONSENT_KINDS)),
+    check("consents_locale", oneOf("locale", ["ja", "en"])),
   ],
 );
 
@@ -93,11 +96,15 @@ export const consents = pgTable(
 export const consentProofs = pgTable(
   "consent_proofs",
   {
-    // HMAC-SHA256(SUBJECT_HASH_KEY, provider || ':' || subject).
+    // HMAC-SHA256(SUBJECT_HASH_KEY, provider || ':' || subject), and which key made it (for rotation).
     subjectHash: bytea("subject_hash").notNull(),
+    subjectKey: text("subject_key").notNull(),
     kind: text("kind").notNull(),
     documentVersion: text("document_version").notNull(),
+    locale: text("locale").notNull(),
     acceptedAt: at("accepted_at").notNull(),
+    // The 18+ confirmation outlives the account too.
+    adultConfirmedAt: at("adult_confirmed_at").notNull(),
     deletedAt: now("deleted_at"),
   },
   (t) => [index("consent_proofs_subject_idx").on(t.subjectHash)],
