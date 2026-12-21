@@ -5,7 +5,11 @@ import { createAnthropicChatModel } from "@/adapters/anthropic/chat-model";
 import { ANTHROPIC_BASE_URL, anthropicCalls } from "@/adapters/anthropic/client";
 import { createGatedAnthropic } from "@/adapters/anthropic/gated";
 import { createAnthropicSafetyClassifier } from "@/adapters/anthropic/safety-classifier";
-import { createHmacTokenSigner, parseSigningKeys } from "@/adapters/crypto/hmac-token-signer";
+import {
+  createHmacTokenSigner,
+  parseSigningKeys,
+  type SigningKeys,
+} from "@/adapters/crypto/hmac-token-signer";
 import { addressFromViewerHeader, createNetworkKeyer } from "@/adapters/crypto/network-key";
 import { createMemoryRateLimitStore } from "@/adapters/memory/memory-rate-limit-store";
 import { connectValkey } from "@/adapters/valkey/client";
@@ -20,7 +24,25 @@ import {
 } from "@/adapters/mock/budget-preview";
 import { createPolledRuntimeFlags, ssmReader } from "@/adapters/aws/ssm-runtime-flags";
 import { createEnvRuntimeFlags } from "@/adapters/memory/env-runtime-flags";
-import { connectDatabase } from "@/adapters/db/client";
+import { hashSessionToken, newSessionToken, uuidv7 } from "@/adapters/crypto/ids";
+import { createSealer } from "@/adapters/crypto/sealed";
+import { createSubjectHasher } from "@/adapters/crypto/subject-hash";
+import { createPostgresAccountStore } from "@/adapters/db/postgres-account-store";
+import {
+  createAccount,
+  deleteEverything,
+  getAccount,
+  renameAccount,
+  signIn,
+  signOut,
+  type AccountDeps,
+  type CreateAccountResult,
+  type SignInResult,
+} from "@/application/accounts";
+import { PROVIDERS, type AccountView, type CreateAccountRequest } from "@/core/contracts/account";
+import type { Identity } from "@/ports/account-store";
+import { z } from "zod";
+import { connectDatabase, type Database } from "@/adapters/db/client";
 import { createLeasedSpendLedger, TICK_MS, type LeasedSpendLedger } from "@/adapters/db/leased-spend-ledger";
 import { pausedWhenNoSlot } from "@/composition/no-slot";
 import { createPostgresSlotStore } from "@/adapters/db/postgres-slot-store";
@@ -63,12 +85,57 @@ export interface Root {
   killSwitchOn(): boolean;
   /** On SIGTERM: saves the day's spend and gives the slot back. */
   shutdown(): Promise<void>;
+  /** Sign-in and the account (03 §5); null without a database. */
+  accounts: AccountsRoot | null;
 }
 
+export interface AccountsRoot {
+  /** The test sign-in: a local run with HIDAMARI_DEV_LOGIN=1 only (05 §7). */
+  devSignIn: boolean;
+  /** Cookies are Secure everywhere but a local run (which is plain http). */
+  secureCookies: boolean;
+  signIn(identity: Identity): Promise<SignInResult>;
+  createAccount(
+    pendingSignUp: string | undefined,
+    request: CreateAccountRequest,
+  ): Promise<CreateAccountResult>;
+  getAccount(sessionToken: string | undefined): Promise<AccountView | null>;
+  rename(sessionToken: string | undefined, nickname: string | null): Promise<boolean>;
+  deleteEverything(sessionToken: string | undefined): Promise<boolean>;
+  signOut(sessionToken: string | undefined): Promise<void>;
+}
+
+/** The accounts feature over Postgres; SUBJECT_HASH_KEY keys the consent proofs. */
+function accountsOver(db: Database, env: Env, signingKeys: SigningKeys, local: boolean): AccountsRoot {
+  const deps: AccountDeps = {
+    store: createPostgresAccountStore(db),
+    pendingSignUp: createSealer(signingKeys, "pending-sign-up", identitySchema),
+    proofSubject: createSubjectHasher(Buffer.from(requireValue(env, "SUBJECT_HASH_KEY"), "base64")),
+    newSessionToken,
+    hashSessionToken,
+    newUserId: () => uuidv7(),
+    now: () => new Date(),
+  };
+  return {
+    devSignIn: local && env.HIDAMARI_DEV_LOGIN === "1",
+    secureCookies: !local,
+    signIn: (identity) => signIn(deps, identity),
+    createAccount: (pendingSignUp, request) => createAccount(deps, pendingSignUp, request),
+    getAccount: (token) => getAccount(deps, token),
+    rename: (token, nickname) => renameAccount(deps, token, nickname),
+    deleteEverything: (token) => deleteEverything(deps, token),
+    signOut: (token) => signOut(deps, token),
+  };
+}
+
+const identitySchema = z
+  .object({ provider: z.enum(PROVIDERS), subject: z.string().min(1).max(255) })
+  .strict();
+
 /** The daily spend slot (06 §8), leased now and looked after every TICK_MS for this process's life. */
-function startLeasedLedger(url: string, slots: number, metrics: Metrics): LeasedSpendLedger {
+function startLeasedLedger(db: Database, slots: number, metrics: Metrics): LeasedSpendLedger {
   const ledger = createLeasedSpendLedger({
-    store: createPostgresSlotStore(connectDatabase(url).db),
+    store: createPostgresSlotStore(db),
     slots,
     holder: randomUUID(),
     onError: () => metrics.count("spend_ledger_failure", {}),
@@ -139,7 +206,9 @@ export function buildRoot(env: Env): Root {
   const maxTasks = wholeNumber(env, "ANTHROPIC_MAX_TASKS", 1, 1);
   // Leased from Postgres whenever there is one (always in production), so restarts can't reset the
   // day; this process's memory otherwise, which the guard refuses in production.
-  const leased = claude && env.DATABASE_URL ? startLeasedLedger(env.DATABASE_URL, maxTasks, metrics) : null;
+  // One pool for everything that needs Postgres (the spend ledger, accounts).
+  const database = env.DATABASE_URL ? connectDatabase(env.DATABASE_URL).db : null;
+  const leased = claude && database ? startLeasedLedger(database, maxTasks, metrics) : null;
   const ledger = leased ?? createMemorySpendLedger();
   const gate = claude
     ? createGatedAnthropic(
@@ -180,7 +249,8 @@ export function buildRoot(env: Env): Root {
     ]);
   }
 
-  const signer = createHmacTokenSigner(parseSigningKeys(requireValue(env, "TOKEN_SIGNING_KEYS")));
+  const signingKeys = parseSigningKeys(requireValue(env, "TOKEN_SIGNING_KEYS"));
+  const signer = createHmacTokenSigner(signingKeys);
   const networkKey = createNetworkKeyer(Buffer.from(requireValue(env, "RATE_LIMIT_HASH_KEY"), "base64"));
   const killSwitch = env.KILL_SWITCH_PARAMETER
     ? createPolledRuntimeFlags(ssmReader(env.KILL_SWITCH_PARAMETER), () =>
@@ -241,6 +311,7 @@ export function buildRoot(env: Env): Root {
     shutdown: async () => {
       await leased?.stop();
     },
+    accounts: database ? accountsOver(database, env, signingKeys, environment === "local") : null,
   };
 }
 

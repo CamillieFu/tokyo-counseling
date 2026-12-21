@@ -156,6 +156,8 @@ Proposed notes never include crisis details, methods or plans. At most one vague
 
 ## 5. Sign-in and account (phase 2)
 
+**As built (slice 2a):** `POST/GET/PATCH/DELETE /api/account` and `POST /api/auth/sign-out` (`app/api/account`, `app/api/auth`), over `src/application/accounts.ts`. The session cookie is `hidamari_session` (HttpOnly, SameSite=Lax, Secure outside a local run; 30-day Max-Age, the 7-day idle limit enforced by the server) and the pending sign-up is `hidamari_sign_up` (sealed with the token keys under its own domain, 10 minutes). Without a database the routes answer 404. The test sign-in is `GET /api/auth/dev/start`, which exists only in a local run with `HIDAMARI_DEV_LOGIN=1`; the provider flows arrive in slice 3.
+
 ### Sign-in flow
 1. `GET /api/auth/{provider}/start` (`line`, `apple` or `google`) redirects to the provider using the OAuth authorization code flow with PKCE, plus `state` and `nonce` in a short-lived signed cookie. That cookie is `SameSite=None; Secure; HttpOnly` with a 10-minute life, because Apple returns with a cross-site `POST`, which doesn't carry `SameSite=Lax` cookies. Scopes are the minimum: `openid` only, no email or profile (FR11.3). ⚠ Confirm in LINE Login's documentation that `openid` alone is allowed. If `profile` is required, request it but discard everything except the stable ID.
 2. `…/callback` checks `state` and `nonce`, then reads the provider's stable ID. We keep nothing else from the provider.

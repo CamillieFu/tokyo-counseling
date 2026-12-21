@@ -2,7 +2,14 @@ import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sql } from "drizzle-orm";
-import { connectDatabase, migrateDatabase } from "@/adapters/db/client";
+import { createSubjectHasher } from "@/adapters/crypto/subject-hash";
+import { connectDatabase, migrateDatabase, type Database } from "@/adapters/db/client";
+import {
+  createPostgresAccountStore,
+  inactiveUsers,
+  purgeSessions,
+} from "@/adapters/db/postgres-account-store";
+import { INACTIVE_ACCOUNT_MS, SESSION_IDLE_MS, SESSION_MAX_AGE_MS } from "@/core/accounts/sessions";
 
 // Job entry (06 §1): `node jobs/run.mjs <job>`, the esbuild bundle of this file, run as a one-off
 // container from the app's image (the scheduler locally, ECS RunTask in production). No HTTP endpoint.
@@ -10,8 +17,11 @@ import { connectDatabase, migrateDatabase } from "@/adapters/db/client";
 const USAGE = `Usage: node jobs/run.mjs <job>
 
 Jobs:
-  migrate             Apply pending database migrations
-  purge-spend-slots   Delete daily spend slots older than 7 days
+  migrate                Apply pending database migrations
+  purge-spend-slots      Delete daily spend slots older than 7 days
+  purge-sessions         Delete sessions past 30 days, or 7 days idle
+  auto-delete-inactive   Delete accounts unused for a year, as "delete everything" does
+                         (needs SUBJECT_HASH_KEY)
 
 Each needs DATABASE_URL.`;
 
@@ -27,6 +37,16 @@ function databaseUrl(): string {
   return url;
 }
 
+async function withDatabase(work: (db: Database) => Promise<void>): Promise<number> {
+  const { db, pool } = connectDatabase(databaseUrl());
+  try {
+    await work(db);
+    return 0;
+  } finally {
+    await pool.end();
+  }
+}
+
 async function main(job: string | undefined): Promise<number> {
   if (job === undefined || job === "--help") {
     process.stdout.write(`${USAGE}\n`);
@@ -39,14 +59,34 @@ async function main(job: string | undefined): Promise<number> {
     return 0;
   }
   if (job === "purge-spend-slots") {
-    const { db, pool } = connectDatabase(databaseUrl());
-    try {
+    return withDatabase(async (db) => {
       const { rowCount } = await db.execute(sql`DELETE FROM spend_slots WHERE day < current_date - 7`);
       process.stdout.write(`Deleted ${rowCount ?? 0} spend slots.\n`);
-    } finally {
-      await pool.end();
-    }
-    return 0;
+    });
+  }
+  if (job === "purge-sessions") {
+    return withDatabase(async (db) => {
+      const days = (ms: number) => ms / 86_400_000;
+      const deleted = await purgeSessions(db, days(SESSION_MAX_AGE_MS), days(SESSION_IDLE_MS));
+      process.stdout.write(`Deleted ${deleted} sessions.\n`);
+    });
+  }
+  if (job === "auto-delete-inactive") {
+    const key = process.env.SUBJECT_HASH_KEY;
+    if (!key) throw new Error("SUBJECT_HASH_KEY is missing");
+    const proofSubject = createSubjectHasher(Buffer.from(key, "base64"));
+    return withDatabase(async (db) => {
+      const store = createPostgresAccountStore(db);
+      let deleted = 0;
+      // In batches, each account in its own transaction: safe to stop and run again.
+      for (;;) {
+        const batch = await inactiveUsers(db, INACTIVE_ACCOUNT_MS / 86_400_000, 500);
+        for (const userId of batch) await store.deleteEverything(userId, proofSubject);
+        deleted += batch.length;
+        if (batch.length < 500) break;
+      }
+      process.stdout.write(`Deleted ${deleted} inactive accounts.\n`);
+    });
   }
   process.stderr.write(`Unknown job: ${job}\n\n${USAGE}\n`);
   return 1;

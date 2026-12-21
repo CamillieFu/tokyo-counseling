@@ -1,4 +1,5 @@
-import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { createHash } from "node:crypto";
+import { mac, sameMac } from "@/adapters/crypto/hmac";
 import { MAX_STATE_TOKEN_LENGTH } from "@/core/contracts/chat";
 import { conversationStateSchema, type ConversationState } from "@/core/conversation/state";
 import type { TokenSigner } from "@/ports/token-signer";
@@ -43,13 +44,6 @@ export function parseSigningKeys(value: string): SigningKeys {
   }
   if (keys.size === 0) throw new SigningKeyError("no signing keys configured");
   return { keys, current };
-}
-
-const mac = (key: Buffer, input: string): Buffer => createHmac("sha256", key).update(input).digest();
-
-function sameMac(expected: Buffer, givenBase64Url: string): boolean {
-  const given = Buffer.from(givenBase64Url, "base64url");
-  return given.length === expected.length && timingSafeEqual(given, expected);
 }
 
 /** HMAC-SHA256 token and reply signing (06 §3). Tokens are `kid.payload.mac`, all base64url. */
