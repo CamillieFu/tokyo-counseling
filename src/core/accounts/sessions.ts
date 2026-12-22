@@ -27,6 +27,10 @@ export function sessionIsLive(session: SessionTimes, now: Date): boolean {
   );
 }
 
+export function signedInRecently(session: { authenticatedAt: Date }, now: Date): boolean {
+  return now.getTime() - session.authenticatedAt.getTime() < RECENT_SIGN_IN_MS;
+}
+
 export function sessionNeedsTouch(session: SessionTimes, now: Date): boolean {
   return now.getTime() - session.lastSeenAt.getTime() >= TOUCH_EVERY_MS;
 }

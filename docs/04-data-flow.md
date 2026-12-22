@@ -346,7 +346,8 @@ sequenceDiagram
 
   U->>B: 「すべて削除」, then confirm
   B->>S: DELETE /api/account with confirm true
-  S->>D: BEGIN
+  Note over S: signed in within 24 hours, else 401 recent_sign_in_required
+  S->>D: BEGIN, lock the user row
   S->>D: Consent rows become ConsentProof (keyed hash, no user link)
   S->>D: delete User, identities, notes, steps, push subscriptions
   S->>D: COMMIT
@@ -354,6 +355,8 @@ sequenceDiagram
   B->>B: clear sessionStorage
   Note over D: if any step fails, nothing is deleted and the user sees a retry
 ```
+
+The yearly auto-deletion (D3, job `auto-delete-inactive`) runs the same transaction for each account unused for a year since its last sign-in or use, re-checking that inside the transaction. An account that fails is skipped and reported (the job exits non-zero), and is tried again on the next run.
 
 ---
 

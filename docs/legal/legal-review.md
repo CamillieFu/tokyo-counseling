@@ -117,7 +117,7 @@ Sources:
 6. **L15:** Which disclaimers are valid for a free, non-medical support service?
 7. **General:** What is the operator's liability if a user comes to harm after using Hidamari?
 7a. **L11a:** If a user says they want to hurt a specific person, or describes a plan for mass violence such as a school attack, does any duty to warn or report fall on an anonymous chatbot operator that keeps nothing and can't identify anyone? Confirm there's no Japanese equivalent of the US Tarasoff rule, and the negligence exposure under 民法709条.
-8. **Consent proof after deletion (entity decision E1):** when a user deletes everything, we keep a minimal ConsentProof (a keyed one-way hash of their sign-in ID, the document version, and the date). Anyone holding the key could check whether a given sign-in ID once had an account, so we treat it as pseudonymous personal data. Is keeping it allowed, is it required, and how long should we keep it?
+8. **Consent proof after deletion (entity decision E1):** when a user deletes everything, we keep a minimal ConsentProof (a keyed one-way hash of their sign-in ID, the document version, and the date). Anyone holding the key could check whether a given sign-in ID once had an account, so we treat it as pseudonymous personal data. The proof also records the language the consent screen was shown in, the 18+ confirmation, and which hashing key was used (so the key can be rotated). Is keeping it allowed, is it required, and how long should we keep it? Until answered, proofs are kept and nothing deletes them.
 9. **Model training (L16):** confirm that Anthropic's commercial terms don't allow training on our API inputs and outputs.
 
 ---

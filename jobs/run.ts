@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { sql } from "drizzle-orm";
+import { deleteInactiveAccounts } from "@/application/accounts";
 import { createSubjectHasher } from "@/adapters/crypto/subject-hash";
 import { connectDatabase, migrateDatabase, type Database } from "@/adapters/db/client";
 import {
@@ -75,35 +76,37 @@ async function main(job: string | undefined): Promise<number> {
     const key = process.env.SUBJECT_HASH_KEY;
     if (!key) throw new Error("SUBJECT_HASH_KEY is missing");
     const proofSubject = createSubjectHasher(Buffer.from(key, "base64"));
-    return withDatabase(async (db) => {
-      const store = createPostgresAccountStore(db);
-      let deleted = 0;
-      // In batches, each account in its own transaction: safe to stop and run again.
-      for (;;) {
-        const batch = await inactiveUsers(db, INACTIVE_ACCOUNT_MS / 86_400_000, 500);
-        for (const userId of batch) await store.deleteEverything(userId, proofSubject);
-        deleted += batch.length;
-        if (batch.length < 500) break;
-      }
-      process.stdout.write(`Deleted ${deleted} inactive accounts.\n`);
+    let failed = 0;
+    const code = await withDatabase(async (db) => {
+      const deleted = await deleteInactiveAccounts({
+        store: createPostgresAccountStore(db),
+        proofSubject,
+        inactive: (limit, skip) => inactiveUsers(db, INACTIVE_ACCOUNT_MS / 86_400_000, limit, skip),
+        onFailure: (error) => {
+          failed += 1;
+          // The reason only: the query's parameters would name the account.
+          process.stderr.write(`An account couldn't be deleted: ${rootCause(error)}\n`);
+        },
+      });
+      process.stdout.write(`Deleted ${deleted} inactive accounts; ${failed} failed (retried next run).\n`);
     });
+    return failed > 0 ? 1 : code;
   }
   process.stderr.write(`Unknown job: ${job}\n\n${USAGE}\n`);
   return 1;
 }
 
+/** Drizzle wraps the database's own error; the reason is the innermost `cause`. */
+function rootCause(error: unknown): string {
+  let current = error;
+  while (current instanceof Error && current.cause) current = current.cause;
+  return current instanceof Error ? current.message : String(current);
+}
+
 main(process.argv[2]).then(
   (code) => process.exit(code),
   (error: unknown) => {
-    // Drizzle wraps the database's own error; the reason is in `cause`.
-    const reasons: string[] = [];
-    for (
-      let current: unknown = error;
-      current;
-      current = current instanceof Error ? current.cause : undefined
-    )
-      reasons.push(current instanceof Error ? current.message : String(current));
-    process.stderr.write(`${reasons.join("\n  caused by: ")}\n`);
+    process.stderr.write(`${rootCause(error)}\n`);
     process.exit(1);
   },
 );

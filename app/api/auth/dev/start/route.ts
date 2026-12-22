@@ -1,6 +1,8 @@
 import {
   accountsFor,
   clearedCookie,
+  readCookie,
+  SESSION_COOKIE,
   sessionCookie,
   SIGN_UP_COOKIE,
   signUpCookie,
@@ -18,15 +20,19 @@ export async function GET(request: Request): Promise<Response> {
   if (accounts instanceof Response) return accounts;
   if (!accounts.devSignIn) return errorResponse(404, "not_found");
   try {
-    const result = await accounts.signIn({ provider: "dev", subject: "demo" });
+    const secure = accounts.secureCookies;
+    const result = await accounts.signIn(
+      { provider: "dev", subject: "demo" },
+      readCookie(request, SESSION_COOKIE, secure),
+    );
     const headers = new Headers({ "cache-control": "no-store" });
     if (result.kind === "signed_in") {
       headers.set("location", "/");
-      headers.append("set-cookie", sessionCookie(result.sessionToken, accounts.secureCookies));
-      headers.append("set-cookie", clearedCookie(SIGN_UP_COOKIE, accounts.secureCookies));
+      headers.append("set-cookie", sessionCookie(result.sessionToken, secure));
+      headers.append("set-cookie", clearedCookie(SIGN_UP_COOKIE, secure));
     } else {
       headers.set("location", "/sign-up");
-      headers.append("set-cookie", signUpCookie(result.pendingSignUp, accounts.secureCookies));
+      headers.append("set-cookie", signUpCookie(result.pendingSignUp, secure));
     }
     return new Response(null, { status: 303, headers });
   } catch {
