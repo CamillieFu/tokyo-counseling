@@ -343,7 +343,7 @@ This is the complete list. Entity details are in [02](02-core-entities.md); the 
 | Sign-in in progress (OAuth state, pending sign-up) | Short-lived signed cookies | 10 minutes | Automatically |
 | きもちメモ (teens) | **Only where the teen puts it** | — | Not held by Hidamari |
 | Rate-limit counters | Redis: a keyed hash of the network or account, or the conversation ID, plus a count. No content. | Up to 1 day | Automatically |
-| Feedback | Hidamari DB: rating, fixed reasons, mode, library version, date. Not linked to anyone. | ⚠ Decide in 05 | — |
+| Feedback | Hidamari DB: daily counts of ratings and fixed reasons per mode and library version. Not linked to anyone. | **2 years** (05 §12) | Automatically (monthly purge) |
 | Anonymous counters (D1) | Hidamari DB | Kept as daily totals only | — |
 
 ---
