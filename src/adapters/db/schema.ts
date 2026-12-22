@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import { CONSENT_KINDS, PROVIDERS } from "@/core/contracts/account";
 import {
   bigint,
   boolean,
@@ -29,8 +30,6 @@ const userId = () =>
 const oneOf = (column: string, values: readonly string[]) =>
   sql.raw(`${column} IN (${values.map((value) => `'${value}'`).join(",")})`);
 
-export const PROVIDERS = ["line", "apple", "google", "dev"] as const;
-export const CONSENT_KINDS = ["terms", "privacy", "sensitive_data", "overseas_transfer"] as const;
 export const NOTE_KINDS = ["situation", "feeling", "person", "strength", "preference", "avoid"] as const;
 export const STEP_STATUSES = ["planned", "done", "partly", "not_yet", "let_go"] as const;
 

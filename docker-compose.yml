@@ -42,6 +42,33 @@ services:
       postgres:
         condition: service_healthy
 
+  # Runs the retention jobs (06 §1) from the app's image: sessions hourly, the rest daily. In production
+  # EventBridge Scheduler starts the same commands as one-off tasks.
+  scheduler:
+    profiles: ["app"]
+    build: .
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        hour=0
+        while true; do
+          node jobs/run.mjs purge-sessions
+          if [ $$((hour % 24)) -eq 0 ]; then
+            node jobs/run.mjs purge-spend-slots
+            node jobs/run.mjs auto-delete-inactive
+          fi
+          hour=$$((hour + 1))
+          sleep 3600
+        done
+    env_file:
+      - path: .env.local
+        required: true
+    environment:
+      DATABASE_URL: postgres://hidamari:${LOCAL_POSTGRES_PASSWORD:-local-only}@postgres:5432/hidamari
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
   # The production image, run locally (05 §2): `docker compose --profile app up --build`. Behind a
   # profile so `docker compose up -d` still starts only the databases for `pnpm dev`.
   app:
