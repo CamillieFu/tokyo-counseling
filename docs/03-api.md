@@ -134,7 +134,7 @@ Called when the user taps 「今日はここまで」 / "That's enough for today
 |---|---|
 | teen | `{ "kimochiMemo": "…" }`, in the teen's own words, to copy or screenshot (FR13.6) |
 | signed in | `{ "proposedNotes": [{ "kind": "situation", "text": "…", "sensitivity": "normal" }], "proposedNextStep": { "plan": "…" } \| null }` |
-| anonymous | `{ "suggestSignIn": true \| false }` (FR11.1: offered only when it helps, for example after a next step came up) |
+| anonymous | `{ "suggestSignIn": true \| false }` (FR11.1: sign-in is always offered in the header and on the welcome screen; this suggests it again at the moment it helps, for example after a next step came up) |
 
 Proposed notes never include crisis details, methods or plans. At most one vague `careful` note is allowed (E6). The user approves each item, and only then does the client call the save endpoints below.
 

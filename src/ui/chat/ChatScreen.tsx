@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Fragment, useCallback, useEffect, useReducer, useRef, useState, useSyncExternalStore } from "react";
+import { Fragment, useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type { AccountsOffer } from "@/core/contracts/account";
 import type { Locale } from "@/core/contracts/chat";
 import { telHref, type SupportContact } from "@/core/contracts/support";
@@ -37,6 +37,7 @@ import {
 import { SupportContacts } from "@/ui/chat/SupportContacts";
 import { cardLayout, emergencyFirst } from "@/ui/chat/support-card";
 import { WrapUp } from "@/ui/chat/WrapUp";
+import { BrowserOnly } from "@/ui/primitives/BrowserOnly";
 import { HidamariMark } from "@/ui/primitives/HidamariMark";
 import { Sheet } from "@/ui/primitives/Sheet";
 import styles from "./chat.module.css";
@@ -73,19 +74,16 @@ interface ChatScreenProps {
   accounts: AccountsOffer | null;
 }
 
-const noSubscription = () => () => {};
-
 /**
  * The conversation lives in this tab's sessionStorage, which only the browser has, so the chat renders
  * there: no flash of the welcome screen before a reloaded conversation, and no mismatch with the server.
  */
 export function ChatScreen(props: ChatScreenProps) {
-  const inBrowser = useSyncExternalStore(
-    noSubscription,
-    () => true,
-    () => false,
+  return (
+    <BrowserOnly fallback={<div className={styles.screen} aria-busy="true" />}>
+      <ChatSession {...props} />
+    </BrowserOnly>
   );
-  return inBrowser ? <ChatSession {...props} /> : <div className={styles.screen} aria-busy="true" />;
 }
 
 function ChatSession({ contacts, alwaysShown, accounts }: ChatScreenProps) {
@@ -185,15 +183,20 @@ function ChatSession({ contacts, alwaysShown, accounts }: ChatScreenProps) {
     requestAnimationFrame(() => input.current?.focus());
   };
 
-  /** After delete everything, this tab's conversation goes too (04 §9). */
+  /**
+   * After delete everything, this tab's conversation goes too (04 §9), as with the idle wipe: if the
+   * support card was showing, its contacts stay on the "support is still here" screen.
+   */
   const afterDeletion = () => {
     turn.current?.abort();
-    clearSession(storage());
+    const left = wipeConversation(storage(), supportOnly ?? conversation.support);
     dispatch({ type: "reset" });
-    setSupportOnly(null);
+    setSupportOnly(left.kind === "supportOnly" ? left.support : null);
     setAccount({ kind: "signed_out" });
     setSheet("deleted");
   };
+  /** When the button that opened a sheet is gone (sign out, delete), focus goes back to the composer. */
+  const focusComposer = () => requestAnimationFrame(() => input.current?.focus());
 
   const last = conversation.messages.at(-1);
   // Announced once the reply has finished, not every streamed piece (a live region ignores what was
@@ -480,6 +483,7 @@ function ChatSession({ contacts, alwaysShown, accounts }: ChatScreenProps) {
         onClose={() => setSheet(null)}
         onAccount={setAccount}
         onDeleted={afterDeletion}
+        onFocusLost={focusComposer}
       />
     </div>
   );

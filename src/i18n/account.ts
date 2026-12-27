@@ -108,10 +108,11 @@ const ja: AccountText = {
     "次に来たときに続きから話せるように、アカウントをつくります。その前に、次のことを確かめてください。",
   storedTitle: "保存するもの",
   storedPoints: [
-    "サインインに使うサービスのID。名前、メールアドレス、写真は受け取りません。",
+    "サインインに使うサービスのID。名前、メールアドレス、写真は保存しません。",
     "あなたが決めたニックネーム（なくても大丈夫）。",
     "あなたが確かめて残すことにした、短いメモと「ちいさな一歩」。",
     "いつ、どの内容に同意したかの記録。",
+    "会話から18歳未満かもしれないとわかったときの印。そのアカウントでは、覚えておくことをやめます。",
   ],
   storedWhy:
     "次に来たときに、続きから話せるようにするためです。会話そのものは保存しません。1年間使わないと、すべて自動で削除されます。",
@@ -123,7 +124,7 @@ const ja: AccountText = {
   ],
   overseasTitle: "米国にデータを送ること",
   overseasPoints: [
-    "返事を書くために、メッセージと、話に関係するメモが、米国のAnthropicに送られます。",
+    "返事を書くために、メッセージと、話に関係するメモ、続けている「ちいさな一歩」が、米国のAnthropicに送られます。",
     "Anthropicは最大30日間保管し、安全確認が必要なものはそれより長く保管することがあります。",
   ],
   ppcLink: "米国の個人情報保護の制度（個人情報保護委員会）",
@@ -189,10 +190,11 @@ const en: AccountText = {
     "An account lets you pick up where you left off next time. Before creating one, please check the following.",
   storedTitle: "What we keep",
   storedPoints: [
-    "An ID from the service you sign in with. We don't receive your name, email address or photo.",
+    "An ID from the service you sign in with. We don't keep your name, email address or photo.",
     "A nickname you choose (optional).",
     "Short notes and small steps you've checked and chosen to keep.",
     "A record of when you consented, and to what.",
+    "A mark, if a conversation suggests you may be under 18. Hidamari then stops remembering things for that account.",
   ],
   storedWhy:
     "So you can pick up where you left off next time. The conversation itself is never stored. An account unused for a year is deleted automatically.",
@@ -204,7 +206,7 @@ const en: AccountText = {
   ],
   overseasTitle: "Sending data to the US",
   overseasPoints: [
-    "To write replies, your messages and any notes relevant to them are sent to Anthropic in the US.",
+    "To write replies, your messages, any notes relevant to them, and your current small step are sent to Anthropic in the US.",
     "Anthropic keeps them for up to 30 days, and longer if a message needs a safety review.",
   ],
   ppcLink: "The US data-protection system (Personal Information Protection Commission)",

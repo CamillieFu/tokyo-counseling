@@ -8,9 +8,29 @@ import chat from "@/ui/chat/chat.module.css";
 import styles from "./account.module.css";
 
 /**
- * The sign-in sheet (FR11.1, FR11.2): one button per method this server offers. Each is a plain link,
- * because signing in leaves for the provider; the conversation waits in this tab's storage.
+ * One button per sign-in method this server offers (FR11.2). Each *replaces* the page rather than
+ * adding to history, so after a quick exit Back can't return to Hidamari (FR5.2); the conversation
+ * waits in this tab's storage.
  */
+export function SignInMethods({ methods, words }: { methods: readonly Provider[]; words: AccountText }) {
+  return (
+    <ul className={styles.methods}>
+      {methods.map((method) => (
+        <li key={method}>
+          <button
+            type="button"
+            className={chat.primary}
+            onClick={() => window.location.replace(signInPath(method))}
+          >
+            {words.signInWith[method]}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** The sign-in sheet (FR11.1): why to sign in, the methods, and that it's for adults and optional. */
 export function SignInSheet({
   open,
   methods,
@@ -27,15 +47,7 @@ export function SignInSheet({
   return (
     <Sheet open={open} title={words.signInTitle} closeLabel={text.close} onClose={onClose}>
       <p>{words.signInIntro}</p>
-      <ul className={styles.methods}>
-        {methods.map((method) => (
-          <li key={method}>
-            <a className={chat.primary} href={signInPath(method)}>
-              {words.signInWith[method]}
-            </a>
-          </li>
-        ))}
-      </ul>
+      <SignInMethods methods={methods} words={words} />
       <p className={styles.hint}>{words.signInAdults}</p>
     </Sheet>
   );

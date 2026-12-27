@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { NICKNAME_MAX, type AccountView } from "@/core/contracts/account";
+import type { AccountView } from "@/core/contracts/account";
 import type { Locale } from "@/core/contracts/chat";
 import type { AccountText } from "@/i18n/account";
 import type { Messages } from "@/i18n/messages";
 import { deleteEverything, rename, signOut, type AccountChange } from "@/ui/account/account-client";
 import { accountFailure, keptUntilDay } from "@/ui/account/account-sheet";
 import { nicknameAccepted } from "@/ui/account/consent";
+import { NicknameField } from "@/ui/account/NicknameField";
 import { Sheet } from "@/ui/primitives/Sheet";
 import chat from "@/ui/chat/chat.module.css";
 import styles from "./account.module.css";
@@ -60,11 +61,19 @@ export function AccountSheet({
     else onClose();
   };
 
-  /** Runs one change at a time; on failure the sheet says why, and an ended session signs out here. */
-  const run = async (send: (signal: AbortSignal) => Promise<AccountChange>, done: () => void) => {
+  /**
+   * Runs one change at a time; on failure the sheet says why, and an ended session signs out here.
+   * `finishesAfterClose`: closing the sheet doesn't abandon it. The server may already be deleting,
+   * and the tab must still clear its conversation when that's done (04 §9).
+   */
+  const run = async (
+    send: (signal: AbortSignal) => Promise<AccountChange>,
+    done: () => void,
+    { finishesAfterClose = false } = {},
+  ) => {
     request.current?.abort();
     const controller = new AbortController();
-    request.current = controller;
+    request.current = finishesAfterClose ? null : controller;
     setBusy(true);
     setNotice(null);
     const outcome = await send(controller.signal);
@@ -103,27 +112,8 @@ export function AccountSheet({
             if (nicknameOk && !busy) void saveNickname();
           }}
         >
-          <div className={styles.field}>
-            <label htmlFor="account-nickname">{words.nicknameLabel}</label>
-            <input
-              id="account-nickname"
-              className={styles.textInput}
-              value={nickname}
-              maxLength={NICKNAME_MAX}
-              autoComplete="off"
-              aria-invalid={!nicknameOk}
-              aria-describedby="account-nickname-hint"
-              onChange={(event) => setNickname(event.target.value)}
-            />
-            <p id="account-nickname-hint" className={styles.hint}>
-              {nicknameOk ? words.nicknameHint : words.nicknameInvalid}
-            </p>
-          </div>
-          <button
-            type="submit"
-            className={`${chat.secondary} ${styles.submit}`}
-            disabled={busy || !nicknameOk}
-          >
+          <NicknameField value={nickname} words={words} onChange={setNickname} />
+          <button type="submit" className={chat.secondary} disabled={busy || !nicknameOk}>
             {words.save}
           </button>
         </form>
@@ -172,7 +162,9 @@ export function AccountSheet({
                 type="button"
                 className={chat.primary}
                 disabled={busy}
-                onClick={() => run((signal) => deleteEverything({ signal }), onDeleted)}
+                onClick={() =>
+                  run((signal) => deleteEverything({ signal }), onDeleted, { finishesAfterClose: true })
+                }
               >
                 {words.deleteYes}
               </button>

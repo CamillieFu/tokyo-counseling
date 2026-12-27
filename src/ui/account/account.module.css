@@ -126,12 +126,6 @@
   margin-top: var(--space-4);
 }
 
-/* Added to the chat's primary button: shows that the form isn't complete yet. */
-.submit:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
 .methods {
   display: flex;
   flex-direction: column;
@@ -141,7 +135,7 @@
   list-style: none;
 }
 
-.methods a {
+.methods button {
   justify-content: center;
   width: 100%;
 }

@@ -15,13 +15,18 @@ export default async function prepareAccountsDatabase(): Promise<void> {
   await emptyAccounts();
 }
 
-/** Every account and what hangs off it; consent proofs too, since they outlive the accounts by design. */
-export async function emptyAccounts(): Promise<void> {
+async function run(statement: string): Promise<void> {
   const client = new Client({ connectionString: E2E_DATABASE_URL });
   await client.connect();
   try {
-    await client.query("TRUNCATE users, consent_proofs CASCADE");
+    await client.query(statement);
   } finally {
     await client.end();
   }
 }
+
+/** Every account and what hangs off it; consent proofs too, since they outlive the accounts by design. */
+export const emptyAccounts = () => run("TRUNCATE users, consent_proofs CASCADE");
+
+/** Ends every session, as the idle limit or "sign out everywhere" would, while the page still shows one. */
+export const endSessions = () => run("DELETE FROM sessions");

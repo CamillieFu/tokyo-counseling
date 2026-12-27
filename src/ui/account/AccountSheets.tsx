@@ -23,6 +23,7 @@ export function AccountSheets({
   onClose,
   onAccount,
   onDeleted,
+  onFocusLost,
 }: {
   open: AccountSheetName | null;
   accounts: AccountsOffer | null;
@@ -35,6 +36,8 @@ export function AccountSheets({
   onAccount: (status: AccountStatus) => void;
   /** Delete everything succeeded: the chat clears this tab's conversation, then shows "deleted". */
   onDeleted: () => void;
+  /** The header button that opened the sheet is gone (signed out, deleted): put focus somewhere useful. */
+  onFocusLost: () => void;
 }) {
   return (
     <>
@@ -61,13 +64,25 @@ export function AccountSheets({
           onSignedOut={() => {
             onAccount({ kind: "signed_out" });
             onClose();
+            onFocusLost();
           }}
           onDeleted={onDeleted}
+          // Allowed in teen mode too: only an existing account holder gets here, and a fresh sign-in is
+          // how an account later marked as a teen's can still be deleted (FR11.1).
           onSignInAgain={() => onOpen("signIn")}
         />
       ) : null}
-      <Sheet open={open === "deleted"} title={words.deleteTitle} closeLabel={text.close} onClose={onClose}>
-        <p role="status">{words.deleted}</p>
+      <Sheet
+        open={open === "deleted"}
+        title={words.deleteTitle}
+        closeLabel={text.close}
+        onClose={() => {
+          onClose();
+          onFocusLost();
+        }}
+      >
+        {/* Rendered on opening, so the live region has a change to announce. */}
+        <p role="status">{open === "deleted" ? words.deleted : ""}</p>
       </Sheet>
     </>
   );
