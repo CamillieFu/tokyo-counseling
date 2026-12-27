@@ -31,6 +31,16 @@ output "cluster_name" {
   value = aws_ecs_cluster.main.name
 }
 
+output "image_tag_parameter" {
+  description = "The SSM parameter holding the deployed image tag (its id, so a reader waits until it exists)."
+  value       = aws_ssm_parameter.image_tag.id
+}
+
+output "cluster_arn" {
+  description = "For the scheduled jobs, which run in the same cluster."
+  value       = aws_ecs_cluster.main.arn
+}
+
 output "service_name" {
   value = aws_ecs_service.app.name
 }

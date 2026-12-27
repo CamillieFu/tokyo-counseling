@@ -13,7 +13,12 @@ variable "subnet_ids" {
 }
 
 variable "client_security_group_id" {
-  description = "The app's security group: the only one allowed to reach the data stores."
+  description = "The app's security group: allowed to reach both data stores."
+  type        = string
+}
+
+variable "jobs_security_group_id" {
+  description = "The scheduled jobs' security group: allowed to reach Postgres, never Valkey."
   type        = string
 }
 

@@ -37,6 +37,7 @@ module "data" {
   vpc_id                   = module.network.vpc_id
   subnet_ids               = module.network.private_subnet_ids
   client_security_group_id = module.app.security_group_id
+  jobs_security_group_id   = module.scheduler.security_group_id
   kms_key_arn              = module.secrets.data_key_arn
 }
 
@@ -73,6 +74,25 @@ module "edge" {
     aws           = aws
     aws.us_east_1 = aws.us_east_1
   }
+}
+
+module "scheduler" {
+  source              = "../../modules/scheduler"
+  name                = local.name
+  vpc_id              = module.network.vpc_id
+  vpc_cidr_block      = module.network.cidr_block
+  private_subnet_ids  = module.network.private_subnet_ids
+  cluster_arn         = module.app.cluster_arn
+  repository_url      = module.app.ecr_repository_url
+  image_tag_parameter = module.app.image_tag_parameter
+  # Only what the jobs read: no Anthropic key or token keys in a task that never serves a request.
+  secret_arns = {
+    for name, arn in module.secrets.app_secret_arns : name => arn
+    if contains(["DATABASE_URL", "SUBJECT_HASH_KEY"], name)
+  }
+  kms_key_arn      = module.secrets.data_key_arn
+  logs_kms_key_arn = module.secrets.logs_key_arn
+  alarm_topic_arn  = module.observability.alarm_topic_arn
 }
 
 module "observability" {
