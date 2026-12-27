@@ -10,7 +10,7 @@ resource "aws_db_subnet_group" "main" {
 
 resource "aws_security_group" "postgres" {
   name        = "${var.name}-postgres"
-  description = "Postgres from the app only"
+  description = "Postgres from the app and its scheduled jobs only"
   vpc_id      = var.vpc_id
 }
 
@@ -21,6 +21,15 @@ resource "aws_vpc_security_group_ingress_rule" "postgres_from_app" {
   from_port                    = 5432
   to_port                      = 5432
   description                  = "Postgres from the app"
+}
+
+resource "aws_vpc_security_group_ingress_rule" "postgres_from_jobs" {
+  security_group_id            = aws_security_group.postgres.id
+  referenced_security_group_id = var.jobs_security_group_id
+  ip_protocol                  = "tcp"
+  from_port                    = 5432
+  to_port                      = 5432
+  description                  = "Postgres from the scheduled jobs"
 }
 
 resource "aws_db_parameter_group" "postgres" {
