@@ -12,6 +12,11 @@ data "aws_ec2_managed_prefix_list" "s3" {
   name = "com.amazonaws.${data.aws_region.current.region}.s3"
 }
 
+# The deployed tag, as the deploy job last wrote it.
+data "aws_ssm_parameter" "image_tag" {
+  name = var.image_tag_parameter
+}
+
 locals {
   container = "jobs"
   family    = "${var.name}-jobs"
@@ -92,6 +97,12 @@ data "aws_iam_policy_document" "execution_secrets" {
     sid       = "DecryptThem"
     actions   = ["kms:Decrypt"]
     resources = [var.kms_key_arn]
+    # Only on Secrets Manager's behalf: the same key wraps every user's data key.
+    condition {
+      test     = "StringEquals"
+      variable = "kms:ViaService"
+      values   = ["secretsmanager.${data.aws_region.current.region}.amazonaws.com"]
+    }
   }
 }
 
@@ -116,11 +127,12 @@ resource "aws_ecs_task_definition" "jobs" {
 
   container_definitions = jsonencode([{
     name      = local.container
-    image     = "${var.repository_url}:${var.image_tag}"
+    image     = "${var.repository_url}:${data.aws_ssm_parameter.image_tag.insecure_value}"
     essential = true
     # A run without an override only prints the job list: the schedules always name their job.
-    command = ["node", "jobs/run.mjs", "--help"]
-    secrets = [for name, arn in var.secret_arns : { name = name, valueFrom = arn }]
+    command     = ["node", "jobs/run.mjs", "--help"]
+    environment = [{ name = "HIDAMARI_ENV", value = "production" }]
+    secrets     = [for name, arn in var.secret_arns : { name = name, valueFrom = arn }]
     logConfiguration = {
       logDriver = "awslogs"
       options = {
@@ -136,19 +148,32 @@ resource "aws_ecs_task_definition" "jobs" {
 
 # ── Failed runs: dead letters when a run couldn't start, and an alarm on either kind of failure ──
 
+# Schedule metadata only (which job, when, why it couldn't start): SQS's own encryption is enough, and
+# keeps the data key, which also wraps every user's data key, out of the scheduler's reach.
+#trivy:ignore:AVD-AWS-0135 Holds no personal data; SSE-SQS encrypts it at rest.
 resource "aws_sqs_queue" "dead_letters" {
   name                      = "${local.family}-dead-letters"
-  kms_master_key_id         = var.kms_key_arn
-  message_retention_seconds = 1209600 # 14 days, the longest SQS keeps anything
+  sqs_managed_sse_enabled   = true
+  message_retention_seconds = 1209600 # 14 days, the longest SQS keeps anything, for looking into
 }
 
-resource "aws_cloudwatch_metric_alarm" "dead_letters" {
-  alarm_name          = "${local.family}-not-started"
-  alarm_description   = "A scheduled job couldn't be started; its retention promise may be running late (06 §1)."
-  namespace           = "AWS/SQS"
-  metric_name         = "ApproximateNumberOfMessagesVisible"
-  dimensions          = { QueueName = aws_sqs_queue.dead_letters.name }
-  statistic           = "Maximum"
+# Each counts events, so every failed run notifies, not only the first since the queue was emptied.
+locals {
+  scheduler_alarms = {
+    "dead-lettered"   = { metric = "InvocationsSentToDeadLetterCount", says = "A scheduled job couldn't be started after an hour of retries; it's in the dead-letter queue, and its retention promise may be running late (06 §1)." }
+    "dlq-send-failed" = { metric = "InvocationsFailedToBeSentToDeadLetterCount", says = "A scheduled job couldn't be started, and its dead letter couldn't be kept either." }
+    "dropped"         = { metric = "InvocationDroppedCount", says = "EventBridge Scheduler dropped a scheduled job without running it." }
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "scheduler" {
+  for_each            = local.scheduler_alarms
+  alarm_name          = "${local.family}-${each.key}"
+  alarm_description   = each.value.says
+  namespace           = "AWS/Scheduler"
+  metric_name         = each.value.metric
+  dimensions          = { ScheduleGroup = aws_scheduler_schedule_group.jobs.name }
+  statistic           = "Sum"
   period              = 300
   evaluation_periods  = 1
   threshold           = 0
@@ -224,6 +249,23 @@ resource "aws_cloudwatch_metric_alarm" "job_failed" {
   comparison_operator = "GreaterThanThreshold"
   treat_missing_data  = "notBreaching"
   alarm_actions       = [var.alarm_topic_arn]
+  ok_actions          = [var.alarm_topic_arn]
+}
+
+# The alarm above still fires if the record can't be written; this says the record itself was lost.
+resource "aws_cloudwatch_metric_alarm" "failure_record_lost" {
+  alarm_name          = "${local.family}-failure-record-lost"
+  alarm_description   = "A failed job's event couldn't be written to its log group; the job-failed alarm still fired."
+  namespace           = "AWS/Events"
+  metric_name         = "FailedInvocations"
+  dimensions          = { RuleName = aws_cloudwatch_event_rule.job_failed.name }
+  statistic           = "Sum"
+  period              = 300
+  evaluation_periods  = 1
+  threshold           = 0
+  comparison_operator = "GreaterThanThreshold"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [var.alarm_topic_arn]
 }
 
 # ── The schedules ──
@@ -243,6 +285,12 @@ data "aws_iam_policy_document" "scheduler_assume" {
       test     = "StringEquals"
       variable = "aws:SourceAccount"
       values   = [data.aws_caller_identity.current.account_id]
+    }
+    # Only this group's schedules may use the role.
+    condition {
+      test     = "ArnLike"
+      variable = "aws:SourceArn"
+      values   = ["arn:${data.aws_partition.current.partition}:scheduler:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:schedule/${local.family}/*"]
     }
   }
 }
@@ -281,11 +329,6 @@ data "aws_iam_policy_document" "scheduler" {
     sid       = "DeadLetters"
     actions   = ["sqs:SendMessage"]
     resources = [aws_sqs_queue.dead_letters.arn]
-  }
-  statement {
-    sid       = "EncryptedDeadLetters"
-    actions   = ["kms:GenerateDataKey", "kms:Decrypt"]
-    resources = [var.kms_key_arn]
   }
 }
 

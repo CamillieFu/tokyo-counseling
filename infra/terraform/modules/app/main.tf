@@ -59,6 +59,17 @@ resource "aws_ssm_parameter" "kill_switch" {
   }
 }
 
+# ── The deployed image tag: written by the deploy job, read by anything that must run the same image ──
+
+resource "aws_ssm_parameter" "image_tag" {
+  name  = "/${var.name}/image-tag"
+  type  = "String"
+  value = var.image_tag
+  lifecycle {
+    ignore_changes = [value] # the deploy job owns it from the first deploy on
+  }
+}
+
 # ── Security groups ──
 
 resource "aws_security_group" "alb" {

@@ -27,10 +27,13 @@ variable "repository_url" {
   type        = string
 }
 
-variable "image_tag" {
-  description = "The image to run; set by the deploy job, which registers new revisions of the jobs family too."
+variable "image_tag_parameter" {
+  description = <<-EOT
+    The SSM parameter the deploy job writes the deployed image tag to. The jobs task definition reads
+    it, so a Terraform apply that registers a new revision (which the schedules then run) always uses
+    the deployed image, never an old or missing one.
+  EOT
   type        = string
-  default     = "bootstrap"
 }
 
 variable "secret_arns" {
@@ -39,7 +42,7 @@ variable "secret_arns" {
 }
 
 variable "kms_key_arn" {
-  description = "The data key: the secrets above and the dead-letter queue."
+  description = "The data key the secrets above are encrypted with."
   type        = string
 }
 

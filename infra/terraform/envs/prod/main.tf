@@ -77,13 +77,14 @@ module "edge" {
 }
 
 module "scheduler" {
-  source             = "../../modules/scheduler"
-  name               = local.name
-  vpc_id             = module.network.vpc_id
-  vpc_cidr_block     = module.network.cidr_block
-  private_subnet_ids = module.network.private_subnet_ids
-  cluster_arn        = module.app.cluster_arn
-  repository_url     = module.app.ecr_repository_url
+  source              = "../../modules/scheduler"
+  name                = local.name
+  vpc_id              = module.network.vpc_id
+  vpc_cidr_block      = module.network.cidr_block
+  private_subnet_ids  = module.network.private_subnet_ids
+  cluster_arn         = module.app.cluster_arn
+  repository_url      = module.app.ecr_repository_url
+  image_tag_parameter = module.app.image_tag_parameter
   # Only what the jobs read: no Anthropic key or token keys in a task that never serves a request.
   secret_arns = {
     for name, arn in module.secrets.app_secret_arns : name => arn
