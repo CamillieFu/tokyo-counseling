@@ -217,7 +217,26 @@ jobs:
   e2e:
     # The production server in real mobile Chrome and Safari (WebKit), with the mock model (05 §11):
     # the notice, streaming, IME, start over, quick exit, the idle wipe, the きもちメモ, axe and keyboard.
+    # Accounts (sign-in, consent, delete everything) run against a throwaway Postgres with the test sign-in.
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: hidamari
+          POSTGRES_USER: hidamari
+          POSTGRES_PASSWORD: local-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U hidamari -d hidamari"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      E2E_DATABASE_URL: postgres://hidamari:local-only@127.0.0.1:5432/hidamari
+      # The service container is throwaway: the setup may mark it local, which the test sign-in needs.
+      HIDAMARI_INTEGRATION_DB: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

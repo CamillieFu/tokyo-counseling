@@ -352,7 +352,7 @@ sequenceDiagram
   S->>D: delete User, identities, notes, steps, push subscriptions
   S->>D: COMMIT
   S-->>B: 204, session cookie cleared
-  B->>B: clear sessionStorage
+  B->>B: clear sessionStorage (the support contacts stay, if the card was showing)
   Note over D: if any step fails, nothing is deleted and the user sees a retry
 ```
 

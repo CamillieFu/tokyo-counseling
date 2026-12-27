@@ -338,6 +338,13 @@
   cursor: pointer;
 }
 
+/* A form that isn't complete yet, or a request on its way: visibly not tappable right now. */
+.primary:disabled,
+.secondary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 /* ── Banners: the idle warning and calm errors ── */
 
 .banner {

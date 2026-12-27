@@ -22,16 +22,27 @@ export function Sheet({
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId(); // one per sheet, so each dialog is announced by its own title
+  const openRef = useRef(open);
 
   useEffect(() => {
+    openRef.current = open;
     const dialog = ref.current;
     if (!dialog) return;
     if (open && !dialog.open) dialog.showModal();
     if (!open && dialog.open) dialog.close();
   }, [open]);
 
+  // The dialog's `close` event also fires, a moment later, when the screen has already closed it (by
+  // switching to another sheet); reporting that would close the sheet that just opened.
   return (
-    <dialog ref={ref} className={styles.sheet} aria-labelledby={titleId} onClose={onClose}>
+    <dialog
+      ref={ref}
+      className={styles.sheet}
+      aria-labelledby={titleId}
+      onClose={() => {
+        if (openRef.current) onClose();
+      }}
+    >
       <div className={styles.header}>
         <h2 id={titleId} className={styles.title}>
           {title}

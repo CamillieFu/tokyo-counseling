@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  accountViewSchema,
   CONSENT_DOCUMENT_VERSIONS,
   CONSENT_KINDS,
   createAccountRequestSchema,
   deleteAccountRequestSchema,
   renameRequestSchema,
+  signInPath,
   signOutRequestSchema,
 } from "@/core/contracts/account";
 
@@ -50,5 +52,26 @@ describe("the consent screen's answer (FR11.4)", () => {
     expect(signOutRequestSchema.parse({})).toEqual({});
     expect(signOutRequestSchema.parse({ everywhere: true })).toEqual({ everywhere: true });
     expect(signOutRequestSchema.safeParse({ everywhere: "yes" }).success).toBe(false);
+  });
+});
+
+describe("the account as the screens read it", () => {
+  const view = {
+    nickname: null,
+    providers: ["dev"],
+    consents: [
+      { kind: "terms", documentVersion: "2026-12", locale: "ja", acceptedAt: "2026-12-26T00:00:00Z" },
+    ],
+    keptUntil: "2027-12-26T00:00:00Z",
+  };
+
+  it("accepts the shape GET /api/account returns, and refuses an unknown provider", () => {
+    expect(accountViewSchema.safeParse(view).success).toBe(true);
+    expect(accountViewSchema.safeParse({ ...view, providers: ["facebook"] }).success).toBe(false);
+  });
+
+  it("starts each sign-in method at its own path", () => {
+    expect(signInPath("dev")).toBe("/api/auth/dev/start");
+    expect(signInPath("line")).toBe("/api/auth/line/start");
   });
 });

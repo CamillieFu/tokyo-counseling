@@ -5,6 +5,7 @@ import { everyContact, selectResources, toSupportContact } from "@/core/support/
 import { getRoot } from "@/composition/root";
 import { ChatScreen } from "@/ui/chat/ChatScreen";
 import { RestingPage } from "@/ui/chat/RestingPage";
+import { accountsOffer } from "./_http/accounts-offer";
 
 // The chat screen (05 §9). The verified contacts are bundled into the page here, on the server, so
 // the browser looks contacts up by ID and never receives a number from anywhere else (FR5, 03 §3).
@@ -38,5 +39,5 @@ function killSwitchOn(): boolean {
 
 export default function HomePage() {
   if (killSwitchOn()) return <RestingPage ids={everyContactByLocale} contacts={contacts} />;
-  return <ChatScreen contacts={contacts} alwaysShown={alwaysShown} />;
+  return <ChatScreen contacts={contacts} alwaysShown={alwaysShown} accounts={accountsOffer()} />;
 }
