@@ -1,0 +1,167 @@
+/* The account screens (05 §9): the sign-in and account sheets over the chat, and the consent page in
+   the same framed, phone-width column as the chat. Buttons and links come from the chat's styles. */
+
+.page {
+  min-height: 100dvh;
+  max-width: 36rem;
+  margin: 0 auto;
+  padding: var(--space-4);
+  padding-top: calc(var(--space-4) + env(safe-area-inset-top));
+  padding-bottom: calc(var(--space-6) + env(safe-area-inset-bottom));
+  background: var(--color-bg);
+}
+
+@media (min-width: 40rem) {
+  .page {
+    min-height: 0;
+    margin: 1.5rem auto;
+    padding: var(--space-6) var(--space-8);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-xl);
+    box-shadow: var(--shadow-frame);
+  }
+}
+
+.pageHeader {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.title {
+  margin: var(--space-2) 0 var(--space-3);
+  font-size: var(--text-xl);
+}
+
+.section {
+  margin: var(--space-6) 0;
+}
+
+.section h2 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-lg);
+}
+
+.points {
+  margin: 0 0 var(--space-2);
+  padding-left: var(--space-6);
+}
+
+.points li + li {
+  margin-top: var(--space-2);
+}
+
+.page a {
+  color: var(--color-accent);
+}
+
+/* Each consent is its own row with a large tap area: the whole label toggles the box. */
+.checks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.check {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-height: var(--tap-target);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  cursor: pointer;
+}
+
+.check input {
+  flex-shrink: 0;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0.2em 0 0;
+  accent-color: var(--color-accent);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: var(--space-3) 0;
+}
+
+.field label {
+  font-weight: 600;
+}
+
+.textInput {
+  min-height: var(--tap-target);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.textInput:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.hint {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
+/* Added to the chat's primary button: shows that the form isn't complete yet. */
+.submit:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.methods {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-4) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.methods a {
+  justify-content: center;
+  width: 100%;
+}
+
+.part + .part {
+  margin-top: var(--space-6);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-border);
+}
+
+.part h3 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-base);
+}
+
+.message {
+  margin: var(--space-3) 0 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-support-bg);
+  font-size: var(--text-sm);
+}

@@ -574,7 +574,9 @@ Coverage gate: 90% lines and branches on `src/core/**`, `src/application/**`, `s
 | FR6 safe messaging | The generated system prompt contains the safe-messaging principles (unit). Whether replies actually follow them can only be checked against the real model, in the NFR-S4 runs before each prompt change. | unit + manual |
 | FR8 start over | clears messages and token | e2e |
 | FR11 consent | account only after all consents; transaction rollback leaves nothing | integration |
+| FR11.1, FR11.4 screens | sign-in offered in the header and on the welcome screen, never in teen mode or without a database; the consent screen starts with nothing ticked and needs every box; a known identity skips it; an expired sign-up says to sign in again | unit + e2e (Postgres) |
 | FR11.6 delete everything | ConsentProofs written, all rows and `user_keys` gone; failure mid-way rolls back | integration |
+| FR11.6 on screen | two taps to delete; the account and this tab's conversation are cleared; the next sign-in consents again | e2e (Postgres) |
 | FR12 check-in | buttons close the step with the right status; one open step enforced by the DB; **the `check-ins` job sends each reminder once** (run it twice, one push); editing `check_in_at` re-arms it | integration |
 | FR12.5 push content | the push payload contains no text from the plan, notes or conversation | unit |
 | FR13 teen | first-person self-reference turns teen on; third-person (「息子が中2で」, 「担任をしているクラスで」, 「娘の部活が」) and bare school words don't; `minor_likely` turns it on; nothing turns it off within a conversation | unit + safety-script |

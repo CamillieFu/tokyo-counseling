@@ -2,9 +2,14 @@
 
 import Link from "next/link";
 import { Fragment, useCallback, useEffect, useReducer, useRef, useState, useSyncExternalStore } from "react";
+import type { AccountsOffer } from "@/core/contracts/account";
 import type { Locale } from "@/core/contracts/chat";
 import { telHref, type SupportContact } from "@/core/contracts/support";
+import { ACCOUNT_TEXT } from "@/i18n/account";
 import { localeFromLanguages, MESSAGES, type Messages } from "@/i18n/messages";
+import { loadAccount, type AccountStatus } from "@/ui/account/account-client";
+import { AccountSheets, type AccountSheetName } from "@/ui/account/AccountSheets";
+import { offersSignIn } from "@/ui/account/sign-in-offer";
 import { runTurn } from "@/ui/chat/client";
 import { Composer } from "@/ui/chat/Composer";
 import {
@@ -64,6 +69,8 @@ interface ChatScreenProps {
   contacts: Readonly<Record<string, SupportContact>>;
   /** The contacts the header link shows before anything is flagged, per screen language. */
   alwaysShown: Readonly<Record<Locale, readonly string[]>>;
+  /** The sign-in methods on offer, or null when there are no accounts here (no database). */
+  accounts: AccountsOffer | null;
 }
 
 const noSubscription = () => () => {};
@@ -81,7 +88,7 @@ export function ChatScreen(props: ChatScreenProps) {
   return inBrowser ? <ChatSession {...props} /> : <div className={styles.screen} aria-busy="true" />;
 }
 
-function ChatSession({ contacts, alwaysShown }: ChatScreenProps) {
+function ChatSession({ contacts, alwaysShown, accounts }: ChatScreenProps) {
   // Read once, when the chat first mounts: this tab's conversation, or what the idle wipe left of it.
   const [restored] = useState(() => restoreSession(storage(), Date.now()));
   const [conversation, dispatch] = useReducer(reduce, restored, (initial) =>
@@ -93,7 +100,8 @@ function ChatSession({ contacts, alwaysShown }: ChatScreenProps) {
   const [supportOnly, setSupportOnly] = useState<SupportState | null>(
     restored.kind === "supportOnly" ? restored.support : null,
   );
-  const [sheet, setSheet] = useState<"support" | "startOver" | "privacy" | null>(null);
+  const [sheet, setSheet] = useState<"support" | "startOver" | "privacy" | AccountSheetName | null>(null);
+  const [account, setAccount] = useState<AccountStatus>({ kind: "unknown" });
   const [idle, setIdle] = useState<IdlePhase>("active");
   const lastActivity = useRef(restored.kind === "conversation" ? restored.lastActivity : 0);
   const turn = useRef<AbortController | null>(null);
@@ -102,9 +110,19 @@ function ChatSession({ contacts, alwaysShown }: ChatScreenProps) {
   const exiting = useRef(false);
   const input = useRef<HTMLTextAreaElement>(null);
   const text = MESSAGES[locale];
+  const words = ACCOUNT_TEXT[locale];
 
   // Leaving the screen (another page, unmount) stops the reply, so it can't finish half-saved.
   useEffect(() => () => turn.current?.abort(), []);
+
+  useEffect(() => {
+    if (!accounts) return;
+    const controller = new AbortController();
+    void loadAccount({ signal: controller.signal }).then((status) => {
+      if (!controller.signal.aborted) setAccount(status);
+    });
+    return () => controller.abort();
+  }, [accounts]);
 
   useEffect(() => {
     document.documentElement.lang = locale;
@@ -167,6 +185,16 @@ function ChatSession({ contacts, alwaysShown }: ChatScreenProps) {
     requestAnimationFrame(() => input.current?.focus());
   };
 
+  /** After delete everything, this tab's conversation goes too (04 §9). */
+  const afterDeletion = () => {
+    turn.current?.abort();
+    clearSession(storage());
+    dispatch({ type: "reset" });
+    setSupportOnly(null);
+    setAccount({ kind: "signed_out" });
+    setSheet("deleted");
+  };
+
   const last = conversation.messages.at(-1);
   // Announced once the reply has finished, not every streamed piece (a live region ignores what was
   // already there on load, so a reloaded conversation isn't read out again).
@@ -204,6 +232,17 @@ function ChatSession({ contacts, alwaysShown }: ChatScreenProps) {
     conversation.error === "internal" ||
     conversation.error === "upstream_unavailable" ||
     resting;
+  const signInOffered = offersSignIn({
+    accounts,
+    account,
+    mode: conversation.mode,
+    supportOnly: supportOnly !== null,
+  });
+  const signInButton = (
+    <button type="button" className={styles.link} onClick={() => setSheet("signIn")}>
+      {words.signIn}
+    </button>
+  );
 
   return (
     <div className={styles.screen} onPointerDown={touch} onKeyDown={touch}>
@@ -227,6 +266,13 @@ function ChatSession({ contacts, alwaysShown }: ChatScreenProps) {
           >
             {text.switchLanguage}
           </button>
+          {account.kind === "signed_in" ? (
+            <button type="button" className={styles.link} onClick={() => setSheet("account")}>
+              {words.account}
+            </button>
+          ) : signInOffered ? (
+            signInButton
+          ) : null}
           <button type="button" className={styles.supportLink} onClick={() => setSheet("support")}>
             {text.talkToSomeone}
           </button>
@@ -280,6 +326,11 @@ function ChatSession({ contacts, alwaysShown }: ChatScreenProps) {
                   </button>
                 </p>
                 <p className={styles.notice}>{text.quickExitHint}</p>
+                {signInOffered ? (
+                  <p className={styles.notice}>
+                    {words.signInInvite} {signInButton}
+                  </p>
+                ) : null}
               </section>
             ) : null}
             {inChat ? (
@@ -418,6 +469,18 @@ function ChatSession({ contacts, alwaysShown }: ChatScreenProps) {
       >
         <PrivacySummary text={text} />
       </Sheet>
+      <AccountSheets
+        open={sheet === "signIn" || sheet === "account" || sheet === "deleted" ? sheet : null}
+        accounts={accounts}
+        account={account}
+        locale={locale}
+        text={text}
+        words={words}
+        onOpen={setSheet}
+        onClose={() => setSheet(null)}
+        onAccount={setAccount}
+        onDeleted={afterDeletion}
+      />
     </div>
   );
 }

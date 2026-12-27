@@ -1,3 +1,4 @@
+import type { AccountsOffer } from "@/core/contracts/account";
 import type { Locale } from "@/core/contracts/chat";
 import type { SupportContact } from "@/core/contracts/support";
 import { SUPPORT_RESOURCES } from "@/content/support-resources";
@@ -36,7 +37,21 @@ function killSwitchOn(): boolean {
   }
 }
 
+/**
+ * Which sign-in methods this server offers, or null without accounts (no database), so the chat never
+ * asks about an account that can't exist. Real providers join the test sign-in in slice 3.
+ */
+function accountsOffer(): AccountsOffer | null {
+  try {
+    const accounts = getRoot().accounts;
+    if (!accounts) return null;
+    return { signInMethods: accounts.devSignIn ? ["dev"] : [] };
+  } catch {
+    return null;
+  }
+}
+
 export default function HomePage() {
   if (killSwitchOn()) return <RestingPage ids={everyContactByLocale} contacts={contacts} />;
-  return <ChatScreen contacts={contacts} alwaysShown={alwaysShown} />;
+  return <ChatScreen contacts={contacts} alwaysShown={alwaysShown} accounts={accountsOffer()} />;
 }

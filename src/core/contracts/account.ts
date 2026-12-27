@@ -58,10 +58,27 @@ export const deleteAccountRequestSchema = z.object({ confirm: z.literal(true) })
 /** Sign out here, or everywhere (every session of this account, e.g. a phone someone else has). */
 export const signOutRequestSchema = z.object({ everywhere: z.boolean().optional() }).strict();
 
-export interface AccountView {
-  nickname: string | null;
-  providers: Provider[];
-  consents: { kind: ConsentKind; documentVersion: string; locale: "ja" | "en"; acceptedAt: string }[];
+/** `GET /api/account`; the screens parse it with this too, so a changed shape fails loudly, not oddly. */
+export const accountViewSchema = z.object({
+  nickname: z.string().nullable(),
+  providers: z.array(z.enum(PROVIDERS)),
+  consents: z.array(
+    z.object({
+      kind: z.enum(CONSENT_KINDS),
+      documentVersion: z.string(),
+      locale: z.enum(["ja", "en"]),
+      acceptedAt: z.string(),
+    }),
+  ),
   /** With no email to warn anyone, the account shows when a year without use would delete it (D3). */
-  keptUntil: string;
+  keptUntil: z.string(),
+});
+export type AccountView = z.infer<typeof accountViewSchema>;
+
+/** What the chat page offers: which sign-in methods exist here (none yet means no sign-in entry). */
+export interface AccountsOffer {
+  signInMethods: Provider[];
 }
+
+/** Where each sign-in method starts (03 §5); the test sign-in exists only in a local run. */
+export const signInPath = (provider: Provider) => `/api/auth/${provider}/start`;

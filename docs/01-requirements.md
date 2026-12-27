@@ -198,7 +198,7 @@ The first principles: P1–P6, FR4 (topic-aware, implicit support), FR6 (safe me
 ### Signed-in adults
 
 **FR11 Sign-in and memory.**
-1. **Offered, never required.** Sign-in is suggested only when it helps (e.g. after agreeing a next step: 「次に来たとき、続きから話せるようにしますか？」), and never in teen mode.
+1. **Encouraged, never required.** Signing in is the normal way to use Hidamari, because continuity is the point; the anonymous chat is there for people who aren't ready to sign in, and for teens. Sign-in is offered on the welcome screen and in the header, and again when it helps (e.g. after agreeing a next step: 「次に来たとき、続きから話せるようにしますか？」), and never in teen mode.
 2. **One tap:** LINE, Apple or Google. LINE is used **only to sign in**: no LINE messages, no official account.
 3. **Minimum data:** the provider's user ID and a nickname the user picks. We don't store a real name, email, profile photo or LINE display name, and we request the smallest permissions.
 4. **Consent screen (APPI):**

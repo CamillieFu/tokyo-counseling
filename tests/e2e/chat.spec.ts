@@ -81,3 +81,12 @@ test("a reply never becomes a code block: it ends there, kindly (A14)", async ({
   ).toBeVisible();
   await expect(screen(page)).not.toContainText("print(");
 });
+
+test("without a database there are no accounts: no sign-in, and no consent screen (05 §1)", async ({
+  page,
+}) => {
+  await expect(page.getByRole("banner").getByRole("button", { name: "English" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "サインイン" })).toHaveCount(0);
+  const response = await page.goto("/sign-up");
+  expect(response?.status()).toBe(404);
+});
