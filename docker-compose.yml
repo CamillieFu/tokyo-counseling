@@ -10,7 +10,8 @@ services:
       # A throwaway password for a database bound to localhost; real credentials never live here.
       POSTGRES_PASSWORD: ${LOCAL_POSTGRES_PASSWORD:-local-only}
     ports:
-      - "127.0.0.1:5432:5432"
+      # Another port when a local Postgres already has 5432: set HIDAMARI_POSTGRES_PORT in .env.
+      - "127.0.0.1:${HIDAMARI_POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
       # Marks this database as local, which the test-sign-in trigger requires (ADR 0008).
@@ -24,7 +25,8 @@ services:
   valkey:
     image: valkey/valkey:8-alpine
     ports:
-      - "127.0.0.1:6379:6379"
+      # Likewise HIDAMARI_VALKEY_PORT, when a local Redis already has 6379.
+      - "127.0.0.1:${HIDAMARI_VALKEY_PORT:-6379}:6379"
     healthcheck:
       test: ["CMD", "valkey-cli", "ping"]
       interval: 5s
@@ -60,9 +62,9 @@ services:
           hour=$$((hour + 1))
           sleep 3600
         done
+    # The plain form (older Compose reads it too); a missing .env.local still stops the start.
     env_file:
-      - path: .env.local
-        required: true
+      - .env.local
     environment:
       DATABASE_URL: postgres://hidamari:${LOCAL_POSTGRES_PASSWORD:-local-only}@postgres:5432/hidamari
     depends_on:
@@ -77,9 +79,9 @@ services:
     ports:
       - "127.0.0.1:3000:3000"
     # Read at start, never baked into the image (.dockerignore excludes every .env file).
+    # The plain form (older Compose reads it too); a missing .env.local still stops the start.
     env_file:
-      - path: .env.local
-        required: true
+      - .env.local
     environment:
       HIDAMARI_ENV: local
       # Inside compose the databases are reached by service name, not localhost.

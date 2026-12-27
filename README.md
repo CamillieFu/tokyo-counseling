@@ -80,7 +80,15 @@ Requires Node 24 and Docker. pnpm 12 is run through `npx` (corepack can't launch
 npx pnpm@12.29.0 install
 npx pnpm@12.29.0 setup:local     # writes .env.local with local keys, once
 docker compose up -d             # Postgres and Valkey, bound to localhost
+npx pnpm@12.29.0 jobs migrate    # the database tables (accounts need them)
 npx pnpm@12.29.0 dev             # http://localhost:3000
+```
+
+If another Postgres or Redis already has 5432 or 6379 (a Homebrew service, say), give Hidamari's other ports in a `.env` file next to `docker-compose.yml`, which Compose reads (and git ignores), and use the same ports in `.env.local`'s `DATABASE_URL` and `REDIS_URL`:
+
+```sh
+HIDAMARI_POSTGRES_PORT=55432
+HIDAMARI_VALKEY_PORT=56379
 ```
 
 To run the production image itself instead of `pnpm dev`: `docker compose --profile app up --build` (the same image ECS would run, with your `.env.local` read at start, never baked in).

@@ -13,7 +13,7 @@
     "build": "next build",
     "build:jobs": "esbuild jobs/run.ts --bundle --platform=node --format=esm --target=node24 --outfile=dist/jobs/run.mjs --external:pg-native --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\"",
     "db:generate": "drizzle-kit generate",
-    "jobs": "tsx jobs/run.ts",
+    "jobs": "tsx --env-file-if-exists=.env.local jobs/run.ts",
     "start": "next start",
     "lint": "eslint .",
     "lint:architecture": "eslint -c eslint.architecture.config.mjs .",
