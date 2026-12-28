@@ -127,7 +127,7 @@ The first principles: P1–P6, FR4 (topic-aware, implicit support), FR6 (safe me
 - connection: 「誰かと話したい」
 - vague feelings: 「なんとなくモヤモヤ」
 
-**Before the first message,** one short, calm line (not a wall of text): Hidamari is an AI, not a person; messages are sent to Anthropic in the US to write replies and aren't stored by Hidamari; Anthropic keeps them for up to 30 days. It links to the full privacy notice (legal L1a, L5; NFR-P3).
+**Before the first message,** one short, calm line (not a wall of text): Hidamari is an AI, not a person; messages are sent to Anthropic in the US to write replies and aren't stored by Hidamari (for signed-in adults: stored, encrypted, for 90 days as context, FR11.5); Anthropic keeps them for up to 30 days. It links to the full privacy notice (legal L1a, L5; NFR-P3).
 
 *Basis:* distress often shows up through the body [R5][R6]; risk differs by topic [R11][R15][R18].
 
@@ -163,7 +163,7 @@ The first principles: P1–P6, FR4 (topic-aware, implicit support), FR6 (safe me
 
 **On the card (as built):** when `other_at_risk` is flagged and there's no immediate danger, the card's lead covers both people and looks after the helper: 「あなたのことでも、まわりの大切な人のことでも、ここで相談できるよ。誰かを支えるのは重いことだから、ひとりで抱えなくていいからね。」 It never presumes whose crisis it is: the rules can't tell (「友達が死にたいって」 and 「彼女と別れて死にたい」 both flag `other_at_risk` and `self_harm`), and a heartbroken or abused person told 「大切な人のことが心配なんだね」 would feel unseen. Immediate danger keeps the direct card. The contacts are the same selection, which already leads with lines that take calls from worried family and friends.
 
-**No reporting (decision, provisional until legal L11a is answered):** Hidamari keeps nothing and reports nothing, including threats against others. Our current reading is that Japanese law doesn't oblige a private operator to report or warn, but that's **unconfirmed** (legal L11a), and Hidamari can't identify anyone. Note that Anthropic, not Hidamari, may keep messages, and flagged ones for longer (NFR-P4). The privacy policy says plainly that Hidamari can't contact the police or anyone else, and Hidamari says the same when it matters (never implying someone is watching).
+**No reporting (decision, provisional until legal L11a is answered):** Hidamari reports nothing, including threats against others. Anonymous and teen chats are never kept; a signed-in adult's conversation is kept, encrypted, for 90 days as context only (ADR 0009), and is never read by people or passed on. Our current reading is that Japanese law doesn't oblige a private operator to report or warn, but that's **unconfirmed** (legal L11a), and Hidamari can't identify anyone. Note that Anthropic, not Hidamari, may keep messages, and flagged ones for longer (NFR-P4). The privacy policy says plainly that Hidamari can't contact the police or anyone else, and Hidamari says the same when it matters (never implying someone is watching).
 
 *Basis:*
 - the gatekeeper role is Japan's official model for ordinary people helping someone at risk: notice, listen, connect, watch over [R44]
@@ -205,9 +205,10 @@ The first principles: P1–P6, FR4 (topic-aware, implicit support), FR6 (safe me
    - 「18歳以上です」 as a required checkbox
    - what is stored and why
    - that messages go to Anthropic in the US
+   - that conversations are stored, encrypted, for 90 days and sent to Anthropic again as context for later ones; that Hidamari keeps short notes from them, with no screen to view them, and corrections happen by saying so in the chat; the retention periods (01 §8)
    - which provider learns what
-5. **Memory is a short summary,** not the transcript: e.g. 「仕事の締め切りで眠れていない。次の一歩：昼休みに5分外へ」. It's shown on a 「覚えていること」 screen where the user can edit or delete any line.
-6. **"Delete everything"** in one tap: the account, memory and reminders.
+5. **Hidamari remembers** (ADR 0009). Each conversation is stored, encrypted, and used as context for the next ones; there's no screen to scroll back through it. After each conversation Hidamari updates short notes, e.g. 「仕事の締め切りで眠れていない。次の一歩：昼休みに5分外へ」. Notes are the long-term memory: the full conversation is deleted after 90 days. Like a friend's memory, the notes aren't shown and can't be edited or deleted one by one; the person corrects Hidamari by saying so (「その話はしたくない」, 「それは違うよ」), and old notes fade on their own. Teen-mode conversations are never stored.
+6. **"Delete everything"** in one tap: the account, stored conversations, memory and reminders.
 
 *Basis:*
 - continuity: the client–therapist relationship predicts outcome (r = .278 across 295 studies), with a similar link (r = .275) in internet-based therapy [R34]
@@ -216,7 +217,7 @@ The first principles: P1–P6, FR4 (topic-aware, implicit support), FR6 (safe me
 - minimal data and consent: mental-health information is sensitive personal data (要配慮個人情報) under APPI [R32]
 - 18+: Anthropic defines minors as under 18 [R31]; rules for younger users' data are under review [R36]
 
-**FR12 Next step (「ちいさな一歩」).** This is the "homework" idea, framed per P1. The word 宿題 is avoided because it sounds like school pressure.
+**FR12 Next step (「ちいさな一歩」).** ⚠ To be redesigned as the homework part of **check-ups** (working name 「ふりかえり」): a regular rhythm the person sets up, with check-ups on their own screen, homework, short self-rating surveys and progress shown back. Design to follow (07). This is the "homework" idea, framed per P1. The word 宿題 is avoided because it sounds like school pressure.
 1. Near the end of a chat, Hidamari **offers** (never pushes) one small, concrete step, worded as an if–then plan: 「明日の昼休みに、5分だけ外に出てみる」.
 2. The user confirms or edits it. It's saved to their memory (FR11).
 3. **Check-in:**
@@ -259,7 +260,7 @@ The first principles: P1–P6, FR4 (topic-aware, implicit support), FR6 (safe me
    - be honest that Hidamari can't contact anyone or come to help
    - no role-play friendships or romance; age-appropriate content only
 9. **Tone:** casual and respectful, never talking down.
-10. **If a signed-in user turns out to be a teen:** teen behaviour switches on, the account is marked (`teen_detected_at`; only re-confirming 「18歳以上です」 clears it, 05 §12) so **nothing new is added to their memory in any later conversation either**, and a gentle one-tap delete is offered. No auto-delete or lockout, because detection can be wrong. A wrongly marked adult clears it from 「覚えていること」 by re-confirming 「18歳以上です」 (05 §12).
+10. **If a signed-in user turns out to be a teen:** teen behaviour switches on, the account is marked (`teen_detected_at`; only re-confirming 「18歳以上です」 clears it, 05 §12) so **nothing new is added to their memory in any later conversation either**. No conversation is stored, and what was stored of the current one is deleted. Earlier stored conversations and notes are never loaded or processed while the mark is set, and expire on their usual schedule. A gentle one-tap delete is offered. No auto-delete or lockout, because detection can be wrong. A wrongly marked adult clears it from the account sheet by re-confirming 「18歳以上です」 (05 §12).
 11. **When a child discloses abuse.** Hidamari is anonymous and can't identify or report a child (legal L11), so it helps the child reach the people who can act. How strongly it responds depends on severity:
 
     | Severity | Examples | What Hidamari does |
@@ -311,7 +312,7 @@ The first principles: P1–P6, FR4 (topic-aware, implicit support), FR6 (safe me
 - **NFR-SEC1** The API key and auth secrets stay on the server [S2].
 - **NFR-SEC2** Abuse and cost limits: maximum message length, maximum turns sent, a reply length cap, a daily token budget, and rate limits per conversation, per network (IPv6 keyed by /64) and per account, counted in a **shared store** (limits counted in each app instance's memory don't work once there's more than one instance). **Rate limits only stop inhuman request rates** (about one message every 5 seconds, sustained), never someone who simply talks a lot. Conversations with a crisis flag are exempt from the per-conversation limits. **Spending is bounded separately**, by a per-instance daily dollar budget that slows new conversations down gradually before it stops them (03 §11). A **hard monthly spending limit** is set in the Anthropic console as the last line of defence; when it's reached, a static support page replaces the chat rather than an error [S2].
 - **NFR-SEC4** A strict Content-Security-Policy and **no third-party scripts** (no analytics or tag managers). Chats live in sessionStorage, which any script running on the page could read [S2].
-- **NFR-SEC3** Memory is encrypted at rest; access is limited to the account holder; we keep the minimum data [R32]. Signed-in sessions expire (30-day maximum, 7-day idle), and 「覚えていること」 needs a recent sign-in, because phones are shared (03 §1).
+- **NFR-SEC3** Stored conversations and memory are encrypted at rest; access is limited to the account holder; we keep the minimum data [R32]. Signed-in sessions expire (30-day maximum, 7-day idle), and "delete everything" needs a recent sign-in, because phones are shared (03 §1).
 
 ### Privacy and law
 - **NFR-P1** Anonymous chats are never stored or logged on Hidamari's servers (they are held by Anthropic as described in NFR-P4).
@@ -332,10 +333,11 @@ This is the complete list. Entity details are in [02](02-core-entities.md); the 
 |---|---|---|---|
 | Chat messages (not signed in) | This tab's `sessionStorage`, so the chat survives a reload | Until the tab is closed, "start over", quick exit, or **30 minutes idle** (cleared from the screen too if the tab is still open, and checked again on the next load) | Automatically. Idle expiry matters because "reopen closed tab" and session restore can bring sessionStorage back on a shared device. |
 | Conversation token (flags, teen mode, contact IDs, no content) | `sessionStorage` | Same as the chat, except that after a crisis the contact IDs stay for the "support is still here" screen until the tab closes | Automatically |
-| Chat messages in transit | Hidamari server | Only while one reply is being generated; **never written to disk or logs** | Automatically |
-| Chat messages at the AI provider | Anthropic (the reply and the safety classifier) | Up to 30 days, longer if flagged (⚠ period from R30) | By Anthropic (D2) |
-| Account | Hidamari DB: provider ID, nickname, teen marker | Until the user deletes it, or ⚠ 1 year without use (D3) | "Delete everything", or auto-deletion (both create a ConsentProof) |
-| Memory notes | Hidamari DB, encrypted | Same as the account; each line deletable | By the user |
+| Chat messages in transit | Hidamari server | Only while one reply is being generated; **never written to disk or logs** (anonymous and teen; a signed-in adult's are also stored, next rows) | Automatically |
+| Chat messages at the AI provider | Anthropic (the reply and the safety classifier; for signed-in adults also notes and earlier conversations as context, and the notes update) | Up to 30 days, longer if flagged (⚠ period from R30). A stored conversation is re-sent as context, so it can be held at Anthropic until about 30 days after its last use. | By Anthropic (D2) |
+| Account | Hidamari DB: provider ID, nickname, teen marker | Until the user deletes it, or 2 years without use (D3; 1 year in the code until slice 5 ships) | "Delete everything", or auto-deletion (both create a ConsentProof) |
+| Chat messages (signed in, adult) | Hidamari DB, encrypted (ADR 0009). Never shown back as a history. | **90 days** after the conversation's last message; never stored in teen mode or for an account marked as a teen's | Automatically, or "delete everything" |
+| Memory notes | Hidamari DB, encrypted; not shown to the user | Until not used for **1 year** (`preference` and `avoid` notes stay with the account) | Automatically, or "delete everything" |
 | Next steps | Hidamari DB, encrypted | Open: same as the account. **Closed: 90 days** (E3) | By the user, or automatically |
 | Push subscription | Hidamari DB: push address and time, **no content** | Until turned off or the account is deleted | Automatically |
 | ConsentProof | Hidamari DB: keyed hash of the sign-in ID, consent versions and dates | ⚠ Open: ask a lawyer (E1) | — |
@@ -354,19 +356,19 @@ This is the complete list. Entity details are in [02](02-core-entities.md); the 
 |---|---|---|
 | D1 | Anonymous counters for the vision proxies | **Yes**, with no content, IP or ID |
 | D2 | A zero-data-retention agreement with Anthropic | Request it; disclose the 30 days until it's in place |
-| D3 | Auto-delete inactive accounts | Yes, after 1 year |
+| D3 | Auto-delete inactive accounts | **Decided:** yes, after 2 years without signed-in use (ADR 0009; was 1 year). The date is shown on the consent screen and in the account sheet. |
 | D4 | Hosting and DB region | **Decided:** runs locally (Docker Compose). The production design targets AWS Tokyo as Terraform, validated in CI but not deployed: it's a portfolio project with no spend (02 E10). |
 
 ## 10. Out of scope (v1)
 - LINE messaging and email
-- storing full chat transcripts
+- a history screen for scrolling back through past chats (signed-in chats are stored as context only, ADR 0009)
 - booking a counselor or therapist
 - voice
 - analytics on what people write
 - languages beyond ja/en
 - accounts for under-18s
 - **uploading images or files, in every mode (adult, signed-in and teen).** Text only. This keeps out the main child-safety risk Anthropic's guidance describes: users uploading abuse images (legal L12).
-- reporting abuse on a child's behalf: Hidamari can't identify anyone, so it helps the child reach 110 / 189 instead (FR13.11, legal L11)
+- reporting abuse on a child's behalf: Hidamari can't identify a child (children use it anonymously), so it helps the child reach 110 / 189 instead (FR13.11, legal L11)
 
 ---
 

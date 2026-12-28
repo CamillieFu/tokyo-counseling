@@ -185,10 +185,10 @@ The domain and use cases never import a vendor SDK. They depend on **ports** (in
 | `RateLimitStore` | `RedisRateLimitStore` (ElastiCache for Valkey, Redis-compatible) | `RedisRateLimitStore` (Valkey container); `MemoryRateLimitStore` (fallback, tests) |
 | `SpendLedger` (daily spend slots, 06 §8) | `PostgresSpendLedger` | `MemorySpendLedger` (local, tests) |
 | `RuntimeFlags` (kill switch) | AppConfig / SSM, read every 30 s | environment variable |
-| `UserRepository`, `MemoryNoteRepository`, `NextStepRepository`, `ConsentRepository` | Drizzle + Postgres | same, against the Postgres container; in-memory fakes for unit tests |
+| `UserRepository`, `StoredConversationRepository`, `MemoryNoteRepository`, `NextStepRepository`, `ConsentRepository` | Drizzle + Postgres | same, against the Postgres container; in-memory fakes for unit tests |
 | `Metrics` (feedback and usage counters, aggregates only) | Drizzle + Postgres | in-memory |
 
-**The Anthropic gate is an adapter, not a port.** `GatedAnthropic` is a decorator inside `adapters/anthropic` that wraps the Anthropic client used by `AnthropicChatModel`, `AnthropicSafetyClassifier` and wrap-up. It applies the per-instance caps to **every** HTTP attempt (including retries), passes the request's abort signal through, and records spend in the `SpendLedger`. The **policy** it applies (the `D` formula, slowdown tiers, crisis-reserve shares) is pure code in `src/core/spend`, so it's unit-tested without any I/O.
+**The Anthropic gate is an adapter, not a port.** `GatedAnthropic` is a decorator inside `adapters/anthropic` that wraps the Anthropic client used by `AnthropicChatModel`, `AnthropicSafetyClassifier`, wrap-up and the notes writer (`update-notes`, in the job's own process). It applies the per-instance caps to **every** HTTP attempt (including retries), passes the request's abort signal through, and records spend in the `SpendLedger`. The **policy** it applies (the `D` formula, slowdown tiers, crisis-reserve shares) is pure code in `src/core/spend`, so it's unit-tested without any I/O.
 | `IdentityProvider` | `LineProvider`, `GoogleProvider`, `AppleProvider` | `DevIdentityProvider` (see §7) |
 | `PushSender` | Web Push (VAPID) | Web Push to localhost; fake in tests |
 | `Clock`, `IdGenerator` | system | fixed, for tests |
@@ -218,7 +218,7 @@ tokyo-counseling/
 │  │  ├─ spend/                pure policy: D formula, slowdown tiers, crisis-reserve shares
 │  │  └─ contracts/            zod schemas shared by routes, the browser and tests (browser-safe)
 │  ├─ application/             use cases that orchestrate core through ports:
-│  │                           SendMessage, WrapUp, SaveNotes, CloseNextStep, DeleteEverything…
+│  │                           SendMessage, WrapUp, UpdateNotes, CloseNextStep, DeleteEverything…
 │  ├─ ports/                   ChatModel, SafetyClassifier, TokenSigner, FieldCipher, KeyProvider,
 │  │                           SpendLedger, RateLimitStore, RuntimeFlags, repositories, Metrics…
 │  ├─ adapters/                anthropic (+ GatedAnthropic), mock, crypto, kms, local-key,
@@ -262,8 +262,8 @@ tokyo-counseling/
 
 | Area | Design |
 |---|---|
-| **Secrets** | Read once at startup through typed, **per-process** config schemas (`webConfig`, `jobsConfig`, zod) sharing one fail-closed guard. Jobs get only what they need (database, KMS, VAPID), not the Anthropic or OAuth secrets, matching least-privilege IAM per task. Missing or malformed values stop startup. Never logged; never sent to the browser (`server-only` in Next.js server modules, §6). |
-| **Encryption at rest** | Note text, step plans and reflections use AES-256-GCM with a random 96-bit IV per value and the record ID as associated data, so a ciphertext can't be moved to another row. Each user has a data key, wrapped by the `KeyProvider` (KMS in production); the unwrapped key is cached in memory per user for 5 minutes, so a signed-in chat doesn't call KMS on every message. **This protects against a stolen database dump** (useless without KMS). **It is not crypto-shredding:** the wrapped keys are in the same database, so a backup or point-in-time restore contains both, and the KMS key is still live. Deleted users' data can remain readable in backups for up to the 7-day recovery window; the deletion screen says so (02 User). |
+| **Secrets** | Read once at startup through typed, **per-process** config schemas (`webConfig`, `jobsConfig`, zod) sharing one fail-closed guard. Jobs get only what they need: the database, plus VAPID for `check-ins`, and the Anthropic key and KMS decrypt for `update-notes` in its own task definition (§3). No job gets the OAuth secrets, matching least-privilege IAM per task. Missing or malformed values stop startup. Never logged; never sent to the browser (`server-only` in Next.js server modules, §6). |
+| **Encryption at rest** | Stored conversations (ADR 0009), note text, step plans and reflections use AES-256-GCM with a random 96-bit IV per value and the record ID as associated data, so a ciphertext can't be moved to another row. Each user has a data key, wrapped by the `KeyProvider` (KMS in production); the unwrapped key is cached in memory per user for 5 minutes, so a signed-in chat doesn't call KMS on every message. **This protects against a stolen database dump** (useless without KMS). **It is not crypto-shredding:** the wrapped keys are in the same database, so a backup or point-in-time restore contains both, and the KMS key is still live. Deleted users' data can remain readable in backups for up to the 7-day recovery window; the deletion screen says so (02 User). |
 | **Sessions** | Random 256-bit session ID in an `HttpOnly; Secure; SameSite=Lax` cookie; only its SHA-256 hash is stored. 30-day maximum, 7-day idle (03 §1). Rotated on sign-in. |
 | **OAuth** | Authorization code flow with PKCE, `state` and `nonce`; ID-token signature, issuer, audience and expiry verified. Only the stable subject is kept. |
 | **Test sign-in** | A `DevIdentityProvider` that signs in as a fixed test user, for demos. Enabled only when `HIDAMARI_ENV=local` **and** `HIDAMARI_DEV_LOGIN=1`. Anywhere else the composition root throws at startup (§5), and the database rejects the `dev` provider in production (a check tied to a setting written by the migration in production, 06 §1). Unit tests assert each. |
@@ -297,7 +297,7 @@ One screen, with sheets that slide over it.
 ```
 ┌──────────────────────────────┐
 │ 陽だまり        [話せる場所] [×]│  ← support link always visible; [×] = quick exit
-│ AI・内容は保存されません  ⓘ    │  ← first-visit notice (FR3)
+│ AI・内容は保存されません  ⓘ    │  ← first-visit notice (FR3); signed in: 「次に話すときのために、暗号化して保存します」
 ├──────────────────────────────┤
 │                              │
 │  ひだまり: こんにちは。…         │
@@ -319,11 +319,10 @@ One screen, with sheets that slide over it.
 | Sheet | Opens from | Contents |
 |---|---|---|
 | 話せる場所 / Talk to someone | Header link, support card | All verified contacts for the current flags, tap-to-call or tap-to-chat; "for someone else" section (FR5.1) |
-| Wrap-up | 今日はここまで | Teen: the feelings note to copy. Signed in: proposed notes and next step, each approvable. Anonymous: optional sign-in offer. |
+| Wrap-up | 今日はここまで | Teen: the feelings note to copy. Signed in: a proposed next step, approvable; notes are written after the conversation (ADR 0009). Anonymous: optional sign-in offer. |
 | サインイン / Sign in | Header link and a line on the welcome screen (signed out, adult mode) | One button per sign-in method; 18+ only, and the chat works without it (FR11.1) |
 | アカウント / Account | Header link (signed in) | Nickname, sign-in method, the day an unused account is deleted, sign out (here or every device), delete everything behind a second confirmation (FR11.6) |
-| 覚えていること | Menu (signed in) | Notes with edit, pin, delete; "not used for a while" hints; delete everything |
-| Consent | After first sign-in (its own page, `/sign-up`) | What is stored and why, what the provider learns, the transfer to Anthropic in the US with the PPC link; 18+ checkbox, four consents, none pre-ticked; nickname (03 §5) |
+| Consent | After first sign-in (its own page, `/sign-up`) | What is stored and why (conversations for 90 days as context, notes with no screen, the retention periods), what the provider learns, the transfer to Anthropic in the US with the PPC link; 18+ checkbox, four consents, none pre-ticked; nickname (03 §5) |
 | Check-in buttons | Inline during a check-in | できた / 少しできた / まだ / やめておく (03 §7) |
 
 Accessibility (NFR-U2): every sheet traps focus and closes with Esc; new replies are announced through a polite live region; contrast meets WCAG 2.2 AA; motion respects `prefers-reduced-motion`; text scales to 200%.
@@ -387,6 +386,7 @@ infra/terraform/
   - Valkey on the fallback
   - a missing viewer address
   - spiking refusals
+  - `update-notes` failures, or any conversation waiting for notes for more than 7 days
   - app 5xx
   - fewer than two healthy tasks
 - **`scheduler`:** EventBridge Scheduler starts each job in 06 §1 that exists so far (`purge-sessions` hourly; `purge-spend-slots` and `auto-delete-inactive` daily at 03:10 and 03:20 Japan time) as a one-off Fargate task in the app's cluster, from the app's image with the command overridden. The jobs have their own task definition, built for least privilege:
@@ -396,7 +396,8 @@ infra/terraform/
   - **A read-only root filesystem,** and a default command that only prints the job list, so a run without an override does nothing.
   - **Latest image:** the schedules name the task definition without a revision, so ECS runs the latest one, which the deploy job registers with each image (⚠ confirm on the first apply that Scheduler passes the revision-less ARN through). Terraform reads the image tag from the SSM parameter `/<name>/image-tag`, which the deploy job writes, so an apply that registers a new revision still runs the deployed image, never an old or missing one.
   - **Failures alarm to the SNS topic, once per failed run:** a run that couldn't start lands in a dead-letter queue after an hour of retries (SSE-SQS; schedule metadata only, so the data key stays out of the scheduler's reach); a dropped run or a lost dead letter alarms too. A run that exits non-zero, or whose task fails to start, matches an EventBridge rule whose events are kept in their own log group (task metadata only), with an alarm if that record can't be written. ⚠ Confirm whether a RunTask that returns 200 with `failures[]` (no Fargate capacity) counts as a Scheduler failure; if not, it starts no task and nothing alarms.
-  - Later slices add their jobs to the module's `jobs` map as the data they delete arrives (07).
+  - Later slices add their jobs to the module's `jobs` map as the data they delete arrives (07): `purge-old-conversations` and `purge-unused-notes` daily, and `update-notes` every 10 minutes.
+  - **`update-notes` gets its own task definition**, because it's the one job that calls Anthropic: the Anthropic key as a secret, a task role allowed only `kms:Decrypt` on the data-key key, with a condition on the `user_id` encryption context (notes are encrypted with the unwrapped per-user key in the job's own process), and outbound HTTPS to the internet for Anthropic, besides Postgres. The purge jobs keep the locked-down definition above.
 - **Checked in CI (`terraform` job):** `fmt -check`, `init -backend=false` and `validate`, `tflint` with the AWS ruleset, and Trivy's misconfiguration scan, where high or critical findings fail it. The few accepted exceptions are commented where they apply, each with its reason: access and WAF logs off by default, the public load balancer as CloudFront's origin, HTTPS out to Anthropic, and S3-managed encryption for the public support page.
 - **Applied today, it would serve no chat.** The app's own guard refuses production until the KMS key provider and the Postgres spend ledger exist (phase 2). The secrets also start empty and must be filled before the first deploy. Because the app now builds its wiring as it starts and exits when refused (`instrumentation.ts`), no task would register: the load balancer would answer 503 and CloudFront would serve the static support page. The hotlines would stay reachable even then.
 - **The Terraform state holds a secret:** CloudFront's origin header is stored in plain text in the listener rule and the distribution (`sensitive` only hides it in output), so the state bucket is sensitive. To rotate the header, set `origin_verify_next_secret` first, so the load balancer accepts both while CloudFront switches over.
@@ -440,7 +441,7 @@ Principles: least-privilege IAM per task; no public database or Valkey; all data
 
 | From | Question | Proposal |
 |---|---|---|
-| 01 FR13.10, 02 User | How does an adult wrongly marked as a teen clear `teen_detected_at`? | 「覚えていること」 shows a gentle note with "this was a mistake": re-confirming 「18歳以上です」 clears it. A teen could also tap it, but that only re-enables memory, which they could get by making a new account anyway; teen *safety* behaviour in chats still comes from detection each conversation. Logged as a counter only. |
+| 01 FR13.10, 02 User | How does an adult wrongly marked as a teen clear `teen_detected_at`? | The account sheet shows a gentle note with "this was a mistake": re-confirming 「18歳以上です」 clears it. A teen could also tap it, but that only re-enables memory and conversation storage, which they could get by making a new account anyway; teen *safety* behaviour in chats still comes from detection each conversation. Logged as a counter only. |
 | 01 §8 | How long is anonymous feedback kept? | 2 years, as daily aggregates per library version; enough to compare versions (§D in 02). |
 | 03 §9 | Scheduling | Scheduler container locally; EventBridge Scheduler → ECS RunTask in production. No HTTP endpoint for jobs. |
 

@@ -13,7 +13,7 @@ _Hidamari_ (陽だまり) is a warm patch of sunlight, a calm place to sit for a
 - **Anonymous chat** in the browser: nothing stored by Hidamari, wiped after 30 minutes idle, a quick-exit button for anyone whose phone may be checked.
 - **Crisis support that doesn't depend on the AI:** server-side rules and a parallel safety classifier can each open a card of hand-verified hotlines; nothing can close it, and the model never writes a phone number.
 - **A teen mode** (12–17, anonymous): helps put feelings into words and coaches the words to ask a trusted adult, with abuse disclosures routed to 189 and 110.
-- **Optional sign-in for adults** (LINE, Google, Apple): memory as short notes the user approves, and small next steps with gentle check-ins.
+- **Optional sign-in for adults** (LINE, Google, Apple): conversations remembered as context (kept encrypted for 90 days, with short notes that fade over time), and small next steps with gentle check-ins (being redesigned as regular check-ups).
 
 ## Why Hidamari, and not just a general chatbot?
 
