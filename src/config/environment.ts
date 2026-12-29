@@ -6,6 +6,8 @@ export interface AdapterSelection {
   chatModel: "anthropic" | "mock";
   classifier: "anthropic" | "mock";
   keyProvider: "kms" | "local";
+  /** LOCAL_DATA_KEY is set: ignored beside KMS, but a local secret has no place in production. */
+  localDataKey: boolean;
   devSignIn: boolean;
   /** HIDAMARI_BUDGET_PREVIEW: pretends the budget is spent, to see the resting screens. */
   budgetPreview: boolean;
@@ -54,6 +56,7 @@ export function assertSafeForEnvironment(
   if (adapters.chatModel === "mock") problems.push("the mock chat model is configured");
   if (adapters.classifier === "mock") problems.push("the mock safety classifier is configured");
   if (adapters.keyProvider === "local") problems.push("the local key provider is configured");
+  if (adapters.localDataKey) problems.push("LOCAL_DATA_KEY is set");
   if (adapters.devSignIn) problems.push("the test sign-in is enabled (HIDAMARI_DEV_LOGIN)");
   if (adapters.budgetPreview) problems.push("the budget preview is enabled (HIDAMARI_BUDGET_PREVIEW)");
   if (adapters.rateLimitStore === "memory") problems.push("rate limits would be counted in memory");

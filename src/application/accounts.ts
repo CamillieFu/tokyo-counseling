@@ -23,6 +23,8 @@ export interface AccountDeps {
   hashSessionToken(token: string): Buffer;
   newUserId(): string;
   now(): Date;
+  /** Drops the user's data key from this process's memory (06 §2). */
+  forgetDataKey(userId: string): void;
 }
 
 export type SignInResult =
@@ -140,6 +142,7 @@ export async function deleteEverything(
   if (!session) return "signed_out";
   if (!signedInRecently(session, deps.now())) return "recent_sign_in_required";
   await deps.store.deleteEverything(session.userId, deps.proofSubject);
+  deps.forgetDataKey(session.userId);
   return "deleted";
 }
 

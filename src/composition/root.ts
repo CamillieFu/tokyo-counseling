@@ -22,12 +22,16 @@ import {
   SPENT,
   withBudgetPreview,
 } from "@/adapters/mock/budget-preview";
+import { createKmsKeyProvider } from "@/adapters/aws/kms-key-provider";
 import { createPolledRuntimeFlags, ssmReader } from "@/adapters/aws/ssm-runtime-flags";
 import { createEnvRuntimeFlags } from "@/adapters/memory/env-runtime-flags";
 import { hashSessionToken, newSessionToken, uuidv7 } from "@/adapters/crypto/ids";
+import { createFieldCipher } from "@/adapters/crypto/field-cipher";
+import { createLocalKeyProvider } from "@/adapters/crypto/local-key-provider";
 import { createSealer } from "@/adapters/crypto/sealed";
 import { createSubjectHasher } from "@/adapters/crypto/subject-hash";
 import { createPostgresAccountStore } from "@/adapters/db/postgres-account-store";
+import { createPostgresUserKeyStore } from "@/adapters/db/postgres-user-key-store";
 import {
   createAccount,
   deleteEverything,
@@ -42,6 +46,7 @@ import {
 } from "@/application/accounts";
 import { PROVIDERS, type AccountView, type CreateAccountRequest } from "@/core/contracts/account";
 import type { Identity } from "@/ports/account-store";
+import type { FieldCipher } from "@/ports/field-cipher";
 import { z } from "zod";
 import { connectDatabase, type Database } from "@/adapters/db/client";
 import { createLeasedSpendLedger, TICK_MS, type LeasedSpendLedger } from "@/adapters/db/leased-spend-ledger";
@@ -115,6 +120,7 @@ function accountsOver(
   signingKeys: SigningKeys,
   local: boolean,
   metrics: Metrics,
+  cipher: FieldCipher,
 ): AccountsRoot {
   const deps: AccountDeps = {
     store: createPostgresAccountStore(db),
@@ -124,6 +130,7 @@ function accountsOver(
     hashSessionToken,
     newUserId: () => uuidv7(),
     now: () => new Date(),
+    forgetDataKey: (userId) => cipher.forget(userId),
   };
   const counted =
     <A extends unknown[], R>(action: string, run: (...args: A) => Promise<R>) =>
@@ -212,6 +219,14 @@ function requireValue(env: Env, name: string): string {
   return value;
 }
 
+/** Per-user envelope encryption (06 §2): KMS whenever KMS_KEY_ID is set (always in production). */
+function fieldCipherOver(db: Database, env: Env): FieldCipher {
+  const provider = env.KMS_KEY_ID
+    ? createKmsKeyProvider(env.KMS_KEY_ID)
+    : createLocalKeyProvider(Buffer.from(requireValue(env, "LOCAL_DATA_KEY"), "base64"));
+  return createFieldCipher({ keys: createPostgresUserKeyStore(db), provider });
+}
+
 export function buildRoot(env: Env): Root {
   const environment = resolveEnvironment(env.HIDAMARI_ENV);
   const preview = parseBudgetPreview(env.HIDAMARI_BUDGET_PREVIEW);
@@ -247,7 +262,8 @@ export function buildRoot(env: Env): Root {
     {
       chatModel: claude ? "anthropic" : "mock",
       classifier: claude ? "anthropic" : "mock",
-      keyProvider: "local",
+      keyProvider: env.KMS_KEY_ID ? "kms" : "local",
+      localDataKey: Boolean(env.LOCAL_DATA_KEY),
       devSignIn: env.HIDAMARI_DEV_LOGIN === "1",
       budgetPreview: preview !== null,
       rateLimitStore: env.REDIS_URL ? "valkey" : "memory",
@@ -270,6 +286,8 @@ export function buildRoot(env: Env): Root {
     ]);
   }
 
+  // One per process, so "delete everything" evicts the only cached copy of a user's key.
+  const cipher = database ? fieldCipherOver(database, env) : null;
   const signingKeys = parseSigningKeys(requireValue(env, "TOKEN_SIGNING_KEYS"));
   const signer = createHmacTokenSigner(signingKeys);
   const networkKey = createNetworkKeyer(Buffer.from(requireValue(env, "RATE_LIMIT_HASH_KEY"), "base64"));
@@ -332,7 +350,10 @@ export function buildRoot(env: Env): Root {
     shutdown: async () => {
       await leased?.stop();
     },
-    accounts: database ? accountsOver(database, env, signingKeys, environment === "local", metrics) : null,
+    accounts:
+      database && cipher
+        ? accountsOver(database, env, signingKeys, environment === "local", metrics, cipher)
+        : null,
   };
 }
 

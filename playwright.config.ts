@@ -33,7 +33,12 @@ const VARIANTS: Variant[] = [
           name: "accounts",
           port: 3104,
           spec: ACCOUNTS_SPEC,
-          env: { DATABASE_URL: E2E_DATABASE_URL, HIDAMARI_DEV_LOGIN: "1", SUBJECT_HASH_KEY: key() },
+          env: {
+            DATABASE_URL: E2E_DATABASE_URL,
+            HIDAMARI_DEV_LOGIN: "1",
+            SUBJECT_HASH_KEY: key(),
+            LOCAL_DATA_KEY: key(),
+          },
         },
       ]
     : []),

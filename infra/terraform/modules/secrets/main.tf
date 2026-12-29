@@ -9,7 +9,7 @@ locals {
   account_root = "arn:${data.aws_partition.current.partition}:iam::${data.aws_caller_identity.current.account_id}:root"
 }
 
-# Encrypts the data stores and secrets: RDS, ElastiCache, Secrets Manager, ECR, and later the per-user
+# Encrypts the data stores and secrets: RDS, ElastiCache, Secrets Manager, ECR, and the per-user
 # data keys (envelope encryption, ADR 0005). Rotated yearly by AWS.
 resource "aws_kms_key" "data" {
   description             = "${var.name}: data stores, secrets and per-user data keys"

@@ -201,7 +201,7 @@ CREATE TABLE usage_counters (
 
 ## 2. Encryption format
 
-**Envelope encryption.** Each user has a 256-bit data encryption key (DEK). The `KeyProvider` wraps it (AWS KMS `Encrypt` with an encryption context of `{ "user_id": … }` in production; AES-KW with a local key in development). The plaintext DEK lives only in memory, in a per-process cache keyed by user ID with a **5-minute TTL** (and evicted on "delete everything"), so a signed-in conversation calls KMS at most once every 5 minutes.
+**Envelope encryption.** Each user has a 256-bit data encryption key (DEK), made by the `KeyProvider` the first time something of theirs is encrypted. If two tasks make one at once, the first stored wins (`user_keys`' primary key) and the other task unwraps it. In production the `KeyProvider` is AWS KMS `GenerateDataKey` with an encryption context of `{ "user_id": … }`, which the task role's IAM policy requires on every call; locally, AES-256-GCM under `LOCAL_DATA_KEY` with the user ID as associated data. Either way a wrapped key unwraps only for its own user. The plaintext DEK lives only in memory, in a per-process cache keyed by user ID with a **5-minute TTL** (at most 10,000 keys; evicted on "delete everything"), so a signed-in conversation calls KMS at most once every 5 minutes.
 
 **Field ciphertext:** `version (1 byte = 0x01) ‖ IV (12 bytes, random) ‖ ciphertext ‖ GCM tag (16 bytes)`, stored as `bytea`.
 
@@ -209,7 +209,7 @@ CREATE TABLE usage_counters (
 
 **Not crypto-shredding:** deleting the user deletes `user_keys` from the live database, but backups and point-in-time restores (7 days) contain both the ciphertext and the wrapped DEK, and the KMS key is still live. So deleted data stays decryptable in backups for up to 7 days; the deletion screen says so (05 §7, 02 User).
 
-**Rotation:** KMS key rotation is automatic (yearly) and transparent, because KMS keeps old key versions for unwrapping. Rewrapping DEKs under a new KMS key is a background job that touches only `user_keys`.
+**Rotation:** KMS key rotation is automatic (yearly) and transparent, because KMS keeps old key versions under the same ARN. Each data key records the ARN that wrapped it (`key_ref`), so moving to a *different* KMS key also means keeping the old ARN in the task role's policy until every data key is rewrapped. Rewrapping DEKs under a new KMS key is a background job that touches only `user_keys`.
 
 ---
 
@@ -590,7 +590,7 @@ Added from verification and review: **#いのちSOS** (0120-061-338, 24 hours) i
 
 **Where tests live:** unit tests next to the code (`*.test.ts`), integration tests next to the code (`*.int.test.ts`, against Postgres and Valkey), the NFR-S4 safety script in-process through the local composition root, and only end-to-end tests in `tests/e2e` (05 §6). One Vitest config with two projects (unit, integration).
 
-Coverage gate: 90% lines and branches on `src/core/**`, `src/application/**`, `src/principles/**`, `src/config/**` and `src/observability/**`, **and on the security-critical adapters**: `src/adapters/kms/**`, `src/adapters/local-key/**`, `src/adapters/crypto/**`, `src/adapters/anthropic/**` (request settings, refusal handling, `GatedAnthropic`), `src/adapters/valkey/**` (the rate-limit script) and `src/adapters/db/spend-ledger*`.
+Coverage gate: 90% lines and branches on `src/core/**`, `src/application/**`, `src/principles/**`, `src/config/**` and `src/observability/**`, **and on the security-critical adapters**: `src/adapters/aws/**` (KMS), `src/adapters/crypto/**` (the field cipher and local keys), `src/adapters/anthropic/**` (request settings, refusal handling, `GatedAnthropic`), `src/adapters/valkey/**` (the rate-limit script) and `src/adapters/db/spend-ledger*`.
 
 | Requirement | Test | Level |
 |---|---|---|
