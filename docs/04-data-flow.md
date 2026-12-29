@@ -22,7 +22,7 @@ flowchart LR
 
   subgraph External["Outside services"]
     Claude["Anthropic API<br/>US<br/>keeps up to 30 days"]
-    DB[("Postgres, Tokyo<br/>phase 2<br/>account, notes<br/>next steps, counts")]
+    DB[("Postgres, Tokyo<br/>phase 2<br/>account, conversations<br/>notes, next steps, counts")]
     OAuth["LINE / Apple / Google<br/>phase 2<br/>sign-in only"]
   end
 
@@ -31,9 +31,9 @@ flowchart LR
   UI -- "messages + state" --> Route
   Route -- "reply stream" --> UI
   Route --> KV
-  Route -- "prompt<br/>recent messages<br/>notes if signed in" --> Claude
+  Route -- "prompt<br/>recent messages<br/>notes, earlier conversations if signed in" --> Claude
   Claude -- "reply" --> Route
-  Route -. "phase 2<br/>load notes, step" .-> DB
+  Route -. "phase 2<br/>load notes, step, conversations<br/>append turn" .-> DB
   UI -. "phase 2<br/>sign-in" .-> OAuth
 ```
 
@@ -42,9 +42,9 @@ flowchart LR
 | Place | Chat text? | How long |
 |---|---|---|
 | Browser `sessionStorage` | Yes | Until the tab closes, "start over", or 30 minutes idle |
-| Hidamari server | Only in memory while one reply is built | Seconds. **Never logged or stored.** |
-| Anthropic | Yes: the prompt and recent turns (reply and safety classifier) | Up to 30 days, longer if flagged (⚠ period from R30) |
-| Database | **Never chats.** Only notes and steps the user approved, encrypted | Until deleted, or 1 year unused |
+| Hidamari server | Only in memory while one reply is built | Seconds. **Never logged.** |
+| Anthropic | Yes: the prompt and recent turns (reply and safety classifier); for signed-in adults also notes and earlier conversations, and the notes update | Up to 30 days, longer if flagged (⚠ period from R30) |
+| Database | **Never anonymous or teen chats.** A signed-in adult's conversations (ADR 0009), notes and steps, all encrypted | Conversations 90 days; notes until a year unused; the account until deleted, or 2 years unused |
 | Redis | **Never.** Only a hashed IP or account ID and a count | Expires within a day |
 | Logs | **Never.** Route, status, duration and error code only; edge access logs (which hold IPs) off by default | 90 days (edge logs 7 days, only when switched on) |
 
@@ -184,7 +184,7 @@ flowchart TD
 
 ## 4a. When someone else is in danger
 
-Hidamari can't contact anyone and keeps nothing, so it helps the user act (FR5.1). The same two ways in as a crisis turn (server rules or the safety classifier) set `other_at_risk` or `harm_to_others`.
+Hidamari can't contact anyone, and keeps nothing from anonymous chats (a signed-in adult's conversation is kept only as their own context, ADR 0009), so it helps the user act (FR5.1). The same two ways in as a crisis turn (server rules or the safety classifier) set `other_at_risk` or `harm_to_others`.
 
 ```mermaid
 flowchart TD
@@ -207,7 +207,7 @@ flowchart TD
 
 ## 5. Wrap-up: suggest, then the user approves
 
-Nothing is saved by `wrap-up`. Saving is a separate call, made only for items the user approves (E2).
+Nothing is saved by `wrap-up`. Saving the next step is a separate call, made only if the user approves it. Notes aren't part of wrap-up (ADR 0009).
 
 ```mermaid
 sequenceDiagram
@@ -226,11 +226,8 @@ sequenceDiagram
     S-->>B: kimochiMemo
     B->>U: shows the note to copy or screenshot. Nothing is saved anywhere.
   else signed in
-    S-->>B: proposedNotes, proposedNextStep
-    U->>B: approves, edits or removes each item
-    B->>S: POST /api/memory/notes (approved only)
-    S->>S: encrypt note text
-    S->>D: insert notes
+    S-->>B: proposedNextStep
+    U->>B: approves, edits or removes it
     B->>S: POST /api/next-steps (if approved)
     S->>D: insert step
   else anonymous
@@ -291,18 +288,24 @@ sequenceDiagram
   S->>S: validate, detection, rate limit
   alt teen detected now, or account has teen_detected_at
     S->>D: set teen_detected_at if not already
-    S->>S: skip memory entirely
+    S->>S: skip memory entirely, append nothing, delete this conversation's stored part
   else adult
-    S->>D: one query: notes + open next step
+    S->>D: one query: notes + open next step + last 3 other stored conversations
     D-->>S: encrypted rows
-    S->>S: decrypt, re-check against crisis rules + E6 filter
-    S->>S: rank by relevance, pick up to the limit
+    S->>S: decrypt, re-check notes against crisis rules + E6 filter
+    S->>S: rank notes by relevance, trim conversations to the token cap
   end
-  S->>C: prompt + selected notes + open step + recent turns
+  S->>C: prompt + selected notes + open step + earlier conversations + recent turns
   Note over S,C: never sent: user ID, nickname, IP
   C-->>S: reply stream
   S-->>B: meta, text, done
+  opt adult, not teen
+    S->>S: encrypt the message and reply
+    S->>D: append to this StoredConversation (by cid, row locked, signed replies only)
+  end
 ```
+
+**Notes after the conversation (ADR 0009).** The `update-notes` job picks up stored conversations quiet for 30 minutes whose notes are older than their last message, skipping accounts marked as a teen's. For each, it sends the conversation and the user's current notes to Claude with a fixed schema (add, change or retire notes of the MemoryNote kinds; corrections the person made in the chat win), runs every resulting note through the crisis rules and the E6 filter, and writes them encrypted. It runs on its own daily budget (06 §8). The conversation is deleted 90 days after its last message by `purge-old-conversations`; the notes stay until unused for a year.
 
 ---
 
@@ -349,14 +352,14 @@ sequenceDiagram
   Note over S: signed in within 24 hours, else 401 recent_sign_in_required
   S->>D: BEGIN, lock the user row
   S->>D: Consent rows become ConsentProof (keyed hash, no user link)
-  S->>D: delete User, identities, notes, steps, push subscriptions
+  S->>D: delete User, identities, stored conversations, notes, steps, push subscriptions
   S->>D: COMMIT
   S-->>B: 204, session cookie cleared
   B->>B: clear sessionStorage (the support contacts stay, if the card was showing)
   Note over D: if any step fails, nothing is deleted and the user sees a retry
 ```
 
-The yearly auto-deletion (D3, job `auto-delete-inactive`) runs the same transaction for each account unused for a year since its last sign-in or use, re-checking that inside the transaction. An account that fails is skipped and reported (the job exits non-zero), and is tried again on the next run.
+The auto-deletion (D3, job `auto-delete-inactive`) runs the same transaction for each account unused for two years since its last sign-in or use, re-checking that inside the transaction. An account that fails is skipped and reported (the job exits non-zero), and is tried again on the next run.
 
 ---
 

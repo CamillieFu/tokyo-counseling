@@ -12,5 +12,6 @@ Short records of the decisions that shape Hidamari's architecture: what was deci
 | [0006](0006-ndjson-streaming.md) | NDJSON event streaming over Server-Sent Events | Accepted |
 | [0007](0007-own-oauth-flows-consent-first.md) | Own OAuth flows with consent before any account exists | Accepted |
 | [0008](0008-fail-closed-environment-guard.md) | A fail-closed environment guard, backed by a database trigger | Accepted |
+| [0009](0009-signed-in-conversations-stored-as-context.md) | Signed-in conversations stored, encrypted, as context; notes as long-term memory; fading retention | Accepted |
 
 Format: context, decision, consequences, links. New decisions get the next number; a reversed decision is marked **Superseded by NNNN**, never deleted.

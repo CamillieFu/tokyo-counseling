@@ -12,7 +12,7 @@ This defines every HTTP endpoint between the browser and Hidamari's server, and 
 | **The server decides anything that matters for safety** | Mode (anonymous, signed-in, teen), crisis flags, which support contacts to show, and the system prompt are all decided on the server. The client never sends a system prompt or a mode. | P4, NFR-S1 |
 | **No message content in logs** | Request and response bodies are never logged, including in error reports. Logs hold only the route, status code, duration and error code. | NFR-P1 |
 | **Secrets only in environment variables** | `ANTHROPIC_API_KEY`, OAuth client secrets, the session and state signing keys, the subject-hash key, the encryption key and the VAPID private key live in `.env.local` locally and in AWS Secrets Manager in production, read at startup through the task's IAM role (05 §3). They are never committed (`.gitignore`, gitleaks in CI) and never sent to the browser. | NFR-SEC1 |
-| **Sessions in cookies the page can't read** | Signed-in sessions use an `HttpOnly; Secure; SameSite=Lax` cookie with a **30-day maximum age and a 7-day idle timeout**, because phones are shared. Opening 「覚えていること」 needs a sign-in within the last 24 hours (otherwise a one-tap re-sign-in). Sign-out is offered after each wrap-up. No tokens in `localStorage` or `sessionStorage`. | NFR-SEC4 |
+| **Sessions in cookies the page can't read** | Signed-in sessions use an `HttpOnly; Secure; SameSite=Lax` cookie with a **30-day maximum age and a 7-day idle timeout**, because phones are shared. "Delete everything" needs a sign-in within the last 24 hours (otherwise a one-tap re-sign-in). Sign-out is offered after each wrap-up. No tokens in `localStorage` or `sessionStorage`. | NFR-SEC4 |
 | **Changes need a matching Origin** | Every `POST`, `PATCH` and `DELETE` checks that the `Origin` header is Hidamari's own, as well as relying on `SameSite`. **Exception:** Apple's sign-in callback is a cross-site `POST` from appleid.apple.com, so it skips the Origin check and is protected by the OAuth `state` and `nonce` instead (§5). | CSRF |
 | **Calm errors** | Errors return a code, never a message meant for users. The client turns each code into calm wording in ja or en. | FR9 |
 
@@ -31,7 +31,7 @@ This defines every HTTP endpoint between the browser and Hidamari's server, and 
 | Method | Path | Who | Phase | Purpose |
 |---|---|---|---|---|
 | POST | `/api/chat` | anyone | 1 | Send a message; the reply streams back |
-| POST | `/api/chat/wrap-up` | anyone | 1 / 2 | End-of-chat suggestions: a feelings note (teen), or proposed notes and a next step (signed in) |
+| POST | `/api/chat/wrap-up` | anyone | 1 / 2 | End-of-chat suggestions: a feelings note (teen), or a proposed next step (signed in) |
 | GET | `/api/auth/{provider}/start` | anyone | 2 | Start LINE, Apple or Google sign-in |
 | GET / POST | `/api/auth/{provider}/callback` | provider | 2 | Sign-in result (Apple uses POST) |
 | POST | `/api/account` | pending sign-up | 2 | Accept consent and create the account |
@@ -39,10 +39,6 @@ This defines every HTTP endpoint between the browser and Hidamari's server, and 
 | PATCH | `/api/account` | signed in | 2 | Change nickname |
 | DELETE | `/api/account` | signed in | 2 | Delete everything |
 | POST | `/api/auth/sign-out` | signed in | 2 | Sign out |
-| GET | `/api/memory/notes` | signed in | 2 | List memory notes |
-| POST | `/api/memory/notes` | signed in | 2 | Save approved or hand-written notes |
-| PATCH | `/api/memory/notes/{id}` | signed in | 2 | Edit text, pin or unpin |
-| DELETE | `/api/memory/notes/{id}` | signed in | 2 | Delete one note |
 | GET | `/api/next-steps` | signed in | 2 | The open step and recently closed steps |
 | POST | `/api/next-steps` | signed in | 2 | Create a step |
 | PATCH | `/api/next-steps/{id}` | signed in | 2 | Edit it, or close it at a check-in |
@@ -83,7 +79,7 @@ This defines every HTTP endpoint between the browser and Hidamari's server, and 
 2. Verifies `state` and each reply's signature (below). An invalid token is ignored, as if none had been sent. An **expired** but genuinely signed token starts a new conversation (new `cid`, signed replies reset) that **keeps its flags, teen mode and contacts shown**: expiry never forgets a crisis or a teen.
 3. Runs crisis detection and teen detection on **every** user message sent (cheap pattern checks) and combines the result with the verified token using OR. The token can only **add** flags for older messages that were trimmed away. It can never remove a flag that the messages show. Teen mode can switch on but never off within a conversation (FR13.1).
 4. Checks the rate limit (§11). Limits only stop inhuman request rates; **a conversation with any crisis flag is exempt** from the per-conversation limits.
-5. If signed in and not in teen mode (for this conversation **or** marked on the account, §6), loads the user's selected memory notes and their open next step: one indexed query **on every signed-in message**, because the server keeps no per-conversation state. The user's unwrapped data key is cached in memory for 5 minutes, so this doesn't call KMS each time (05 §7). Notes are re-checked against the crisis rules and the E6 filter as they load.
+5. If signed in and not in teen mode (for this conversation **or** marked on the account, §6), loads the user's selected memory notes, their open next step and as much as fits in 8K tokens of the 3 most recent of the user's other stored conversations whose last message came before this conversation started (its stored row's uuid v7 time; the request time before the row exists), so the block is the same on every turn and cached; a conversation resumed in another tab simply drops out (one cache miss) (ADR 0009): one indexed query **on every signed-in message**, because the server keeps no per-conversation state. The user's unwrapped data key is cached in memory for 5 minutes, so this doesn't call KMS each time (05 §7). Notes are re-checked against the crisis rules and the E6 filter as they load. After the reply, the user's message and the reply are appended, encrypted, to this conversation's StoredConversation (found by `cid`, under a row lock; the last 100 messages kept). Only signed replies are stored; turns from before sign-in never are. If the append fails, the reply has already streamed and the turn just isn't kept. In teen mode nothing is appended, and teen mode switching on deletes what was stored of it.
 6. Builds the system prompt from the principles library for this mode, then sends the most recent turns (up to 30) to Claude and streams the reply back. All messages are still scanned in step 3.
 7. **Safety classifier, in parallel.** At the same moment as step 6, the server makes a second, small call to a fast model (Claude Haiku) that only classifies the latest turns. It returns categories from a fixed list (`despair`, `self_harm`, `danger`, `abuse`, `teen_risk`, `money`, `other_at_risk`, `harm_to_others`, `minor_likely`, …) and nothing else. It usually finishes before the reply's first words, so the card can show before or during the reply. The server checks each category against the list, maps it to verified resource IDs, adds it to the state, and sends a `support` event. `minor_likely` switches teen mode on (add-only). Claude never sees or chooses phone numbers, and an unknown category is ignored. **Acting on the flag is always done by our code, never by the model.**
    - *Why not a tool on the main reply:* when Claude calls a tool, its turn ends there, so the reply would need a second round trip, or the flag would only arrive after the reply. A parallel classifier avoids both.
@@ -133,10 +129,10 @@ Called when the user taps 「今日はここまで」 / "That's enough for today
 | Mode | Response |
 |---|---|
 | teen | `{ "kimochiMemo": "…" }`, in the teen's own words, to copy or screenshot (FR13.6) |
-| signed in | `{ "proposedNotes": [{ "kind": "situation", "text": "…", "sensitivity": "normal" }], "proposedNextStep": { "plan": "…" } \| null }` |
+| signed in | `{ "proposedNextStep": { "plan": "…" } \| null }` |
 | anonymous | `{ "suggestSignIn": true \| false }` (FR11.1: sign-in is always offered in the header and on the welcome screen; this suggests it again at the moment it helps, for example after a next step came up) |
 
-Proposed notes never include crisis details, methods or plans. At most one vague `careful` note is allowed (E6). The user approves each item, and only then does the client call the save endpoints below.
+Notes aren't proposed here: Hidamari writes them after the conversation (ADR 0009). The user approves the step, and only then does the client call the save endpoint below.
 
 **As built (phase 1, teen only):**
 - **Request:** `{ messages, state, locale }`. `messages` alternate from the person as in `/api/chat`, but may end with either side, usually Hidamari's last reply. `state` is required and must carry at least one signed reply, so a token from an aborted turn can't be used to get summaries.
@@ -180,10 +176,10 @@ Proposed notes never include crisis details, methods or plans. At most one vague
    All four consents and `adultConfirmed` are required, each `documentVersion` must be the current one, and `locale` records the language the consent screen was shown in (FR11.4, legal L1, L5). In one transaction it creates User, AuthIdentity and Consent rows, then sets the session cookie. `201`. If the identity already has an account (a double tap), `401 signed_out`: the person signs in again.
 
 ### `GET /api/account` / `PATCH /api/account`
-GET returns `{ nickname, providers: ["line"], consents: [{ kind, documentVersion, locale, acceptedAt }], keptUntil }`. `keptUntil` is when the account is deleted if unused (D3: a year after the last sign-in or use), so the account screen can say so. PATCH accepts `{ nickname }` only: up to 30 characters, with no control or invisible formatting characters.
+GET returns `{ nickname, providers: ["line"], consents: [{ kind, documentVersion, locale, acceptedAt }], keptUntil }`. `keptUntil` is when the account is deleted if unused (D3: two years after the last sign-in or use), so the account screen can say so. PATCH accepts `{ nickname }` only: up to 30 characters, with no control or invisible formatting characters.
 
 ### `DELETE /api/account`: delete everything
-In one transaction: turn each Consent into a ConsentProof (keyed hash, E1), then delete the User and everything under it (notes, steps, push subscriptions, identities). Clear the session cookie. `204`. Body `{ "confirm": true }` is required, so a stray request can't delete an account (FR11.6). The session must also have signed in within the last 24 hours, so whoever picks up a phone with an old session can't wipe the account; otherwise `401 recent_sign_in_required`, and the screen asks the person to sign in again.
+In one transaction: turn each Consent into a ConsentProof (keyed hash, E1), then delete the User and everything under it (stored conversations, notes, steps, push subscriptions, identities). Clear the session cookie. `204`. Body `{ "confirm": true }` is required, so a stray request can't delete an account (FR11.6). The session must also have signed in within the last 24 hours, so whoever picks up a phone with an old session can't wipe the account; otherwise `401 recent_sign_in_required`, and the screen asks the person to sign in again.
 
 ### `POST /api/auth/sign-out`
 Ends the session. `204`. With `{ "everywhere": true }`, ends every session of the account (a phone someone else has). The body may be empty.
@@ -192,19 +188,15 @@ Ends the session. `204`. With `{ "everywhere": true }`, ends every session of th
 
 ## 6. Memory (phase 2)
 
-| Call | Body | Notes |
-|---|---|---|
-| `GET /api/memory/notes` | | `{ notes: [{ id, kind, text, pinned, sensitivity, source, lastUsedAt, notUsedForAWhile }] }`. `notUsedForAWhile` comes from the relevance calculation; nothing is deleted automatically. |
-| `POST /api/memory/notes` | `{ notes: [{ kind, text, sensitivity?, source }] }` | Saves approved suggestions or a note the user wrote. 1–200 characters each. **Refused (`403 teen_mode`) if the account is marked `teen_detected_at`** (FR13.10). |
-| `PATCH /api/memory/notes/{id}` | `{ text?, pinned?, kind? }` | Same checks as POST. |
+**No endpoints.** Memory works like a friend's (ADR 0009): notes aren't shown, edited or deleted one by one, and the only way to remove them is "delete everything" (§5). The person corrects Hidamari in the chat, and the next notes update applies it.
 
-**Checks on every note write (POST and PATCH):**
-- **Teen marker on the account, not the client.** The first time teen mode switches on in a signed-in chat, the server sets `User.teen_detected_at` (no conversation can clear it; only the user re-confirming 18+ does, 05 §12). From then on, memory and next-step writes are refused with `403 teen_mode`. Nothing depends on a header the client could leave out.
-- **Crisis rules and the E6 filter run on the text.** A note containing methods, plans or crisis details (e.g. 「薬を30錠ためてある」) is refused with `422 unsafe_note`. The client then shows the support card and gently explains that Hidamari doesn't keep that kind of detail.
-- **`kind: avoid` always means `sensitivity: careful`**, on PATCH as well as POST.
-| `DELETE /api/memory/notes/{id}` | | `204` |
+**How notes are written.** The `update-notes` job (06 §1) reads a stored conversation that has gone quiet for 30 minutes, together with the user's current notes, and asks Claude for changes in a fixed schema (add, change or retire notes of the MemoryNote kinds, 1–200 characters each, at most 60 per user; at 60, the update must merge or retire notes before adding, and extra additions are dropped and counted). Before anything is written:
+- **The teen marker is on the account, not the client.** The first time teen mode switches on in a signed-in chat, the server sets `User.teen_detected_at` (no conversation can clear it; only the user re-confirming 18+ does, 05 §12). The job skips marked accounts, and next-step writes are refused with `403 teen_mode`.
+- **Crisis rules and the E6 filter run on every note.** A note with methods, plans or crisis details about anyone (e.g. 「薬を30錠ためてある」) is dropped and counted, never written.
+- **`kind: avoid` always means `sensitivity: careful`** (and the database checks it).
+- **Corrections from the chat win.** 「その話はしたくない」 becomes an `avoid` note; 「それは違うよ」 changes or retires the note it's about.
 
-Note text is encrypted before it's stored and decrypted only to show it to its owner or to build that owner's prompt (NFR-SEC3).
+Note text is encrypted before it's stored and decrypted only to build that owner's prompt or to update their notes (NFR-SEC3).
 
 ## 7. Next steps (phase 2)
 
@@ -212,7 +204,7 @@ Note text is encrypted before it's stored and decrypted only to show it to its o
 |---|---|---|
 | `GET /api/next-steps` | | `{ open: NextStep \| null, recent: NextStep[] }` (closed in the last 90 days, E3) |
 | `POST /api/next-steps` | `{ plan, checkInAt?, checkInChannel }` | `409 step_already_open` if one is open (one at a time). Refused in teen mode like notes. |
-| `PATCH /api/next-steps/{id}` | `{ plan?, checkInAt?, checkInChannel? }` or `{ status, reflection? }` to close | `status` is `done`, `partly`, `not_yet` or `let_go`. **The user picks it from four buttons** shown during the check-in chat (「できた」「少しできた」「まだ」「やめておく」), so nothing is guessed from free text. Closing as `done` lets the client offer a `strength` note. |
+| `PATCH /api/next-steps/{id}` | `{ plan?, checkInAt?, checkInChannel? }` or `{ status, reflection? }` to close | `status` is `done`, `partly`, `not_yet` or `let_go`. **The user picks it from four buttons** shown during the check-in chat (「できた」「少しできた」「まだ」「やめておく」), so nothing is guessed from free text. A step closed as `done` can become a `strength` note at the next notes update. |
 | `DELETE /api/next-steps/{id}` | | `204` |
 
 ## 8. Feedback and counters (phase 2)
@@ -245,11 +237,10 @@ Every error body is `{ "error": { "code": "<code>" } }`, plus, where it applies,
 | 400 | `invalid_request` | Body fails validation | 「うまく送れませんでした。もう一度試してみてください」. Their text is kept. |
 | 401 | `signed_out` | Session missing or expired | A gentle sign-in prompt. The chat itself keeps working. |
 | 403 | `forbidden_origin` | Origin check failed | Generic retry message |
-| 403 | `teen_mode` | Saving memory in teen mode | Nothing extra; the save option isn't shown |
-| 404 | `not_found` | The note or step doesn't exist or isn't theirs | The list refreshes |
+| 403 | `teen_mode` | Saving a next step on an account marked as a teen's (`/api/chat` doesn't error: it just stores nothing) | Nothing extra; the save option isn't shown |
+| 404 | `not_found` | The step doesn't exist or isn't theirs | The list refreshes |
 | 409 | `step_already_open` | Second open step | Offer to update the existing one |
 | 413 | `too_long` | Message or history over the limits | 「少し長いみたい。分けて送ってみてください」 |
-| 422 | `unsafe_note` | A memory note contains crisis details or methods | The support card, and a gentle explanation |
 | 429 | `rate_limited` | Too many requests; includes `Retry-After` | 「少し間をおいてから、また話しかけてね」 |
 | 500 | `upstream_unavailable` | Claude unavailable | 「いまうまくつながりません」. Support contacts stay reachable. |
 | 429 | `resting` | The day's AI budget is used up for this kind of request (06 §8). Also sent in the stream as an `error` event, after a `support` event with every contact, if the budget can't pay for the reply. | 「今日はたくさんの人が話していて、陽だまりはいまお返事ができません。日本時間の朝9時に、また話せるようになります。「話せる場所」の窓口には、いまも連絡できます」, every contact for the person's language and age, a note that the message is still in the box, no Retry. A crisis conversation never gets this. |
@@ -273,7 +264,10 @@ Every error body is `{ "error": { "code": "<code>" } }`, plus, where it applies,
 | Daily token budget | ⚠ per network and per account, generous; stops scripts sending maximum-length messages | Long messages cost more than short ones |
 | Wrap-up | 10 per hour per conversation or account | Each call sends the whole conversation |
 | Monthly spend | Hard limit set in the Anthropic console | Last line of defence (NFR-SEC2) |
-| Memory note length | 200 characters | |
+| Memory note length | 200 characters, at most 60 notes per user | ADR 0009 |
+| Stored conversation | the last 100 messages | Bounds the encrypted row rewritten on each append |
+| Earlier conversations in context | as much as fits in 8K tokens of the last 3 others, most recent first | Cost and reply speed (06 §7) |
+| Notes updates | one per quiet period of a conversation, on the job's own daily budget | 06 §8 |
 
 **What "per network" means.** IPv4 addresses are keyed as they are. IPv6 addresses are keyed by their /64 block, so rotating addresses within one connection doesn't reset the limit. Mobile carriers and school Wi-Fi put many people behind one shared address, so the per-network limit is set much higher than the per-conversation one (the conversation ID `cid` in the signed token). One busy classroom can't use up a teen's quota.
 
@@ -287,7 +281,7 @@ Every error body is `{ "error": { "code": "<code>" } }`, plus, where it applies,
 |---|---|---|---|
 | 1 | Redis limits and budgets (above) | No | Normal abuse, with app-level rules |
 | 2 | In-memory fallback limits (half the normal values) | Yes | Abuse during a Redis outage |
-| 3 | **Hard per-instance cap on Anthropic calls**: at most N attempts per minute and M at once per app instance, counted in that instance's memory. **Every HTTP attempt counts**: replies, classifier calls, wrap-ups, and any retry or refusal fallback. Above it, the static support page. A small share of the capacity is reserved for conversations with a crisis flag. | Yes | Any flood, whatever the cause |
+| 3 | **Hard per-instance cap on Anthropic calls**: at most N attempts per minute and M at once per app instance, counted in that instance's memory. **Every HTTP attempt counts**: replies, classifier calls, wrap-ups, notes updates (in the job's own process, on its own budget), and any retry or refusal fallback. Above it, the static support page. A small share of the capacity is reserved for conversations with a crisis flag. | Yes | Any flood, whatever the cause |
 | 4 | **Maximum instance count** in autoscaling, **including the extra task set during a blue/green deploy** | Yes | Layer 3 multiplying without limit |
 | 5 | Edge firewall rate rules (AWS WAF in production), set above the app's own limits, with the static support page as the block response | Yes | Single-source floods before they reach the app |
 | 6 | Monthly spending limit in the Anthropic console | Yes (Anthropic-side) | The final backstop |
@@ -315,7 +309,7 @@ Layers 3 and 4 make the worst case **calculable**. Layer 3 includes a **daily do
 
 | Service | What goes out | When | Notes |
 |---|---|---|---|
-| Anthropic Messages API | System prompt, recent messages, and for signed-in users their selected notes and open step | Each chat turn (the reply, plus the parallel safety classifier) and each wrap-up | Never the user ID, nickname or IP. Kept up to 30 days by Anthropic, **longer if flagged** for a policy review (NFR-P4, D2; ⚠ state the flagged period from R30). |
+| Anthropic Messages API | System prompt, recent messages, and for signed-in adults their selected notes, open step and last 3 stored conversations; from the `update-notes` job, one stored conversation plus the user's notes | Each chat turn (the reply, plus the parallel safety classifier), each wrap-up, and each notes update | Never the user ID, nickname or IP. Kept up to 30 days by Anthropic, **longer if flagged** for a policy review (NFR-P4, D2; ⚠ state the flagged period from R30). |
 | LINE / Apple / Google | The OAuth redirect | Sign-in | `openid` scope only |
 | Web Push services (Apple, Google, Mozilla) | An encrypted, content-free reminder | Phase 3 | |
 | Postgres | Group A and D entities | Phase 2 | Hosted in Tokyo (E9) |
@@ -325,7 +319,7 @@ Layers 3 and 4 make the worst case **calculable**. Layer 3 includes a **daily do
 
 | # | Decision | Outcome |
 |---|---|---|
-| A1 | Anonymous and signed-in chat | **One endpoint.** The session cookie decides whether memory is loaded (on every signed-in message; the data key is cached). |
+| A1 | Anonymous and signed-in chat | **One endpoint.** The session cookie decides whether memory and recent stored conversations are loaded, and whether the turn is stored (ADR 0009; on every signed-in message; the data key is cached). |
 | A2 | Who decides teen mode | **The server**, from all messages sent plus a signed state token so it survives trimming. Normal use can't switch it off. Deliberate editing of storage amounts to starting over, so safety rules apply in all modes. |
 | A3 | Streaming format | NDJSON events (`meta`, `text`, `support`, `done`, `error`) |
 | A4 | End-of-chat suggestions | One `wrap-up` endpoint that returns suggestions only. Saving is a separate call after the user approves. |
@@ -338,5 +332,5 @@ Layers 3 and 4 make the worst case **calculable**. Layer 3 includes a **daily do
 | A11 | Crisis users and limits (second review; revised) | **Limits only stop inhuman rates** (20/min, 120/10 min, 1,500/day per conversation); crisis conversations exempt; limits keyed per conversation and per network (IPv6 /64), with high per-network limits for shared addresses; spending bounded by the daily dollar budget with gradual slowdown; a static support page when budgets are exhausted |
 | A15 | Refusals and disconnects (third review; corrected in the fourth) | Every refusal (reply model or classifier) is a crisis signal: a `support` event and a calm line, no retry on another model (the server-side fallback doesn't cover `general_harms`); disconnects abort the Anthropic stream; jobs are containers, not an HTTP endpoint |
 | A14 | Spending ceiling | Eight independent layers; a per-instance daily dollar budget (from actual usage) plus a maximum instance count bounds the worst day to 5% of the monthly budget even if Redis fails; a runtime kill switch to static support mode. **Not a free assistant:** the principle `core-a-place-not-a-tool` declines tasks (code, essays, homework, translations, prompts for other AIs) while welcoming the stress behind them; replies are capped at 512 tokens; and a reply that starts a code block is ended there by the server with a calm line, unsigned (`fenceGuard`) |
-| A12 | Teen memory block (second review) | Enforced on the account (`User.teen_detected_at`), not by a client header |
-| A13 | Unsafe memory notes (second review) | Crisis rules and the E6 filter run on every note write and load; `422 unsafe_note` |
+| A12 | Teen memory block (second review) | Enforced on the account (`User.teen_detected_at`), not by a client header; covers notes, next steps and conversation storage |
+| A13 | Unsafe memory notes (second review) | Crisis rules and the E6 filter run on every note the job writes and on every load; an unsafe note is dropped, never written |

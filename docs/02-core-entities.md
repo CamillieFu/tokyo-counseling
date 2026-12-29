@@ -8,14 +8,15 @@ This lists every entity, where it lives, how long it's kept, and which requireme
 
 | Group | Lives in | Entities |
 |---|---|---|
-| **A. Signed-in user data** | Database (encrypted where marked) | User, AuthIdentity, Consent, ConsentProof, MemoryNote, NextStep, PushSubscription |
+| **A. Signed-in user data** | Database (encrypted where marked) | User, AuthIdentity, Consent, ConsentProof, StoredConversation, MemoryNote, NextStep, PushSubscription |
 | **B. Content** | Repo, versioned and reviewed like code | Principle, Reference, SupportResource, LibraryVersion |
-| **C. A single conversation** | This tab's `sessionStorage` (wiped after 30 minutes idle) and server memory while a reply is generated. **Never stored by Hidamari.** | Conversation, Message, SafetyFlag, KimochiMemo |
+| **C. A single conversation** | This tab's `sessionStorage` (wiped after 30 minutes idle) and server memory while a reply is generated. **Anonymous and teen conversations are never stored by Hidamari**; a signed-in adult's is also kept as a StoredConversation (ADR 0009). | Conversation, Message, SafetyFlag, KimochiMemo |
 | **D. Learning** | Database, **anonymous** | Feedback, UsageCounter |
 
 ```
 User ─┬─< AuthIdentity
       ├─< Consent ──(on deletion)──> ConsentProof   (no link back to User)
+      ├─< StoredConversation
       ├─< MemoryNote
       ├─< NextStep
       └─< PushSubscription
@@ -42,8 +43,8 @@ UsageCounter ── LibraryVersion
 | nickname | text | Chosen by the user; may be empty |
 | adult_confirmed_at | timestamp | The 「18歳以上です」 checkbox (FR11) |
 | created_at | timestamp | |
-| last_active_at | timestamp | Drives auto-deletion after 1 year without use (D3): signing in and using a session both count. Auto-deletion creates a ConsentProof, the same as "delete everything", and re-checks inside its transaction, so someone who came back is kept. |
-| teen_detected_at | timestamp, optional | Set the first time teen mode switches on in this user's chat. Conversations can't clear it; **only the user re-confirming 「18歳以上です」 does** (05 §12). While set, the server refuses new memory notes and next steps (FR13.10). |
+| last_active_at | timestamp | Drives auto-deletion after 2 years without use (D3, ADR 0009): signing in and using a session both count. Auto-deletion creates a ConsentProof, the same as "delete everything", and re-checks inside its transaction, so someone who came back is kept. |
+| teen_detected_at | timestamp, optional | Set the first time teen mode switches on in this user's chat. Conversations can't clear it; **only the user re-confirming 「18歳以上です」 does** (05 §12). While set, the server refuses next steps, stores no conversations, writes no notes, and never loads or processes earlier stored conversations or notes, which expire on their usual schedule (FR13.10). |
 
 **Rules:**
 - "Delete everything" removes the User and everything under it from the live database immediately (FR11). The only thing left is a ConsentProof. **Be honest about the limits:** copies can remain in database backups for up to **7 days** (the point-in-time recovery window, 05 §3), still decryptable during that time because the wrapped keys are backed up too (05 §7). Anthropic may keep recent messages for up to 30 days (NFR-P4). The deletion screen and privacy policy say both.
@@ -81,19 +82,37 @@ When a user deletes everything, each Consent is turned into a ConsentProof, and 
 
 How long to keep it is an open question for the lawyer (legal review §6).
 
+### StoredConversation
+A signed-in adult's conversation, kept as context for their later conversations (ADR 0009). **Never shown back as a history**, and never stored for anonymous chats, in teen mode, or for an account marked `teen_detected_at`.
+
+| Field | Type | Notes |
+|---|---|---|
+| id | uuid v7 | Also the associated data for its encryption, so the ciphertext can't be moved to another row |
+| user_id | → User | |
+| cid | text | The conversation ID from the signed token. Unique per user; a `cid` already stored for another user starts a new row. |
+| messages | **encrypted** | The messages, appended as the conversation goes; the last 100 messages are kept |
+| last_message_at | timestamp | Drives deletion 90 days later |
+| notes_updated_at | timestamp, optional | When the notes were last updated from this conversation |
+
+**Rules:**
+- **What's stored:** only turns after sign-in, and only signed replies (not one cut off, refused or ended by the server). If storing fails, the reply still streams and that turn just isn't kept.
+- **Notes first, then deletion.** After 30 minutes without a message, Hidamari updates the user's notes from the conversation (job `update-notes`). The conversation itself is deleted 90 days after its last message.
+- **Context:** each signed-in reply gets as much as fits in 8K tokens of the 3 most recent of the user's other stored conversations whose last message came before this conversation started (its stored row's uuid v7 time; the request time before the row exists), so the block is the same on every turn and cached; a conversation resumed in another tab simply drops out (one cache miss) (06 §7). Older ones reach the model only through the notes.
+- **Teen mode switching on** deletes what was stored of the current conversation (FR13.10).
+- Crisis content can be in a stored conversation, as it was said. It's never copied into notes beyond E6.
+- **Use limitation:** stored conversations go to Claude only as context for that user's own chats and for writing their notes. They're never read by people, used for analytics, or used for anything else.
+
 ### MemoryNote
-One entity for every kind of memory: all kinds have the same shape (a short line the user can see, edit and delete), so they don't need separate entities.
+One entity for every kind of memory: all kinds have the same shape (a short line Hidamari writes and uses as context), so they don't need separate entities. Notes are never shown to the user (ADR 0009).
 
 | Field | Type | Notes |
 |---|---|---|
 | user_id | → User | |
 | text | text, **encrypted** | One short line |
 | kind | see below | Decides *how* the note is used |
-| pinned | boolean | **The user** marked it important. Pinned notes are always included. |
 | sensitivity | `normal` \| `careful` | `careful` notes are never raised unless the user brings the topic up first |
-| source | `proposed_by_hidamari` \| `written_by_user` | Shown on screen |
-| use_count | integer | How many times the note has actually come up in conversation |
-| created_at, updated_at, last_used_at | timestamp | |
+| use_count | integer | How many times the note has been selected into a prompt |
+| created_at, updated_at, last_used_at | timestamp | `last_used_at` is the last time the note was selected into a prompt; that's what "used" means for fading |
 
 **Kinds:**
 
@@ -107,20 +126,19 @@ One entity for every kind of memory: all kinds have the same shape (a short line
 | `avoid` (触れないでほしいこと) | 「家族の話は今はしたくない」 | Never raised unprompted; always `careful` | [R7] |
 
 **Relevance is calculated each time, never stored.**
-- **Inputs:** `pinned`, kind, how recent the note is, `use_count`, and how well it fits the current topic.
+- **Inputs:** kind, how recent the note is, `use_count`, and how well it fits the current topic.
 - **Why calculated:** the formula can change (e.g. making `strength` fade more slowly) without migrating any data, which fits the learning loop (§D).
-- **Order of selection at the start of a chat, up to the context limit:**
+- **Order of selection for each signed-in message, up to the context limit:**
   1. all `preference` and `avoid` notes (they shape every reply)
-  2. `pinned` notes
-  3. the highest-relevance remaining notes
-- **Low relevance** shows as "not used for a while" in 「覚えていること」, but the note is never deleted automatically.
+  2. the highest-relevance remaining notes
+- **Fading (ADR 0009):** a note not used for 6 months is demoted: it's selected only when it fits the current topic closely. A note not used for 1 year is deleted. `preference` and `avoid` notes never fade.
 
 **Rules:**
-- **Hidamari proposes, the user approves** (decision E2). Nothing is saved without the user seeing and confirming it.
+- **Hidamari writes them, like a counselor's notes** (decision E2, revised by ADR 0009). Notes are updated after each conversation from the stored text, and may keep a few of the person's own words in quotes. They aren't shown and can't be edited one by one. The person corrects them in the chat: 「その話はしたくない」 becomes an `avoid` note; 「それは違うよ」 changes or retires the note at the next update.
 - **Crisis history (decision E6):**
-  - **Default:** nothing about a crisis is saved.
-  - **Exception:** Hidamari may propose one vague `careful` note, e.g. 「つらい時期があった」, and only saves it if the user approves.
-  - **Never saved:** details, methods or plans. **Enforced on every write**, including notes the user writes or edits by hand, and re-checked when notes load into a chat (03 §6).
+  - **Default:** nothing about a crisis is saved, the user's or anyone else's (a friend who is suicidal, a child being abused).
+  - **Exception:** the notes update may keep one vague `careful` note, e.g. 「つらい時期があった」. It's never raised unless the user brings the topic up.
+  - **Never saved:** details, methods or plans, about anyone. **Enforced on every write** by the crisis rules and the E6 filter, and re-checked when notes load into a chat (03 §6).
   - **Basis:** caring contact is protective [R20][R21], but this is the most sensitive data we could hold, and raising it could feel like being watched [R7].
 - Notes go to Claude only as context for that user's own chats. They're never used for anything else.
 
@@ -137,7 +155,8 @@ One entity for every kind of memory: all kinds have the same shape (a short line
 
 **Rules:**
 - At most **one open step** at a time.
-- **History (decision E3):** closed steps are kept for 90 days so Hidamari can reflect change back (P6). The user can delete them at any time. A step marked `done` can be proposed as a `strength` note.
+- **History (decision E3):** closed steps are kept for 90 days so Hidamari can reflect change back (P6). The notes update can record a step marked `done` as a `strength` note.
+- ⚠ NextStep is redesigned as part of check-ups (FR12, 07).
 
 ### PushSubscription
 | Field | Type | Notes |
@@ -201,7 +220,7 @@ Feedback and counters are tagged with the version that produced them, so we can 
 
 ---
 
-## C. A single conversation (never stored)
+## C. A single conversation (stored only for signed-in adults, as a StoredConversation)
 
 ### Conversation
 | Field | Type | Notes |
@@ -279,12 +298,12 @@ signals (Feedback, UsageCounter, each tagged with a LibraryVersion)
 | # | Decision | Outcome |
 |---|---|---|
 | E1 | Consent record after "delete everything" | **Keep** a minimal ConsentProof. How long: ask a lawyer. |
-| E2 | Who writes memory notes | **Hidamari proposes, the user approves** |
+| E2 | Who writes memory notes | ~~Hidamari proposes, the user approves~~ **Revised (ADR 0009):** Hidamari writes them after each conversation; they aren't shown, and the person corrects them by saying so in the chat. |
 | E3 | Next-step history | Keep closed steps for 90 days; the user can delete them |
 | E4 | Free-text feedback | **No.** Fixed choices only. |
 | E5 | Opt-in conversation donation | Deferred past v1 |
-| E6 | Crisis history in memory | Nothing by default; one vague `careful` note only if the user approves |
-| E7 | Memory structure | One MemoryNote entity with `kind`. `pinned` is set by the user; relevance is calculated each time, never stored. |
-| E8 | Chat transcripts for signed-in users | **Not stored in v1.** Memory is approved MemoryNotes only, loaded once when a chat starts. Revisit short-lived (e.g. 30-day) encrypted transcripts if users ask to scroll back through past chats. |
+| E6 | Crisis history in memory | Nothing by default, about anyone; one vague `careful` note at most, never raised unprompted (revised by ADR 0009) |
+| E7 | Memory structure | One MemoryNote entity with `kind`; relevance is calculated each time, never stored. No pinning: there's no screen (ADR 0009). |
+| E8 | Chat transcripts for signed-in users | **Superseded by ADR 0009:** stored, encrypted, for 90 days, as context only (no history screen); notes are the long-term memory. Never stored for anonymous or teen chats. |
 | E9 | Storage | Relational database (Postgres) hosted in Tokyo, next to the server. For a signed-in user the database is read once per message (one indexed query for notes and the open step; the server keeps no per-conversation state), and never for anonymous chats. That's a few milliseconds next to Claude's 0.5–2 s, so it doesn't affect reply speed. The physical design (tables, indexes, encryption, connection pooling) goes in 05 and 06. **Portfolio project, zero spend (E10):** Postgres runs in Docker locally. The production design (RDS Postgres in AWS Tokyo) is written as Terraform but not deployed. The code reaches storage through one small layer, so changing providers is a config change. Anonymous chat (phase 1) needs no database at all. |
 | E10 | Where Hidamari runs | **It's a portfolio project and nothing is paid for.** Everything runs locally with `docker compose up` (app, Postgres, Redis). Claude is reached through one interface with a **mock** (scripted replies, including crisis, teen and abuse cases) and the real API used only if a key is set. Production infrastructure for **AWS Tokyo** is written as **Terraform**, validated in CI, never applied. |
