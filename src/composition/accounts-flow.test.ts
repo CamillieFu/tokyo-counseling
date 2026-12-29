@@ -134,6 +134,7 @@ const identitySchema = z.object({ provider: z.enum(PROVIDERS), subject: z.string
 function setup() {
   const clock = { now: NOW };
   const memory = memoryStore(clock);
+  const forgotten: string[] = [];
   const deps: AccountDeps = {
     store: memory.store,
     pendingSignUp: createSealer(
@@ -146,11 +147,12 @@ function setup() {
     hashSessionToken,
     newUserId: () => uuidv7(),
     now: () => clock.now,
+    forgetDataKey: (userId) => forgotten.push(userId),
   };
   const pass = (ms: number) => {
     clock.now = new Date(clock.now.getTime() + ms);
   };
-  return { deps, memory, pass };
+  return { deps, memory, pass, forgotten };
 }
 
 async function pending(s: ReturnType<typeof setup>, identity = DEV) {
@@ -310,7 +312,9 @@ describe("the account", () => {
   it("deletes everything, keeping only unlinked proof of each consent (FR11.6, 02 E1)", async () => {
     const s = setup();
     const token = await signedUp(s);
+    const userId = await currentUser(s.deps, token);
     expect(await deleteEverything(s.deps, token)).toBe("deleted");
+    expect(s.forgotten).toEqual([userId]);
     expect(s.memory.users.size).toBe(0);
     expect(s.memory.sessions.size).toBe(0);
     expect(s.memory.proofs.map((proof) => proof.kind).sort()).toEqual([...CONSENT_KINDS].sort());
@@ -326,6 +330,7 @@ describe("the account", () => {
     await signedUp(s);
     expect(await deleteEverything(s.deps, undefined)).toBe("signed_out");
     expect(s.memory.users.size).toBe(1);
+    expect(s.forgotten).toEqual([]);
   });
 
   it("can't be deleted from a session signed in over a day ago: sign in again first", async () => {
@@ -335,6 +340,7 @@ describe("the account", () => {
     await currentUser(s.deps, token);
     expect(await deleteEverything(s.deps, token)).toBe("recent_sign_in_required");
     expect(s.memory.users.size).toBe(1);
+    expect(s.forgotten).toEqual([]);
   });
 });
 

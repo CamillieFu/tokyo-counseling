@@ -11,6 +11,7 @@ const productionAdapters: AdapterSelection = {
   chatModel: "anthropic",
   classifier: "anthropic",
   keyProvider: "kms",
+  localDataKey: false,
   devSignIn: false,
   budgetPreview: false,
   rateLimitStore: "valkey",
@@ -48,6 +49,7 @@ describe("assertSafeForEnvironment in production", () => {
     ["the mock model", { chatModel: "mock" }],
     ["the mock safety classifier", { classifier: "mock" }],
     ["the local key provider", { keyProvider: "local" }],
+    ["a LOCAL_DATA_KEY beside KMS", { localDataKey: true }],
     ["the test sign-in", { devSignIn: true }],
     ["the budget preview", { budgetPreview: true }],
     ["in-memory rate limits", { rateLimitStore: "memory", spendLedger: "memory" }],
@@ -78,6 +80,7 @@ describe("assertSafeForEnvironment in production", () => {
           chatModel: "mock",
           classifier: "mock",
           keyProvider: "local",
+          localDataKey: true,
           devSignIn: true,
           budgetPreview: true,
           rateLimitStore: "memory",
@@ -94,7 +97,7 @@ describe("assertSafeForEnvironment in production", () => {
       ),
     );
     expect(error).toBeInstanceOf(ConfigurationError);
-    expect((error as ConfigurationError).problems).toHaveLength(12);
+    expect((error as ConfigurationError).problems).toHaveLength(13);
   });
 });
 
@@ -107,6 +110,7 @@ describe("assertSafeForEnvironment locally", () => {
           chatModel: "mock",
           classifier: "mock",
           keyProvider: "local",
+          localDataKey: true,
           devSignIn: true,
           budgetPreview: true,
           rateLimitStore: "memory",

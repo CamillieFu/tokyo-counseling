@@ -42,8 +42,6 @@ export default defineConfig({
         "src/principles/**",
         "src/config/**",
         "src/observability/**",
-        "src/adapters/kms/**",
-        "src/adapters/local-key/**",
         "src/adapters/crypto/**",
         "src/adapters/memory/**",
         "src/adapters/aws/**",

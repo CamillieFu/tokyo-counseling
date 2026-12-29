@@ -221,7 +221,7 @@ tokyo-counseling/
 │  │                           SendMessage, WrapUp, UpdateNotes, CloseNextStep, DeleteEverything…
 │  ├─ ports/                   ChatModel, SafetyClassifier, TokenSigner, FieldCipher, KeyProvider,
 │  │                           SpendLedger, RateLimitStore, RuntimeFlags, repositories, Metrics…
-│  ├─ adapters/                anthropic (+ GatedAnthropic), mock, crypto, kms, local-key,
+│  ├─ adapters/                anthropic (+ GatedAnthropic), mock, crypto (+ local keys), aws (KMS, SSM),
 │  │                           db (Drizzle schema, migrations, spend ledger, metrics), valkey, oauth, push, flags
 │  ├─ principles/              system-prompt builder (FR0)
 │  ├─ content/                 reviewed data as typed TS, zod-validated on load: support-resources, principles

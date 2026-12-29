@@ -188,6 +188,9 @@ importers:
       '@anthropic-ai/sdk':
         specifier: 1.16.0
         version: 1.16.0(zod@4.6.7)
+      '@aws-sdk/client-kms':
+        specifier: 3.1192.0
+        version: 3.1192.0
       '@aws-sdk/client-ssm':
         specifier: 3.1192.0
         version: 3.1192.0
@@ -278,6 +281,10 @@ packages:
     peerDependenciesMeta:
       zod:
         optional: true
+
+  '@aws-sdk/client-kms@3.1192.0':
+    resolution: {integrity: sha512-QYyjL+8JGh6IEmWkbMZI9+xxdKBtIlNVC/AfXtktTkmRhecCAwiHGW9HMo/JndW4V+W2OFf3kPjJR2nfPzkPlQ==}
+    engines: {node: '>=20.0.0'}
 
   '@aws-sdk/client-ssm@3.1192.0':
     resolution: {integrity: sha512-uIUnun0EgcrWulwC5y6YbQlGgAtm2MITo0Vu1/Cswb4yy3YOfJpbfHEO9d/iw2c/FpJR6CnQUyWL77c+vLyWJw==}
@@ -3301,6 +3308,17 @@ snapshots:
       standardwebhooks: 1.4.2
     optionalDependencies:
       zod: 4.6.7
+
+  '@aws-sdk/client-kms@3.1192.0':
+    dependencies:
+      '@aws-sdk/core': 3.982.1
+      '@aws-sdk/credential-provider-node': 3.973.1
+      '@aws-sdk/types': 3.975.2
+      '@smithy/core': 3.43.2
+      '@smithy/fetch-http-handler': 5.8.1
+      '@smithy/node-http-handler': 4.14.2
+      '@smithy/types': 4.21.0
+      tslib: 2.9.1
 
   '@aws-sdk/client-ssm@3.1192.0':
     dependencies:

@@ -233,6 +233,12 @@ data "aws_iam_policy_document" "execution_secrets" {
     sid       = "DecryptThem"
     actions   = ["kms:Decrypt"]
     resources = [var.kms_key_arn]
+    # Only on Secrets Manager's behalf: the same key wraps every user's data key.
+    condition {
+      test     = "StringEquals"
+      variable = "kms:ViaService"
+      values   = ["secretsmanager.${data.aws_region.current.region}.amazonaws.com"]
+    }
   }
 }
 
@@ -257,6 +263,18 @@ data "aws_iam_policy_document" "task" {
     sid       = "EnvelopeEncryption"
     actions   = ["kms:GenerateDataKey", "kms:Decrypt"]
     resources = [var.kms_key_arn]
+    # Only per-user data keys (06 §2): every call names exactly one user, so the app can't use this key
+    # for anything else, and CloudTrail records whose key each unwrap was.
+    condition {
+      test     = "ForAllValues:StringEquals"
+      variable = "kms:EncryptionContextKeys"
+      values   = ["user_id"]
+    }
+    condition {
+      test     = "Null"
+      variable = "kms:EncryptionContext:user_id"
+      values   = ["false"]
+    }
   }
   statement {
     sid       = "ValkeyIamAuth"

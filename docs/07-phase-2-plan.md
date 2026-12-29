@@ -2,7 +2,7 @@
 
 Phase 2 adds what needs a database: sign-in for adults, conversations remembered as context
 (ADR 0009), next steps with check-ins, and anonymous feedback. The design is in 01–06 and the ADRs;
-this is the order it's built in. Slices 1a–2c are merged; the rest are listed in build order. Each
+this is the order it's built in. Slices 1a–2c and 4 are merged; the rest are listed in build order. Each
 slice is one pull request with its own review (two for anything touching safety or privacy), merged
 when CI is green.
 
